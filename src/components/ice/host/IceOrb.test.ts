@@ -43,4 +43,28 @@ describe('IceOrb visual seam', () => {
     button.click();
     expect(onToggle).toHaveBeenCalledTimes(1);
   });
+
+  it('hides the orb when suppressed while idle and closed', () => {
+    app = mount(IceOrb, {
+      target: document.body,
+      props: {
+        open: false,
+        phase: 'idle',
+        stepLabel: '',
+        stepIndex: 0,
+        stepCount: 0,
+        side: 'right',
+        top: 120,
+        suppressed: true,
+        onToggle: vi.fn(),
+        onPositionCommit: vi.fn(),
+        onOpenDetails: vi.fn()
+      }
+    });
+    flushSync();
+    const button = document.querySelector<HTMLButtonElement>('[data-ice-orb]')!;
+    expect(button.hidden).toBe(true);
+    expect(button.classList.contains('is-suppressed')).toBe(true);
+    expect(button.getAttribute('aria-hidden')).toBe('true');
+  });
 });

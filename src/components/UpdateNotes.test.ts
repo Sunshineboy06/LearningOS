@@ -25,6 +25,11 @@ describe('UpdateNotes', () => {
     expect(text).toContain('Ice 与文档');
     expect(text).toContain('保存到书架（未分类 / 英语资料）');
     expect(document.querySelectorAll('.wn-sections .wn-section')).toHaveLength(4);
+    // The full list stays collapsed so the summary and confirmation button fit without scrolling.
+    const details = document.querySelector<HTMLDetailsElement>('details.wn-details');
+    expect(details).toBeTruthy();
+    expect(details?.open).toBe(false);
+    expect(details?.querySelector('summary')?.textContent).toContain('查看完整更新内容');
 
     document.querySelector<HTMLButtonElement>('.wn-foot [data-autofocus]')!.click();
     expect(onClose).toHaveBeenCalledTimes(1);

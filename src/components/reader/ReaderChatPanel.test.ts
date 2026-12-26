@@ -10,6 +10,9 @@ type Row = {
   sourceMode?: string;
   model?: string;
   quote?: { messageId: string; text: string };
+  attachments?: Array<Record<string, unknown>>;
+  citations?: Array<{ articleId: string; page?: number; label: string; excerpt: string }>;
+  turnMetrics?: Record<string, unknown>;
   explorations?: Array<{
     id: string;
     sessionId: string;
@@ -124,6 +127,15 @@ const api = vi.hoisted(() => {
     listChatMessages: vi.fn(async (_sessionId: string): Promise<Row[]> => []),
     listInquiries: vi.fn(async () => []),
     listMemories: vi.fn(async () => []),
+    importIceWorkspaceFile: vi.fn(async (file: File) => ({
+      path: `files/${file.name}`,
+      name: file.name,
+      mime: file.type || 'text/plain',
+      size: file.size,
+      text: '文件内容',
+      totalChars: 4,
+      truncated: false
+    })),
     onChatChanged: vi.fn(() => () => {}),
     onInquiriesChanged: vi.fn(() => () => {}),
     onMemoryChanged: vi.fn(() => () => {}),
@@ -341,7 +353,35 @@ describe('ReaderChatPanel welcome', () => {
     expect(document.querySelector('.welcome-bubble')?.getAttribute('aria-label')).toBe(freeGreeting);
   });
 
-  it('folds the reader session usage bar behind a light 用量 summary', async () => {
+  it('hides the reader session usage bar when empty and folds it behind a light 用量 summary when metrics exist', async () => {
+    mountPanel(3);
+    await vi.waitFor(() => expect(document.querySelector('.welcome-bubble')).not.toBeNull());
+    expect(document.querySelector('[data-reader-session-usage]')).toBeNull();
+
+    if (app) unmount(app);
+    app = null;
+    document.body.innerHTML = '';
+    rows = [
+      { id: 'm-u', sessionId: 's1', role: 'user', content: '什么是微分？', createdAt: 1 },
+      {
+        id: 'm-a',
+        sessionId: 's1',
+        role: 'assistant',
+        content: '微分描述函数在一点处的线性局部近似。',
+        createdAt: 2,
+        turnMetrics: {
+          totalMs: 900,
+          modelCalls: 1,
+          toolCalls: 0,
+          succeededTools: 0,
+          failedTools: 0,
+          cancelledTools: 0,
+          contextTokens: 1200,
+          contextWindow: 64000,
+          usage: { known: true, promptTokens: 1200, completionTokens: 100, totalTokens: 1300 }
+        }
+      }
+    ];
     mountPanel(3);
     await vi.waitFor(() => expect(document.querySelector('[data-reader-session-usage]')).not.toBeNull());
     const fold = document.querySelector<HTMLDetailsElement>('[data-reader-session-usage] details')!;
@@ -1082,6 +1122,63 @@ describe('ReaderChatPanel Ice integration', () => {
   });
 });
 
+describe('ReaderChatPanel citations and scroll', () => {
+  it('does not show a citations box when the answer never cites the material', async () => {
+    rows = [
+      { id: 'u1', sessionId: 's1', role: 'user', content: '什么是梯度消失？', createdAt: 1 },
+      {
+        id: 'a1',
+        sessionId: 's1',
+        role: 'assistant',
+        content: '梯度消失是深层网络训练中梯度逐层变小的现象。',
+        citations: [{ articleId: 'a1', page: 1, label: '第 1 页', excerpt: '极限的定义' }],
+        createdAt: 2
+      }
+    ];
+    mountPanel(1);
+    await vi.waitFor(() => expect(document.body.textContent).toContain('梯度消失是深层网络训练中梯度逐层变小的现象'));
+    expect(document.querySelector('.citations-box')).toBeNull();
+  });
+
+  it('keeps only the citations the answer actually references with their original numbering', async () => {
+    rows = [
+      { id: 'u1', sessionId: 's1', role: 'user', content: '第 2 页说了什么？', createdAt: 1 },
+      {
+        id: 'a1',
+        sessionId: 's1',
+        role: 'assistant',
+        content: '根据原文 [2]，这个结论成立。',
+        citations: [
+          { articleId: 'a1', page: 1, label: '第 1 页', excerpt: 'A' },
+          { articleId: 'a1', page: 2, label: '第 2 页', excerpt: 'B' }
+        ],
+        createdAt: 2
+      }
+    ];
+    mountPanel(1);
+    await vi.waitFor(() => expect(document.querySelector('.citations-box')).not.toBeNull());
+    const chips = Array.from(document.querySelectorAll<HTMLButtonElement>('.citation-chip'));
+    expect(chips.map((chip) => chip.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['[2] 第 2 页']);
+  });
+
+  it('does not read computed styles inside the list scroll handler', async () => {
+    rows = [
+      { id: 'u1', sessionId: 's1', role: 'user', content: '问题', createdAt: 1 },
+      { id: 'a1', sessionId: 's1', role: 'assistant', content: '回答', createdAt: 2 }
+    ];
+    mountPanel(1);
+    await vi.waitFor(() => expect(document.querySelector('.messages-list')).not.toBeNull());
+    const list = document.querySelector<HTMLElement>('.messages-list')!;
+    const spy = vi.spyOn(window, 'getComputedStyle');
+    try {
+      list.dispatchEvent(new Event('scroll'));
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
 describe('ReaderChatPanel deep-linked session', () => {
   it('activates the requested article session and reports missing sessions', async () => {
     const deepSession = {
@@ -1119,5 +1216,140 @@ describe('ReaderChatPanel deep-linked session', () => {
     expect(openDefault?.textContent).toContain('打开当前文章的对话');
     openDefault!.click();
     await vi.waitFor(() => expect(api.getOrCreateArticleChatSession).toHaveBeenCalled());
+  });
+});
+
+describe('ReaderChatPanel fresh Ice context and manual attachments', () => {
+  async function waitInput() {
+    await vi.waitFor(() => expect(document.querySelector('#reader-chat-input')).not.toBeNull());
+  }
+
+  function pickFile(input: HTMLInputElement, files: File[]) {
+    Object.defineProperty(input, 'files', { configurable: true, value: files });
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  async function sendText(text: string) {
+    const textarea = document.querySelector<HTMLTextAreaElement>('#reader-chat-input')!;
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+    setter.call(textarea, text);
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    document.querySelector<HTMLButtonElement>('.send-btn')!.click();
+  }
+
+  it('requests a fresh Ice page context before reading it for a send', async () => {
+    let freshEvents = 0;
+    let contextCallsWhenRequested = -1;
+    const onFresh = () => {
+      freshEvents += 1;
+      if (contextCallsWhenRequested < 0) contextCallsWhenRequested = api.getIcePageContext.mock.calls.length;
+    };
+    window.addEventListener('ice-request-fresh-context', onFresh);
+    try {
+      mountPanel(3);
+      await waitInput();
+      const before = api.getIcePageContext.mock.calls.length;
+      await sendText('你好');
+      await vi.waitFor(() => expect(api.sendChatMessageStream).toHaveBeenCalledTimes(1));
+      expect(freshEvents).toBe(1);
+      expect(contextCallsWhenRequested).toBe(before);
+      expect(api.getIcePageContext.mock.calls.length).toBe(before + 1);
+    } finally {
+      window.removeEventListener('ice-request-fresh-context', onFresh);
+    }
+  });
+
+  it('attaches a picked image, previews it, sends it, and removes it when dismissed', async () => {
+    mountPanel(3);
+    await waitInput();
+    expect(document.querySelector<HTMLButtonElement>('.send-btn')!.disabled).toBe(true);
+    const input = document.querySelector<HTMLInputElement>('input[data-reader-attach="image"]')!;
+    expect(input).not.toBeNull();
+    pickFile(input, [new File(['png-bytes'], '板书.png', { type: 'image/png' })]);
+    await vi.waitFor(() => expect(document.querySelector('.composer-attachments .thumb img')).not.toBeNull());
+    const img = document.querySelector<HTMLImageElement>('.composer-attachments .thumb img')!;
+    expect(img.getAttribute('alt')).toBe('板书.png');
+    expect(img.getAttribute('src')).toMatch(/^data:image\/png;base64,/);
+    flushSync();
+    expect(document.querySelector<HTMLButtonElement>('.send-btn')!.disabled).toBe(false);
+
+    document.querySelector<HTMLButtonElement>('.composer-attachments [aria-label="移除这张图"]')!.click();
+    flushSync();
+    expect(document.querySelector('.composer-attachments')).toBeNull();
+    expect(document.querySelector<HTMLButtonElement>('.send-btn')!.disabled).toBe(true);
+
+    pickFile(input, [new File(['png-bytes'], '课件截图.png', { type: 'image/png' })]);
+    await vi.waitFor(() => expect(document.querySelector('.composer-attachments .thumb img')).not.toBeNull());
+    document.querySelector<HTMLButtonElement>('.send-btn')!.click();
+    await vi.waitFor(() => expect(api.sendChatMessageStream).toHaveBeenCalledTimes(1));
+    const sent = api.sendChatMessageStream.mock.calls[0][0] as {
+      content: string;
+      attachments?: Array<{ kind: string; mime?: string; name?: string; dataUrl?: string }>;
+    };
+    expect(sent.content).toBe('请讲解图片中的内容');
+    expect(sent.attachments).toEqual([
+      expect.objectContaining({
+        kind: 'image',
+        mime: 'image/png',
+        name: '课件截图.png',
+        dataUrl: expect.stringMatching(/^data:image\/png;base64,/)
+      })
+    ]);
+    await vi.waitFor(() => expect(document.querySelector('.composer-attachments')).toBeNull());
+  });
+
+  it('uploads a document attachment, sends it with the question, and shows it in the sent bubble', async () => {
+    api.sendChatMessageStream.mockImplementationOnce(async (params: { content: string; attachments?: Array<Record<string, unknown>> }) => {
+      rows = [
+        ...rows,
+        { id: 'u-f', sessionId: 's1', role: 'user', content: params.content, attachments: params.attachments, createdAt: 2 },
+        { id: 'a-f', sessionId: 's1', role: 'assistant', content: '收到文件。', createdAt: 3 }
+      ];
+    });
+    mountPanel(3);
+    await waitInput();
+    const file = new File(['pdf-bytes'], '笔记.pdf', { type: 'application/pdf' });
+    const input = document.querySelector<HTMLInputElement>('input[data-reader-attach="file"]')!;
+    expect(input).not.toBeNull();
+    pickFile(input, [file]);
+    await vi.waitFor(() => expect(document.querySelector('.composer-attachments .file-attach')).not.toBeNull());
+    expect(api.importIceWorkspaceFile).toHaveBeenCalledWith(file);
+    expect(document.querySelector('.file-attach-name')?.textContent).toBe('笔记.pdf');
+    await sendText('总结这份笔记');
+    await vi.waitFor(() => expect(api.sendChatMessageStream).toHaveBeenCalledTimes(1));
+    const sent = api.sendChatMessageStream.mock.calls[0][0] as {
+      content: string;
+      attachments?: Array<Record<string, unknown>>;
+    };
+    expect(sent.content).toBe('总结这份笔记');
+    expect(sent.attachments).toEqual([
+      expect.objectContaining({
+        kind: 'file',
+        name: '笔记.pdf',
+        workspacePath: 'files/笔记.pdf',
+        mime: 'application/pdf',
+        size: 9
+      })
+    ]);
+    await vi.waitFor(() => expect(document.querySelector('.msg-attachments .file-chip')?.textContent).toContain('笔记.pdf'));
+  });
+
+  it('keeps failed-send attachments so 撤回修改 restores them into the composer', async () => {
+    api.sendChatMessageStream.mockRejectedValueOnce(new api.AiError('network', '网络不可用'));
+    mountPanel(3);
+    await waitInput();
+    const input = document.querySelector<HTMLInputElement>('input[data-reader-attach="file"]')!;
+    pickFile(input, [new File(['hello'], '资料.txt', { type: 'text/plain' })]);
+    await vi.waitFor(() => expect(document.querySelector('.composer-attachments .file-attach')).not.toBeNull());
+    await sendText('读一下');
+    await vi.waitFor(() => expect(document.querySelector('.msg-item.is-failed')).not.toBeNull());
+    expect(document.querySelector('.msg-item.is-failed .msg-attachments')?.textContent).toContain('资料.txt');
+    const edit = Array.from(document.querySelectorAll<HTMLButtonElement>('.msg-item.is-failed button'))
+      .find((item) => item.textContent?.includes('撤回修改'));
+    expect(edit).toBeTruthy();
+    edit!.click();
+    flushSync();
+    await vi.waitFor(() => expect(document.querySelector('.composer-attachments .file-attach-name')?.textContent).toBe('资料.txt'));
   });
 });

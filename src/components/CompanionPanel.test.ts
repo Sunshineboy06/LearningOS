@@ -12,6 +12,7 @@ type Row = {
   examSheetId?: string;
   studyResults?: import('./agent/contract').StudyResult[];
   citations?: unknown[];
+  turnMetrics?: import('../lib').AgentTurnMetricsSummary;
 };
 
 const api = vi.hoisted(() => {
@@ -1126,7 +1127,38 @@ describe('CompanionPanel Ice experience', () => {
     expect(api.sendChatMessageStream).not.toHaveBeenCalled();
   });
 
-  it('folds the session usage bar behind a light 用量 summary', async () => {
+  it('hides the session usage bar when empty and folds it behind 用量 when metrics exist (D-04)', async () => {
+    mountCompanion();
+    await settle();
+    expect(document.querySelector('[data-ice-session-usage-bar]')).toBeNull();
+
+    if (app) unmount(app);
+    app = null;
+    document.body.innerHTML = '';
+    api.listChatSessions.mockResolvedValue([session]);
+    rows = [
+      { id: 'u-usage', sessionId: 's1', role: 'user', content: '解释极限', createdAt: 1 },
+      {
+        id: 'a-usage',
+        sessionId: 's1',
+        role: 'assistant',
+        content: '极限描述函数趋近趋势。',
+        createdAt: 2,
+        turnMetrics: {
+          totalMs: 1200,
+          firstOutputMs: 320,
+          generationMs: 880,
+          modelCalls: 1,
+          toolCalls: 0,
+          succeededTools: 0,
+          failedTools: 0,
+          cancelledTools: 0,
+          contextTokens: 1500,
+          contextWindow: 64000,
+          usage: { known: true, promptTokens: 1500, completionTokens: 120, totalTokens: 1620 }
+        }
+      }
+    ];
     mountCompanion();
     await vi.waitFor(() => expect(document.querySelector('[data-ice-session-usage-bar]')).not.toBeNull());
     const bar = document.querySelector<HTMLElement>('[data-ice-session-usage-bar]')!;
@@ -1138,6 +1170,58 @@ describe('CompanionPanel Ice experience', () => {
     expect(summary).not.toContain('总上下文');
     expect(summary).not.toContain('Token');
     expect(bar.textContent).toContain('总上下文');
+  });
+
+  it('hides study action overload on transactional replies and lets users expand on demand (D-04)', async () => {
+    api.listChatSessions.mockResolvedValue([session]);
+    rows = [
+      { id: 'u-tx', sessionId: 's1', role: 'user', content: '查一下我有哪些课', createdAt: 1 },
+      { id: 'a-tx', sessionId: 's1', role: 'assistant', content: '当前共有 3 门课程：高等数学、线性代数、大学物理。', createdAt: 2 }
+    ];
+    mountCompanion();
+    await vi.waitFor(() => expect(document.querySelector('.assistant-content')).not.toBeNull());
+    expect(document.querySelector('.answer-actions')).toBeNull();
+    const toggle = document.querySelector<HTMLButtonElement>('[data-toggle-study-actions]')!;
+    expect(toggle).toBeTruthy();
+    expect(toggle.textContent?.trim()).toBe('学习动作');
+
+    toggle.click();
+    flushSync();
+    expect(document.querySelector('.answer-actions')).not.toBeNull();
+    expect(findButton('考考我')).toBeTruthy();
+  });
+
+  it('offers a provider selector in the composer and requests fresh page context before sending (D-04 / C-01)', async () => {
+    api.listChatSessions.mockResolvedValue([session]);
+    api.listAiProviders.mockReturnValue([
+      { id: 'p1', label: 'DeepSeek', model: 'deepseek-chat', enabled: true, apiKey: 'k1', baseUrl: 'http://127.0.0.1:9/v1' },
+      { id: 'p2', label: 'Qwen', model: 'qwen-plus', enabled: true, apiKey: 'k2', baseUrl: 'http://127.0.0.1:9/v1' }
+    ]);
+    let freshRequested = 0;
+    const onFresh = () => {
+      freshRequested += 1;
+    };
+    window.addEventListener('ice-request-fresh-context', onFresh);
+    try {
+      mountCompanion();
+      await vi.waitFor(() => expect(document.querySelector('.companion-provider-select')).not.toBeNull());
+      const trigger = document.querySelector<HTMLButtonElement>('.companion-provider-select button')!;
+      trigger.click();
+      flushSync();
+      const qwenOption = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="option"]')).find((el) =>
+        el.textContent?.includes('Qwen')
+      )!;
+      expect(qwenOption).toBeTruthy();
+      qwenOption.click();
+      flushSync();
+
+      typeAndSend('帮我查一下今天安排');
+      await vi.waitFor(() => expect(api.sendChatMessageStream).toHaveBeenCalledTimes(1));
+      expect(freshRequested).toBe(1);
+      expect(api.sendChatMessageStream.mock.calls[0][0].providerId).toBe('p2');
+    } finally {
+      window.removeEventListener('ice-request-fresh-context', onFresh);
+    }
   });
 
   it('starts a new conversation without losing the draft in the composer', async () => {
@@ -1253,6 +1337,32 @@ describe('CompanionPanel Ice experience', () => {
     expect(api.sendChatMessageStream).toHaveBeenCalledTimes(1);
   });
 
+  it('never silently degrades to the legacy engine when page context is the synthetic #/ice snapshot', async () => {
+    api.listChatSessions.mockResolvedValue([session]);
+    api.getIcePageContext.mockImplementationOnce(
+      () =>
+        ({ page: 'ice', route: '#/ice', title: 'Ice' }) as unknown as ReturnType<
+          typeof api.getIcePageContext
+        >
+    );
+    let captured: Record<string, unknown> | null = null;
+    api.sendChatMessageStream.mockImplementation((params: Record<string, unknown>) => {
+      captured = params;
+      return new Promise<void>(() => {});
+    });
+    mountCompanion();
+    await vi.waitFor(() => expect(document.querySelector('.welcome-bubble')).not.toBeNull());
+    typeAndSend('你好');
+    await vi.waitFor(() => expect(captured).not.toBeNull());
+    const ice = captured!.ice as
+      | { context: Record<string, unknown>; onEvent: (event: unknown) => void }
+      | undefined;
+    expect(ice).toBeTruthy();
+    expect(ice!.context).toMatchObject({ page: 'ice', route: '#/ice', title: 'Ice' });
+    expect(typeof ice!.onEvent).toBe('function');
+    await settle();
+  });
+
   it('keeps the header status stable across phased notes and tool rounds', async () => {
     api.listChatSessions.mockResolvedValue([session]);
     let captured: Record<string, unknown> | null = null;
@@ -1337,7 +1447,7 @@ describe('CompanionPanel Ice experience', () => {
     expect(top).toBe(1000);
   });
 
-  it('wraps study tool steps in a compact collapsible row while keeping failures readable', async () => {
+  it('wraps study tool steps in the unified IceStepTrail while keeping failures readable (D-05)', async () => {
     api.listChatSessions.mockResolvedValue([session]);
     rows = [];
     api.sendChatMessageStream.mockImplementation(async (params: { content: string; onToolEvent?: (e: unknown) => void }) => {
@@ -1350,9 +1460,10 @@ describe('CompanionPanel Ice experience', () => {
     mountCompanion();
     await vi.waitFor(() => expect(document.querySelector('.composer-input')).not.toBeNull());
     typeAndSend('存一条笔记并做卡');
-    await vi.waitFor(() => expect(document.querySelector('[data-ice-tool-steps]')).not.toBeNull());
+    await vi.waitFor(() => expect(document.querySelector('[data-ice-step-trail]')).not.toBeNull());
     await vi.waitFor(() => expect(document.querySelector('.user-message-actions.is-failed')).not.toBeNull());
-    const details = document.querySelector<HTMLDetailsElement>('[data-ice-tool-steps]')!;
+    expect(document.querySelector('[data-ice-tool-steps]')).toBeNull();
+    const details = document.querySelector<HTMLDetailsElement>('[data-ice-step-trail]')!;
     expect(details.open).toBe(true);
     expect(details.textContent).toContain('未完成');
     expect(details.querySelector('.tool-trail')?.textContent).toContain('卡片正面不能为空');

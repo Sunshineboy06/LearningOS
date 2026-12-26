@@ -48,15 +48,16 @@ async function mountCourse(initialTab?: string, extra: Record<string, unknown> =
 }
 
 describe('SpaceDetailView B2 layout', () => {
-  it('shows three tabs, the course status bar and defaults to 课堂', async () => {
+  it('shows four tabs, the course status bar and defaults to 课堂', async () => {
     const { p } = await mountCourse();
     const tabs = Array.from(document.querySelectorAll('.tab-nav .tab-btn')).map((b) =>
       b.textContent?.replace(/\s+/g, ' ').trim()
     );
-    expect(tabs).toEqual(['课堂', '资料', '知识与练习']);
+    expect(tabs).toEqual(['课堂', '资料', '知识', '练习']);
     expect(document.querySelector('.course-status')).not.toBeNull();
     expect(document.querySelector('.lessons')).not.toBeNull();
     expect(document.querySelector('.knowledge-tab')).toBeNull();
+    expect(document.querySelector('.exams-tab')).toBeNull();
     expect(document.body.textContent).not.toContain('总览');
     expect(document.body.textContent).not.toContain('长期记忆');
 
@@ -68,14 +69,24 @@ describe('SpaceDetailView B2 layout', () => {
     expect(p.onTabChange).toHaveBeenCalledWith('materials');
 
     const knowledgeTab = Array.from(document.querySelectorAll<HTMLButtonElement>('.tab-nav .tab-btn')).find((b) =>
-      b.textContent?.includes('知识与练习')
+      b.textContent?.includes('知识')
     )!;
     knowledgeTab.click();
     flushSync();
     await vi.waitFor(() => expect(document.querySelector('.knowledge-tab')).not.toBeNull());
-    expect(document.querySelector('.exams-tab')).not.toBeNull();
+    expect(document.querySelector('.exams-tab')).toBeNull();
     expect(document.body.textContent).toContain('章节知识');
+    expect(document.body.textContent).not.toContain('题库与错题');
+
+    const practiceTab = Array.from(document.querySelectorAll<HTMLButtonElement>('.tab-nav .tab-btn')).find((b) =>
+      b.textContent?.includes('练习')
+    )!;
+    practiceTab.click();
+    flushSync();
+    await vi.waitFor(() => expect(document.querySelector('.exams-tab')).not.toBeNull());
+    expect(document.querySelector('.knowledge-tab')).toBeNull();
     expect(document.body.textContent).toContain('题库与错题');
+    expect(p.onTabChange).toHaveBeenLastCalledWith('practice');
   });
 
   it('hides zero stats and empty filters when a course has no knowledge points', async () => {
@@ -124,7 +135,7 @@ describe('SpaceDetailView B2 layout', () => {
     await vi.waitFor(() => expect(document.querySelector('.study-browser')).not.toBeNull());
   });
 
-  it('maps legacy tabs: overview -> 课堂, knowledge/exams -> 知识与练习', async () => {
+  it('maps legacy tabs: overview -> 课堂, knowledge -> 知识, exams/wrongs/practice -> 练习', async () => {
     await mountCourse('overview');
     expect(document.querySelector('.lessons')).not.toBeNull();
     expect(
@@ -136,17 +147,27 @@ describe('SpaceDetailView B2 layout', () => {
 
     await mountCourse('knowledge');
     await vi.waitFor(() => expect(document.querySelector('.knowledge-tab')).not.toBeNull());
-    expect(document.querySelector('.exams-tab')).not.toBeNull();
+    expect(document.querySelector('.exams-tab')).toBeNull();
     expect(
       Array.from(document.querySelectorAll('.tab-nav .tab-btn')).find(
         (b) => b.getAttribute('aria-selected') === 'true'
       )?.textContent
-    ).toContain('知识与练习');
+    ).toContain('知识');
     unmount(app!);
 
     await mountCourse('exams');
-    await vi.waitFor(() => expect(document.querySelector('.knowledge-tab')).not.toBeNull());
-    expect(document.querySelector('.exams-tab')).not.toBeNull();
+    await vi.waitFor(() => expect(document.querySelector('.exams-tab')).not.toBeNull());
+    expect(document.querySelector('.knowledge-tab')).toBeNull();
+    expect(
+      Array.from(document.querySelectorAll('.tab-nav .tab-btn')).find(
+        (b) => b.getAttribute('aria-selected') === 'true'
+      )?.textContent
+    ).toContain('练习');
+    unmount(app!);
+
+    await mountCourse('practice');
+    await vi.waitFor(() => expect(document.querySelector('.exams-tab')).not.toBeNull());
+    expect(document.querySelector('.knowledge-tab')).toBeNull();
   });
 
   it('opens the planner editor from ?tab=plan and from the 本周任务 status entry', async () => {
@@ -215,7 +236,8 @@ describe('SpaceDetailView B2 layout', () => {
     flushSync();
     expect(wrongMount.p.onTabChange).toHaveBeenLastCalledWith('wrongs');
     expect(document.querySelector('.planner-shell')).toBeNull();
-    expect(document.querySelector('.knowledge-tab')).not.toBeNull();
+    expect(document.querySelector('.exams-tab')).not.toBeNull();
+    expect(document.querySelector('.knowledge-tab')).toBeNull();
     expect(document.querySelector('.pane-btn.is-active')?.textContent).toContain('错题本');
   });
 

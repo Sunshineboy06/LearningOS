@@ -332,6 +332,14 @@ export interface IceEffectAdapter {
 }
 
 const ABORTED = Symbol('ice-effect-aborted');
+const TIMED_OUT = Symbol('ice-effect-timed-out');
+
+/** Bounded waits so a hung adapter call can never lock the serial effect queue forever. */
+export const ICE_EFFECT_TIMEOUTS = {
+  navigate: 8000,
+  verifyTarget: 5000,
+  domEffect: 5000
+} as const;
 
 function raceAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T | typeof ABORTED> {
   if (!signal) return promise;
@@ -351,6 +359,28 @@ function raceAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T | ty
         signal.removeEventListener('abort', onAbort);
         reject(error);
       }
+    );
+  });
+}
+
+function raceTimeout<T>(promise: Promise<T>, ms: number): Promise<T | typeof TIMED_OUT> {
+  if (!Number.isFinite(ms) || ms <= 0) return promise;
+  return new Promise<T | typeof TIMED_OUT>((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      resolve(TIMED_OUT);
+    }, ms);
+    const finish = (callback: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      callback();
+    };
+    promise.then(
+      (value) => finish(() => resolve(value)),
+      (error) => finish(() => reject(error))
     );
   });
 }
@@ -417,11 +447,15 @@ async function runNavigate(
   if (!resolution.ok) return { ok: false, message: resolution.message };
   const nav = resolution.nav;
   try {
-    const result = await raceAbort(
-      Promise.resolve().then(() => adapter.navigate(nav.hashPath, nav, signal)),
-      signal
+    const result = await raceTimeout(
+      raceAbort(
+        Promise.resolve().then(() => adapter.navigate(nav.hashPath, nav, signal)),
+        signal
+      ),
+      ICE_EFFECT_TIMEOUTS.navigate
     );
     if (result === ABORTED) return { ok: false, message: '已取消' };
+    if (result === TIMED_OUT) return { ok: false, message: '页面打开超时，请稍后重试' };
   } catch (error) {
     if (signal?.aborted) return { ok: false, message: '已取消' };
     return {
@@ -435,11 +469,18 @@ async function runNavigate(
     return { ok: false, message: '未到达目标页面', context };
   }
   if (adapter.verifyTarget) {
-    let verification: boolean | IceTargetVerification | typeof ABORTED;
+    let verification:
+      | boolean
+      | IceTargetVerification
+      | typeof ABORTED
+      | typeof TIMED_OUT;
     try {
-      verification = await raceAbort(
-        Promise.resolve().then(() => adapter.verifyTarget!(nav, context)),
-        signal
+      verification = await raceTimeout(
+        raceAbort(
+          Promise.resolve().then(() => adapter.verifyTarget!(nav, context)),
+          signal
+        ),
+        ICE_EFFECT_TIMEOUTS.verifyTarget
       );
     } catch (error) {
       if (signal?.aborted) return { ok: false, message: '已取消' };
@@ -451,6 +492,9 @@ async function runNavigate(
       };
     }
     if (verification === ABORTED || signal?.aborted) return { ok: false, message: '已取消' };
+    if (verification === TIMED_OUT) {
+      return { ok: false, message: '目标页面验证超时', context, visible: false };
+    }
     const ok = typeof verification === 'boolean' ? verification : verification?.ok === true;
     if (!ok) {
       const message =
@@ -483,11 +527,15 @@ async function runDomEffect(
   const params = isPlainObject(effect.params) ? effect.params : {};
   let outcome: IceActionOutcome;
   try {
-    const result = await raceAbort(
-      Promise.resolve().then(() => adapter.perform(type, target, params, signal)),
-      signal
+    const result = await raceTimeout(
+      raceAbort(
+        Promise.resolve().then(() => adapter.perform(type, target, params, signal)),
+        signal
+      ),
+      ICE_EFFECT_TIMEOUTS.domEffect
     );
     if (result === ABORTED) return { ok: false, message: '已取消' };
+    if (result === TIMED_OUT) return { ok: false, message: '界面动作超时，请稍后重试', context: before };
     outcome = result;
   } catch (error) {
     if (signal?.aborted) return { ok: false, message: '已取消' };

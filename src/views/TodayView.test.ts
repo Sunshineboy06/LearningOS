@@ -3,6 +3,7 @@ import { flushSync, mount, unmount } from 'svelte';
 import {
   createArticle,
   createChatSession,
+  createEnglishCoachSession,
   createExamPlan,
   createFlashcard,
   createLesson,
@@ -11,8 +12,21 @@ import {
   saveLastLearningLocation,
   saveWord
 } from '../lib';
+import { readEnglishCoachHandoff } from '../components/english/coach/handoff';
 import { db } from '../lib/db';
 import TodayView from './TodayView.svelte';
+
+const listStudyTasksSpy = vi.hoisted(() => vi.fn());
+vi.mock('../lib', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib')>();
+  return {
+    ...actual,
+    listStudyTasks: (...args: Parameters<typeof actual.listStudyTasks>) => {
+      listStudyTasksSpy(...args);
+      return actual.listStudyTasks(...args);
+    }
+  };
+});
 
 let app: ReturnType<typeof mount> | null = null;
 const wait = (fn: () => void) => vi.waitFor(fn, { timeout: 6000, interval: 20 });
@@ -69,7 +83,14 @@ beforeEach(async () => {
     db.notifications.clear(),
     db.lessons.clear(),
     db.chatSessions.clear(),
-    db.chatMessages.clear()
+    db.chatMessages.clear(),
+    db.exams.clear(),
+    db.diagnosticSessions.clear(),
+    db.englishCoachSessions.clear(),
+    db.englishCoachTasks.clear(),
+    db.englishCoachMaterials.clear(),
+    db.englishCoachMessages.clear(),
+    db.englishCoachDrafts.clear()
   ]);
   // These UI tests assert the disabled state and must never reach the network for default feeds.
   vi.stubGlobal('fetch', vi.fn(() => {
@@ -128,7 +149,49 @@ describe('TodayView reading entry card', () => {
 
     button('导入第一份资料').click();
     expect(onNavigate).toHaveBeenLastCalledWith('/reading?tab=import');
+
+    // Cold start offers three gentle entries: import material, create a course, practise English.
+    const rows = actionTexts();
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toContain('导入第一份资料');
+    expect(rows[1]).toContain('建一门课');
+    expect(rows[2]).toContain('练一段英语');
+    button('建一门课').click();
+    expect(onNavigate).toHaveBeenLastCalledWith('/spaces?new=1');
+    button('练一段英语').click();
+    expect(onNavigate).toHaveBeenLastCalledWith('/english');
     expect(document.querySelectorAll('.today-page .btn-primary').length).toBe(1);
+  });
+});
+
+describe('TodayView task loading cache', () => {
+  it('reuses per-course tasks across quick remounts instead of re-running N+1 queries', async () => {
+    const a = await createSpace({ name: '缓存课甲' });
+    const b = await createSpace({ name: '缓存课乙' });
+    await createStudyTask({ spaceId: a.id, title: '甲任务' });
+    await createStudyTask({ spaceId: b.id, title: '乙任务' });
+    listStudyTasksSpy.mockClear();
+    const props = {
+      onOpenArticle: vi.fn(),
+      onOpenSpace: vi.fn(),
+      onNavigate: vi.fn(),
+      onGoReview: vi.fn()
+    };
+    app = mount(TodayView, { target: document.body, props });
+    flushSync();
+    await wait(() => expect(document.body.textContent).toContain('本周任务'));
+    expect(listStudyTasksSpy).toHaveBeenCalledTimes(2);
+    expect(new Set(listStudyTasksSpy.mock.calls.map((call) => call[0]))).toEqual(
+      new Set([a.id, b.id])
+    );
+
+    unmount(app);
+    app = null;
+    document.body.innerHTML = '';
+    app = mount(TodayView, { target: document.body, props });
+    flushSync();
+    await wait(() => expect(document.body.textContent).toContain('本周任务'));
+    expect(listStudyTasksSpy).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -265,6 +328,88 @@ describe('TodayView 接着来 digest integration', () => {
     expect(onOpenArticle).toHaveBeenCalledWith(article.id, undefined);
     expect(document.querySelectorAll('.today-page .btn-primary').length).toBe(1);
     expect(document.querySelector('.today-reading .btn-primary')).toBeNull();
+  });
+
+  it('resumes the latest English Coach session through the Coach handoff', async () => {
+    const onOpenArticle = vi.fn();
+    const onOpenSpace = vi.fn();
+    const onNavigate = vi.fn();
+    const onGoReview = vi.fn();
+    const session = await createEnglishCoachSession({ title: '雅思口语 Part 1', mode: 'speaking' });
+
+    mountToday({ onOpenArticle, onOpenSpace, onNavigate, onGoReview });
+
+    await wait(() => expect(document.body.textContent).toContain('继续英语'));
+    expect(document.body.textContent).toContain('接着来');
+    expect(document.body.textContent).toContain('英语练习 · 雅思口语 Part 1');
+    button('继续英语').click();
+    expect(onNavigate).toHaveBeenLastCalledWith('/english?from=today');
+    expect(readEnglishCoachHandoff()).toMatchObject({
+      sessionId: session.session.id,
+      articleId: 'english-coach-session'
+    });
+  });
+
+  it('resumes an unfinished diagnostic from Today', async () => {
+    const onOpenArticle = vi.fn();
+    const onOpenSpace = vi.fn();
+    const onNavigate = vi.fn();
+    const onGoReview = vi.fn();
+    const space = await createSpace({ name: '概率论' });
+    const plan = await createExamPlan({ title: '概率论期末', date: dateAfter(5), spaceIds: [space.id] });
+    const now = Date.now();
+    await db.diagnosticSessions.put({
+      id: 'diag-in-progress',
+      spaceId: space.id,
+      status: 'in_progress',
+      targetQuestionCount: 6,
+      currentDifficulty: 3,
+      askedQuestionIds: ['q1', 'q2'],
+      answers: [
+        { questionId: 'q1', difficulty: 3, userAnswer: 'A', correct: true, answeredAt: now - 1000 },
+        { questionId: 'q2', difficulty: 3, userAnswer: 'B', correct: false, answeredAt: now }
+      ],
+      startedAt: now - 2000,
+      updatedAt: now,
+      examPlanId: plan.id
+    });
+
+    mountToday({ onOpenArticle, onOpenSpace, onNavigate, onGoReview });
+
+    await wait(() => expect(document.body.textContent).toContain('继续诊断'));
+    expect(document.body.textContent).toContain('上次诊断 · 概率论期末 · 已完成 2/6 题');
+    button('继续诊断').click();
+    expect(onNavigate).toHaveBeenLastCalledWith('/exam/' + encodeURIComponent(plan.id));
+  });
+
+  it('resumes an unfinished mock exam from Today', async () => {
+    const onOpenArticle = vi.fn();
+    const onOpenSpace = vi.fn();
+    const onNavigate = vi.fn();
+    const onGoReview = vi.fn();
+    const space = await createSpace({ name: '线性代数' });
+    const plan = await createExamPlan({ title: '线代期末', date: dateAfter(5), spaceIds: [space.id] });
+    const now = Date.now();
+    await db.exams.put({
+      id: 'mock-in-progress',
+      spaceId: space.id,
+      title: '线代模拟卷二',
+      durationMinutes: 60,
+      totalPoints: 100,
+      status: 'in_progress',
+      items: [{ questionId: 'q1', points: 10, userAnswer: 'A' }],
+      startedAt: now - 1000,
+      createdAt: now - 2000,
+      updatedAt: now,
+      examPlanId: plan.id
+    });
+
+    mountToday({ onOpenArticle, onOpenSpace, onNavigate, onGoReview });
+
+    await wait(() => expect(document.body.textContent).toContain('继续模考'));
+    expect(document.body.textContent).toContain('上次模考 · 线代模拟卷二 · 还没交卷');
+    button('继续模考').click();
+    expect(onNavigate).toHaveBeenLastCalledWith('/exam/' + encodeURIComponent(plan.id));
   });
 
   it('restores the reading page and chat session from the last article location', async () => {

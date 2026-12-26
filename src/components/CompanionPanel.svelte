@@ -15,6 +15,8 @@
     getIcePageContext,
     getLesson,
     importIceWorkspaceFile,
+    isProviderUsable,
+    listAiProviders,
     listChatMessages,
     listChatSessions,
     listIceWorkspaceFiles,
@@ -35,6 +37,7 @@
     shouldOfferDiagramInteraction,
     withdrawChatMessage,
     type AiContextHint,
+    type AiProviderConfig,
     type ChatAttachment,
     type ChatCitation,
     type ChatMessage,
@@ -51,14 +54,16 @@
   } from '../lib';
   import { aiReady } from './aiReady';
   import AnswerActions from './AnswerActions.svelte';
+  import GlassSelect from './GlassSelect.svelte';
   import StudyResultCards from './agent/StudyResultCards.svelte';
-  import StudyToolTrail from './agent/StudyToolTrail.svelte';
   import type { StudyResult, StudyToolEvent } from './agent/contract';
   import {
     appendToolEvent,
     doneResults,
+    iceStepsToStudyResults,
     isToolEvent,
     leftoverTurnEvents,
+    mergeDoneResults,
     settleRunningToolEvents
   } from './agent/toolEvents';
   import IceAvatar from './ice/avatar/IceAvatar.svelte';
@@ -74,7 +79,6 @@
   import GeneratedFilePreview from './chat/GeneratedFilePreview.svelte';
   import { localSaveNotice, mimeForFileName, saveWorkspaceFileAs } from './chat/save-local';
   import ArtifactReview from './chat/ArtifactReview.svelte';
-  import IceToolSteps from './ice/chat/IceToolSteps.svelte';
   import IceCopyButton from './ice/chat/IceCopyButton.svelte';
   import IceUsageLine from './ice/chat/IceUsageLine.svelte';
   import IceSessionUsage from './ice/chat/IceSessionUsage.svelte';
@@ -242,13 +246,45 @@
   /** Terminal failure/cancellation notice for an Ice turn that resolved without a clean finish. */
   let iceNotice = $state<IceTurnNotice | null>(null);
   let ready = $state(aiReady());
-  $effect(() => {
+  let providers = $state<AiProviderConfig[]>([]);
+  let selectedProviderId = $state('');
+  function refreshProviders() {
     ready = aiReady();
+    try {
+      providers = typeof listAiProviders === 'function' ? listAiProviders() : [];
+    } catch {
+      providers = [];
+    }
+    if (selectedProviderId && !providers.some((p) => p.id === selectedProviderId)) {
+      selectedProviderId = '';
+    }
+  }
+  $effect(() => {
+    untrack(() => refreshProviders());
     if (typeof onProvidersChanged !== 'function') return;
     return onProvidersChanged(() => {
-      ready = aiReady();
+      refreshProviders();
     });
   });
+  let selectedProvider = $derived(providers.find((p) => p.id === selectedProviderId));
+  let providerShort = $derived(selectedProvider ? selectedProvider.label : '自动');
+  let providerTitle = $derived(
+    selectedProvider
+      ? `${selectedProvider.label}${selectedProvider.model ? ` · ${selectedProvider.model}` : ''}`
+      : '默认模型（自动选择已配置的服务商）'
+  );
+  let providerOptions = $derived([
+    { value: '', label: '默认模型（自动）', description: '自动选择已配置的服务商' },
+    ...providers.map((p) => ({
+      value: p.id,
+      label: `${p.label}${p.model ? ` · ${p.model}` : ''}`,
+      ...(!p.enabled
+        ? { description: '已停用', disabled: true }
+        : !isProviderUsable(p)
+          ? { description: '未配置', disabled: true }
+          : {})
+    }))
+  ]);
   function goSettings() {
     if (onGoSettings) {
       onGoSettings();
@@ -289,6 +325,36 @@
       messages.filter((message) => message.role === 'assistant').map((message) => message.turnMetrics)
     )
   );
+  let hasUsageData = $derived(
+    sending ||
+      Boolean(liveContext) ||
+      conversationUsage.turns > 0 ||
+      conversationUsage.totalTokens !== undefined ||
+      conversationUsage.contextTokens !== undefined
+  );
+  let expandedStudyActions = $state<Record<string, boolean>>({});
+  const STUDY_EXPLAIN_ASK_RE =
+    /(?:为什么|原理|推导|证明|解释|讲讲|讲解|怎么理解|区别|例题|公式|定义|含义|总结这一讲|整理考点|出.*?题)/;
+  const TRANSACTIONAL_USER_RE =
+    /^(?:帮我|请帮我|麻烦|请)?\s*(?:查一下|查看|查询|看看|列出|有哪些|打开|跳转|进入|切换|新建|创建|添加|删除|取消|修改|更新|导出|保存|安排|提醒|同步|设置|你好|您好|在吗|谢谢|感谢|好的|收到|明白)|(?:课表|课程列表|有哪些课|几门课|考试安排|什么时候考|还有几天|待办|今日任务|学习计划|工作区文件|文件列表|打开.*?页面|打开.*?课堂|打开.*?资料)/;
+  const TRANSACTIONAL_REPLY_RE =
+    /^(?:好的[，,。！!]?\s*)?(?:已为你|已经为你|已帮你|已经帮你|已打开|已跳转|已切换|已创建|已添加|已取消|已删除|已更新|已保存|已导出|当前共有|目前共有|你目前有|你当前有|暂未找到|没有找到|好的，已|不客气|不用谢|你好|您好)/;
+  function isTransactionalAnswer(msg: ChatMessage, priorUserContent: string): boolean {
+    if (msg.status === 'failed' || msg.status === 'cancelled') return true;
+    if (msg.citations?.length) return false;
+    const text = msg.content.trim();
+    if (!text) return true;
+    if (/```|\$\$|\\\(|lo-diagram/.test(text) || text.length > 450) return false;
+    const results = studyResultsOf(msg);
+    if (results.length > 0 && results.every((r) => r.kind === 'study_task') && text.length < 180) {
+      return true;
+    }
+    const q = priorUserContent.trim();
+    if (q && STUDY_EXPLAIN_ASK_RE.test(q)) return false;
+    if (q && TRANSACTIONAL_USER_RE.test(q)) return true;
+    if (TRANSACTIONAL_REPLY_RE.test(text) && text.length < 280) return true;
+    return false;
+  }
   let workspaceFiles = $state<IceWorkspaceFile[]>([]);
   let workspaceDir = $state('');
   let previewPath = $state('');
@@ -330,7 +396,12 @@
   let collapsedAnswerId = $derived(
     recallState?.mode === 'quiz' && recallState.messageId ? recallState.messageId : ''
   );
-  let liveDoneResults = $derived(doneResults(toolEvents));
+  let liveDoneResults = $derived(
+    mergeDoneResults(
+      doneResults(toolEvents),
+      sending || liveTurnIncomplete ? iceStepsToStudyResults(iceSteps) : []
+    )
+  );
   let lastAssistantIndex = $derived.by(() => {
     for (let i = messages.length - 1; i >= 0; i -= 1) {
       if (messages[i].role === 'assistant') return i;
@@ -429,6 +500,7 @@
   function resetConversationTransientState() {
     welcomeFrozen = null;
     answerFlagMap = {};
+    expandedStudyActions = {};
     markHidden = {};
     noteNotice = {};
     noteError = {};
@@ -1314,16 +1386,22 @@
       if (terminalLocked()) return;
       avatarState = nextIceAvatarState(avatarState, { type: 'stream', event });
     };
-    let iceContext: ReturnType<typeof getIcePageContext> | undefined;
+    const fallbackIceContext = (): ReturnType<typeof getIcePageContext> => ({
+      page: 'ice',
+      route: '#/ice',
+      title: 'Ice'
+    });
+    let iceContext: ReturnType<typeof getIcePageContext>;
     try {
-      const current = typeof getIcePageContext === 'function' ? getIcePageContext() : undefined;
-      // The core returns a synthetic '#/ice' snapshot until the Ice host publishes the real page.
-      // In that state keep the legacy chat path available for non-Ice callers and old control blocks.
-      if (current && !(current.page === 'ice' && current.route === '#/ice')) {
-        iceContext = current;
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('ice-request-fresh-context'));
       }
+      const current = typeof getIcePageContext === 'function' ? getIcePageContext() : undefined;
+      // The host may not have published a real page yet; never silently fall back to the legacy
+      // study-agent path — keep using Ice with the synthetic root context instead.
+      iceContext = current ?? fallbackIceContext();
     } catch {
-      iceContext = undefined;
+      iceContext = fallbackIceContext();
     }
     const params: SendChatMessageStreamParams = {
       sessionId: active.id,
@@ -1333,11 +1411,12 @@
       browserTaskId: browserTaskIdFor({ lessonId, examPlanId, spaceId }),
       content: text,
       sourceMode: 'chat',
+      providerId: selectedProviderId || undefined,
       thinkingMode: sendThinkingMode,
       context,
       attachments: sentAttachments.length > 0 ? sentAttachments : undefined,
       signal: controller.signal,
-      ...(iceContext ? { ice: { context: iceContext, onEvent: handleIceEvent } } : {}),
+      ice: { context: iceContext, onEvent: handleIceEvent },
       onContextInfo: (info) => {
         if (!isCurrent()) return;
         liveContext = { promptTokens: info.promptTokens, contextWindow: info.contextWindow, model: info.model };
@@ -2026,26 +2105,46 @@
           {#if msg.turnMetrics}
             <IceUsageLine metrics={msg.turnMetrics} timingOnly />
           {/if}
-          <AnswerActions
-            noteId={answerFlagMap[msg.id]?.noteId}
-            notUnderstood={answerFlagMap[msg.id]?.notUnderstood ?? false}
-            canMark={answerHasInquiry[msg.id] ?? false}
-            flashcardSaved={Boolean(flashcardSaved[msg.id])}
-            flashcardBusy={Boolean(flashcardBusy[msg.id])}
-            flashcardError={flashcardError[msg.id] ?? ''}
-            noteBusy={Boolean(noteBusy[msg.id])}
-            noteNotice={noteNotice[msg.id] ?? ''}
-            noteError={noteError[msg.id] ?? ''}
-            markBusy={Boolean(markBusy[msg.id])}
-            markError={markError[msg.id] ?? ''}
-            onFlashcard={() => void handleToFlashcard(msg.id)}
-            onSaveNote={() => void handleSaveNote(msg.id)}
-            onToggleMark={() => void handleToggleNotUnderstood(msg.id)}
-            onRecall={() => openRecallForMessage(msg)}
-            onQuiz={() => openQuizForMessage(msg)}
-          />
+          {@const transactional = isTransactionalAnswer(msg, priorUser?.content ?? '')}
+          {@const showStudyActions = !transactional || Boolean(expandedStudyActions[msg.id])}
+          {#if showStudyActions}
+            <AnswerActions
+              noteId={answerFlagMap[msg.id]?.noteId}
+              notUnderstood={answerFlagMap[msg.id]?.notUnderstood ?? false}
+              canMark={answerHasInquiry[msg.id] ?? false}
+              flashcardSaved={Boolean(flashcardSaved[msg.id])}
+              flashcardBusy={Boolean(flashcardBusy[msg.id])}
+              flashcardError={flashcardError[msg.id] ?? ''}
+              noteBusy={Boolean(noteBusy[msg.id])}
+              noteNotice={noteNotice[msg.id] ?? ''}
+              noteError={noteError[msg.id] ?? ''}
+              markBusy={Boolean(markBusy[msg.id])}
+              markError={markError[msg.id] ?? ''}
+              onFlashcard={() => void handleToFlashcard(msg.id)}
+              onSaveNote={() => void handleSaveNote(msg.id)}
+              onToggleMark={() => void handleToggleNotUnderstood(msg.id)}
+              onRecall={() => openRecallForMessage(msg)}
+              onQuiz={() => openQuizForMessage(msg)}
+            />
+          {/if}
           <div class="assistant-actions-row">
             <IceCopyButton text={msg.content} label="复制回答" class="msg-act" />
+            {#if transactional}
+              <button
+                type="button"
+                class="msg-act"
+                data-toggle-study-actions
+                aria-expanded={showStudyActions}
+                onclick={() =>
+                  (expandedStudyActions = {
+                    ...expandedStudyActions,
+                    [msg.id]: !expandedStudyActions[msg.id]
+                  })
+                }
+              >
+                {showStudyActions ? '收起学习动作' : '学习动作'}
+              </button>
+            {/if}
           </div>
           {/if}
         </div>
@@ -2077,25 +2176,29 @@
             skeleton={!(livePhase === 'tool' && (iceSteps.length > 0 || toolEvents.length > 0))}
           >
             {#snippet children()}
-              {#if iceSteps.length > 0 || iceReasoning.trim()}
-                <IceStepTrail steps={iceSteps} reasoning={iceReasoning} running={sending} onPreviewFile={(filePath) => (previewPath = filePath)} />
-              {/if}
-              {#if toolEvents.length > 0}
-                <IceToolSteps events={toolEvents} running={sending} />
+              {#if iceSteps.length > 0 || toolEvents.length > 0 || iceReasoning.trim()}
+                <IceStepTrail
+                  steps={iceSteps}
+                  toolEvents={toolEvents}
+                  reasoning={iceReasoning}
+                  running={sending}
+                  onPreviewFile={(filePath) => (previewPath = filePath)}
+                />
               {/if}
             {/snippet}
           </IceGenerationProgress>
         </div>
       </div>
     {/if}
-    {#if !sending && (iceSteps.length > 0 || iceReasoning.trim())}
-      <div class="msg" role="group" aria-label="Ice 执行步骤">
-        <IceStepTrail steps={iceSteps} reasoning={iceReasoning} running={false} onPreviewFile={(filePath) => (previewPath = filePath)} />
-      </div>
-    {/if}
-    {#if !sending && toolEvents.length > 0}
-      <div class="msg" role="group" aria-label="本次学习动作">
-        <IceToolSteps events={toolEvents} running={false} />
+    {#if !sending && (iceSteps.length > 0 || toolEvents.length > 0 || iceReasoning.trim())}
+      <div class="msg" role="group" aria-label={iceSteps.length > 0 ? 'Ice 执行步骤' : '本次学习动作'}>
+        <IceStepTrail
+          steps={iceSteps}
+          toolEvents={toolEvents}
+          reasoning={iceReasoning}
+          running={false}
+          onPreviewFile={(filePath) => (previewPath = filePath)}
+        />
         {#if liveDoneResults.length > 0}
           {#if liveTurnIncomplete && liveDoneResults.some((r) => r.kind !== 'evidence' && r.kind !== 'web_excerpt')}
             <p class="v-hint live-result-note">上面已完成的学习动作已经真实保存；本轮回复没有完成，重新发送不会重复写入。</p>
@@ -2326,6 +2429,21 @@
             <Icon name="image" size={16} />
           </button>
         {/if}
+        {#if providers.length > 0}
+          <GlassSelect
+            class="companion-provider-select"
+            label="选择 AI 服务商"
+            title={`模型：${providerTitle}`}
+            value={selectedProviderId}
+            display={providerShort}
+            icon="sparkles"
+            variant="chip"
+            placement="up"
+            options={providerOptions}
+            onChange={(value) => (selectedProviderId = value)}
+            disabled={sending}
+          />
+        {/if}
       </div>
       <div class="composer-submit">
         {#if !sending}
@@ -2344,24 +2462,26 @@
       </div>
     </div>
   </footer>
-  <div class="session-usage-bar" data-ice-session-usage-bar>
-    <details class="usage-fold" data-usage-fold>
-      <summary class="usage-fold-summary">
-        <span class="usage-fold-label">用量</span>
-        {#if usageLiveText}
-          <span class="usage-fold-live" data-usage-fold-live><span class="usage-fold-dot" aria-hidden="true"></span>生成中 · 已用时 {usageLiveText}</span>
-        {/if}
-      </summary>
-      <div class="usage-fold-body">
-        <IceSessionUsage
-          usage={conversationUsage}
-          liveContext={liveContext}
-          live={sending}
-          startedAt={liveStartedAt}
-        />
-      </div>
-    </details>
-  </div>
+  {#if hasUsageData}
+    <div class="session-usage-bar" data-ice-session-usage-bar>
+      <details class="usage-fold" data-usage-fold>
+        <summary class="usage-fold-summary">
+          <span class="usage-fold-label">用量</span>
+          {#if usageLiveText}
+            <span class="usage-fold-live" data-usage-fold-live><span class="usage-fold-dot" aria-hidden="true"></span>生成中 · 已用时 {usageLiveText}</span>
+          {/if}
+        </summary>
+        <div class="usage-fold-body">
+          <IceSessionUsage
+            usage={conversationUsage}
+            liveContext={liveContext}
+            live={sending}
+            startedAt={liveStartedAt}
+          />
+        </div>
+      </details>
+    </div>
+  {/if}
   {/if}
 </section>
 
@@ -2551,6 +2671,7 @@
   .composer-tools { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; min-width: 0; }
   .composer-tools :global(.voice-btn) { width: 32px; height: 32px; border-radius: 10px; }
   .composer-tools :global(.voice-btn:hover:not(:disabled)) { background: var(--green-wash); color: var(--green-800); }
+  .composer-tools :global(.companion-provider-select .gs-trigger) { max-width: 112px; }
   .composer-tool { flex: none; width: 32px; height: 32px; display: inline-grid; place-items: center; padding: 0;
     border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--ink-2); cursor: pointer;
     transition: background-color var(--duration-fast) ease, color var(--duration-fast) ease, border-color var(--duration-fast) ease; }

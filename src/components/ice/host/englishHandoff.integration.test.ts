@@ -27,6 +27,7 @@ import {
   writeEnglishCoachHandoff
 } from '../../english/coach/handoff';
 import { waitForEnglishCoachWorkspace } from './coachHandoff';
+import { requestEnglishCoachHandoff } from '../../navigation';
 
 let app: ReturnType<typeof mount> | null = null;
 const sessions = new Map<string, EnglishCoachSessionDetail>();
@@ -146,6 +147,38 @@ describe('English Coach session handoff on remount', () => {
       { timeout: 2000 }
     );
     expect(sessionStorage.getItem(ENGLISH_COACH_HANDOFF_KEY)).toBeNull();
+  });
+
+  it('consumes a same-route handoff via lo:english-coach-handoff without remounting EnglishView', async () => {
+    mountEnglish();
+    await vi.waitFor(
+      () => {
+        flushSync();
+        expect(document.querySelector('.coach-session-title')?.textContent).toContain('会话一');
+      },
+      { timeout: 3000 }
+    );
+
+    const hostEl = document.querySelector('.coach-workspace');
+    expect(hostEl).not.toBeNull();
+
+    writeEnglishCoachHandoff({
+      articleId: 'english-coach-session',
+      articleTitle: '英语 Coach',
+      text: '恢复已有英语会话',
+      sessionId: 'session-2'
+    });
+    expect(requestEnglishCoachHandoff('session-2')).toBe(true);
+
+    await vi.waitFor(
+      () => {
+        flushSync();
+        expect(document.querySelector('.coach-session-title')?.textContent).toContain('会话二');
+      },
+      { timeout: 2000 }
+    );
+    expect(sessionStorage.getItem(ENGLISH_COACH_HANDOFF_KEY)).toBeNull();
+    expect(document.querySelector('.coach-workspace')).toBe(hostEl);
   });
 
   it('reports failure and clears the handoff when the boot cannot open a workspace', async () => {

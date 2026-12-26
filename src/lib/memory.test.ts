@@ -12,6 +12,7 @@ import {
   listMemories,
   onMemoryChanged,
   rejectMemory,
+  selectPromptMemories,
   toggleMemoryLock
 } from './memory';
 
@@ -68,6 +69,39 @@ describe('long-term memory (C8)', () => {
     expect(listener).toHaveBeenCalled();
 
     unsub();
+  });
+
+  it('selects prompt memories from the confirmed index without scanning the whole table', async () => {
+    const confirmed = await createMemory({
+      spaceId: 'sp-1', category: 'confusion', content: '经常混淆条件概率与联合概率', status: 'confirmed'
+    });
+    await createMemory({
+      spaceId: 'sp-1', category: 'goal', content: '考研数学目标 120 分', status: 'confirmed'
+    });
+    await createMemory({
+      spaceId: 'sp-1', category: 'confusion', content: '待确认候选不应进入上下文', status: 'candidate'
+    });
+    await createMemory({
+      spaceId: 'sp-1', category: 'confusion', content: '已拒绝记忆不应进入上下文', status: 'rejected'
+    });
+    await createMemory({
+      spaceId: 'sp-2', category: 'confusion', content: '只属于另一门课的记忆', status: 'confirmed'
+    });
+    const deleted = await createMemory({
+      spaceId: 'sp-1', category: 'goal', content: '已删除记忆不应进入上下文', status: 'confirmed'
+    });
+    await deleteMemory(deleted.id);
+
+    const whereSpy = vi.spyOn(db.memories, 'where');
+    const toArraySpy = vi.spyOn(db.memories, 'toArray');
+    const selected = await selectPromptMemories('条件概率怎么算', 'sp-1', { budget: 800 });
+    expect(whereSpy).toHaveBeenCalledWith('status');
+    expect(toArraySpy).not.toHaveBeenCalled();
+    expect(selected.memories.map((memory) => memory.id)).toContain(confirmed.id);
+    expect(selected.text).not.toContain('待确认候选');
+    expect(selected.text).not.toContain('已拒绝记忆');
+    expect(selected.text).not.toContain('只属于另一门课的记忆');
+    expect(selected.text).not.toContain('已删除记忆');
   });
 
   it('detects both bilingual duplicates and semantic contradictions', async () => {

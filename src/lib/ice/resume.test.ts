@@ -4,6 +4,7 @@ import { db } from '../db';
 import {
   ICE_RESUME_TTL_MS,
   buildIceResume,
+  clearIceResumeInTx,
   listIceResumes,
   readIceResume,
   readLatestIceResume,
@@ -273,4 +274,161 @@ it('indexes interrupted tasks so another session can resume them and clears the 
   expect(serialized).toContain('另一个会话中未完成任务的执行记录');
   expect(await readIceResume('session-a')).toBeUndefined();
   expect((await listIceResumes()).some((item) => item.sessionId === 'session-a')).toBe(false);
+});
+
+it('B-07: filters checkpoints by course scope and recovers a new session from task similarity', async () => {
+  const readStep = (marker: string) => ({
+    id: `r-${marker}`,
+    name: 'library.read_article',
+    title: '读取资料',
+    status: 'done' as const,
+    args: { articleId: marker, offset: 0, limit: 200 },
+    result: { ok: true as const, data: { content: marker }, summary: `读取 ${marker}` }
+  });
+  await saveIceResume({
+    sessionId: 'scope-a',
+    turnId: 'turn-a',
+    task: '整理线代讲义并写模拟题',
+    steps: [readStep('MATRIX-LINEAR')],
+    scope: { spaceId: 'space-a', lessonId: 'lesson-a' }
+  });
+  await saveIceResume({
+    sessionId: 'scope-b',
+    turnId: 'turn-b',
+    task: '整理概率论讲义并写模拟题',
+    steps: [readStep('PROBABILITY')],
+    scope: { spaceId: 'space-b', lessonId: 'lesson-b' }
+  });
+  expect((await readIceResume('scope-a'))?.scope).toEqual({ spaceId: 'space-a', lessonId: 'lesson-a' });
+  expect(await readLatestIceResume(Date.now(), 'new', { spaceId: 'space-b', lessonId: 'lesson-b' }))
+    .toMatchObject({ sessionId: 'scope-b' });
+  expect(await readLatestIceResume(Date.now(), 'new', { spaceId: 'space-a', lessonId: 'lesson-a' }))
+    .toMatchObject({ sessionId: 'scope-a' });
+
+  const requests: Record<string, any>[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+    requests.push(JSON.parse(String(init?.body ?? '{}')));
+    return message('已补完线代模拟题。');
+  }));
+
+  const wrongScope = await lib.createChatSession({ sourceMode: 'chat', spaceId: 'space-c', lessonId: 'lesson-c' });
+  await lib.sendChatMessageStream({
+    sessionId: wrongScope.id,
+    sourceMode: 'chat',
+    spaceId: 'space-c',
+    lessonId: 'lesson-c',
+    content: '继续刚才的任务',
+    turnId: 'wrong-scope',
+    ice: { context }
+  });
+  expect(JSON.stringify(requests[0]?.messages ?? [])).not.toContain('ice_resume_0');
+  expect(await readIceResume('scope-a')).toBeDefined();
+
+  const matching = await lib.createChatSession({ sourceMode: 'chat', spaceId: 'space-a', lessonId: 'lesson-a' });
+  const reply = await lib.sendChatMessageStream({
+    sessionId: matching.id,
+    sourceMode: 'chat',
+    spaceId: 'space-a',
+    lessonId: 'lesson-a',
+    content: '线代讲义还差模拟题',
+    turnId: 'match-scope',
+    ice: { context }
+  });
+  expect(reply.content).toContain('已补完');
+  const serialized = JSON.stringify(requests.at(-1)?.messages ?? []);
+  expect(serialized).toContain('ice_resume_0');
+  expect(serialized).toContain('MATRIX-LINEAR');
+  expect(await readIceResume('scope-a')).toBeUndefined();
+});
+
+it('B-07: preserves an unfinished checkpoint when an unrelated message is sent in the same session', async () => {
+  const session = await lib.createChatSession({ sourceMode: 'chat', origin: 'ice', title: '恢复测试' });
+  const userNow = Date.now() - 5000;
+  await db.chatMessages.add({
+    id: 'u-old',
+    sessionId: session.id,
+    role: 'user',
+    turnId: 'turn-old',
+    content: '帮我整理线代讲义',
+    sourceMode: 'chat',
+    thinkingMode: 'deep',
+    createdAt: userNow
+  });
+  await db.chatMessages.add({
+    id: 'a-old',
+    sessionId: session.id,
+    role: 'assistant',
+    turnId: 'turn-old',
+    content: '已读取讲义…',
+    status: 'failed',
+    sourceMode: 'chat',
+    thinkingMode: 'deep',
+    createdAt: userNow + 1
+  });
+  await db.chatSessions.update(session.id, { updatedAt: userNow + 1 });
+  await saveIceResume({
+    sessionId: session.id,
+    turnId: 'turn-old',
+    task: '帮我整理线代讲义',
+    steps: [{
+      id: 'r-old',
+      name: 'library.read_article',
+      title: '读取资料',
+      status: 'done',
+      args: { articleId: 'linear', offset: 0, limit: 200 },
+      result: { ok: true, data: { content: 'MATRIX-LINEAR' }, summary: '读取线代讲义' }
+    }],
+    draft: { text: '已读取讲义…', status: 'failed', updatedAt: userNow + 2 }
+  });
+  const requests: Record<string, any>[] = [];
+  const replies = [
+    message('', [native('ctx', 'ice__current_context', {})]),
+    message('今天有两节课。'),
+    message('继续完成了线代讲义。')
+  ];
+  vi.stubGlobal('fetch', vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+    requests.push(JSON.parse(String(init?.body ?? '{}')));
+    return replies.shift() ?? message('结束');
+  }));
+
+  const unrelated = await lib.sendChatMessageStream({
+    sessionId: session.id,
+    sourceMode: 'chat',
+    content: '今天有什么课',
+    turnId: 'turn-unrelated',
+    ice: { context }
+  });
+  expect(unrelated.content).toContain('今天有两节课');
+  expect(JSON.stringify(requests[0]?.messages ?? [])).not.toContain('ice_resume_0');
+  expect(JSON.stringify(requests[1]?.messages ?? [])).not.toContain('ice_resume_0');
+  expect((await readIceResume(session.id))?.turnId).toBe('turn-old');
+
+  const continued = await lib.sendChatMessageStream({
+    sessionId: session.id,
+    sourceMode: 'chat',
+    content: '继续刚才的任务',
+    turnId: 'turn-continue',
+    ice: { context }
+  });
+  expect(continued.content).toContain('继续完成');
+  const resumedRequest = JSON.stringify(requests.at(-1)?.messages ?? []);
+  expect(resumedRequest).toContain('ice_resume_0');
+  expect(resumedRequest).toContain('MATRIX-LINEAR');
+  expect(await readIceResume(session.id)).toBeUndefined();
+});
+
+it('B-07: clearing one finished turn keeps other unfinished checkpoints in the same session', async () => {
+  const step = (id: string) => ({
+    id,
+    name: 'library.read_article',
+    title: '读取资料',
+    status: 'done' as const,
+    args: { articleId: id, offset: 0, limit: 100 },
+    result: { ok: true as const, data: { content: id }, summary: `读取 ${id}` }
+  });
+  await saveIceResume({ sessionId: 'multi', turnId: 't1', task: '整理讲义', steps: [step('a')] });
+  await saveIceResume({ sessionId: 'multi', turnId: 't2', task: '查一下课程表', steps: [step('b')] });
+  expect(await readIceResume('multi')).toMatchObject({ turnId: 't2' });
+  await clearIceResumeInTx('multi', 't2');
+  expect(await readIceResume('multi')).toMatchObject({ turnId: 't1' });
 });

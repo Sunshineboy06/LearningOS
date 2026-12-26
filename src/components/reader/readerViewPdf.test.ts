@@ -30,8 +30,11 @@ vi.mock('pdfjs-dist', () => ({
 }));
 vi.mock('pdfjs-dist/build/pdf.worker.min.mjs?url', () => ({ default: '/mock-pdf.worker.mjs' }));
 
+import { writable } from 'svelte/store';
 import { createArticle, updateProgress } from '../../lib';
+import { db } from '../../lib/db';
 import ReaderView from '../../views/ReaderView.svelte';
+import ReaderViewTabsHarness from '../../views/ReaderViewTabsHarness.svelte';
 
 type FakeEntry = { target: Element; isIntersecting: boolean; boundingClientRect: DOMRect };
 
@@ -254,5 +257,64 @@ describe('ReaderView PDF integration', () => {
     expect(document.querySelector('.pdf-zoom-capsule')).not.toBeNull();
     expect(document.querySelector('.reader-page.chrome-dormant')).toBeNull();
     expect(document.activeElement).toBe(zoomButton);
+  });
+
+  it('reuses the cached PDF document and view state when switching reader tabs back and forth', async () => {
+    const articleA = await makePdfArticle();
+    const articleB = await makePdfArticle();
+    const blobGetSpy = vi.spyOn(db.materialBlobs, 'get');
+    const articleId = writable(articleA.id);
+    try {
+      app = mount(ReaderViewTabsHarness, {
+        target: document.body,
+        props: { articleId }
+      });
+      flushSync();
+      await vi.waitFor(() => expect(document.querySelector('.pdf-page-slot')).not.toBeNull(), {
+        timeout: 8000
+      });
+      expect(pdfMocks.getDocument).toHaveBeenCalledTimes(1);
+      expect(blobGetSpy).toHaveBeenCalledTimes(1);
+
+      document.querySelector<HTMLButtonElement>('button[aria-label="放大 (+)"]')!.click();
+      flushSync();
+      const zoomText = document.querySelector('.zoom-readout-btn')!.textContent!.trim();
+      expect(zoomText).not.toBe('100%');
+      const viewportA = document.querySelector<HTMLElement>('.pdf-viewport')!;
+      viewportA.scrollTop = 1200;
+      viewportA.dispatchEvent(new Event('scroll', { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 40));
+
+      articleId.set(articleB.id);
+      flushSync();
+      await vi.waitFor(
+        () => {
+          expect(document.querySelector('.pdf-reader-shell')?.getAttribute('aria-label')).toContain(articleB.title);
+          expect(document.querySelector('.pdf-page-slot')).not.toBeNull();
+        },
+        { timeout: 8000 }
+      );
+      expect(pdfMocks.getDocument).toHaveBeenCalledTimes(2);
+      expect(blobGetSpy).toHaveBeenCalledTimes(2);
+
+      articleId.set(articleA.id);
+      flushSync();
+      await vi.waitFor(
+        () => {
+          expect(document.querySelector('.pdf-reader-shell')?.getAttribute('aria-label')).toContain(articleA.title);
+          expect(document.querySelector('.pdf-page-slot')).not.toBeNull();
+        },
+        { timeout: 8000 }
+      );
+      expect(pdfMocks.getDocument).toHaveBeenCalledTimes(2);
+      expect(blobGetSpy).toHaveBeenCalledTimes(2);
+      expect(document.querySelector('.zoom-readout-btn')?.textContent?.trim()).toBe(zoomText);
+      await vi.waitFor(
+        () => expect(Math.abs(document.querySelector<HTMLElement>('.pdf-viewport')!.scrollTop - 1200)).toBeLessThanOrEqual(3),
+        { timeout: 4000 }
+      );
+    } finally {
+      blobGetSpy.mockRestore();
+    }
   });
 });

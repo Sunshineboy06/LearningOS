@@ -277,12 +277,12 @@ describe('ExamPrepView outline storage honesty', () => {
       onOpenSpace: vi.fn(), onGoSettings: vi.fn()
     } });
     await vi.waitFor(() => expect(body()).toContain('查看考点梳理'));
-    expect(body()).toContain('已同步到「旧目标课程」资料（考试涉及 旧目标课程、后加课程；只写入了这一门）');
+    expect(body()).toContain('已同步到「旧目标课程」资料（只写入这一门）');
     expect(body()).toContain('考点梳理默认只保存在本次备考');
     button('查看考点梳理').click();
     await vi.waitFor(() => expect(document.querySelector('.sheet')?.textContent).toContain('新版仅备考'));
-    expect(body()).toContain('当前这版仅保存在本次备考');
-    expect(body()).toContain('「旧目标课程」资料中的同名文档与当前版本不同');
+    expect(body()).toContain('这版只在本次备考');
+    expect(body()).toContain('「旧目标课程」资料里是另一版');
     expect(body()).not.toContain('这版已保存到「旧目标课程」资料');
 
     // Switching to the version that really matches the mapped material reports the true target.
@@ -292,7 +292,7 @@ describe('ExamPrepView outline storage honesty', () => {
     flushSync();
     expect(document.querySelector('.sheet')?.textContent).not.toContain('新版仅备考');
     expect(body()).toContain('这版已保存到「旧目标课程」资料');
-    expect(body()).not.toContain('当前这版仅保存在本次备考');
+    expect(body()).not.toContain('这版只在本次备考');
   });
 
   it('does not call an older version synced when the course material holds a newer version', async () => {
@@ -325,8 +325,8 @@ describe('ExamPrepView outline storage honesty', () => {
     select.value = first.id;
     select.dispatchEvent(new Event('change', { bubbles: true }));
     flushSync();
-    expect(body()).toContain('正在查看历史版本，这版仅保存在本次备考');
-    expect(body()).toContain('「版本说明课程」资料中保存的是另一版');
+    expect(body()).toContain('这版只在本次备考');
+    expect(body()).toContain('「版本说明课程」资料里是另一版');
     expect(body()).not.toContain('这版已保存到「版本说明课程」资料');
     expect(second.id).toBeTruthy();
   });
@@ -455,7 +455,7 @@ describe('ExamPrepView explicit multi-course outline target', () => {
       onOpenSpace: vi.fn(), onGoSettings: vi.fn()
     } });
     await vi.waitFor(() => expect(body()).toContain('查看考点梳理'));
-    expect(body()).toContain('已同步到「目标乙课程」资料（考试涉及 目标甲课程、目标乙课程；只写入了这一门）');
+    expect(body()).toContain('已同步到「目标乙课程」资料（只写入这一门）');
     expect(body()).not.toContain('已同步到「目标甲课程」');
     button('查看考点梳理').click();
     await vi.waitFor(() => expect(document.querySelector('.sheet')).not.toBeNull());

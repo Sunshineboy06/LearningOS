@@ -9,7 +9,10 @@ import { retrieveCompanionEvidence, splitParagraphs } from './evidence';
 import { seedCourses } from './study-fixture';
 import type { LessonAsset } from './types';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 let n = 0;
 function asset(lessonId: string, spaceId: string, kind: LessonAsset['kind'], text: string, takenAt = 1): LessonAsset {
@@ -79,6 +82,41 @@ it('includes linked materials with page labels and falls back to the open page o
   const fallback = await retrieveCompanionEvidence('这一段我看不懂', { lessonId: lesson.id, articleId: article.id, page: 1 });
   expect(fallback).toHaveLength(1);
   expect(fallback[0]).toMatchObject({ articleId: article.id, page: 1 });
+});
+
+it('loads linked course materials with bounded concurrency while loading every article', async () => {
+  await seedCourses('calc');
+  const articles = [];
+  for (let i = 0; i < 8; i++) {
+    articles.push(await createArticle({
+      title: `讲义 ${i}`, spaceId: 'calc', kind: 'text',
+      blocks: [{ type: 'p', text: `Placeholder ${i}` }]
+    }));
+  }
+  const lesson = await createLesson({ spaceId: 'calc', title: '第三讲 导数' });
+  await updateLesson(lesson.id, { articleIds: articles.map((article) => article.id) });
+
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const loaded: string[] = [];
+  vi.spyOn(db.materialPages, 'where').mockImplementation((() => ({
+    equals: (articleId: string) => ({
+      toArray: async () => {
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        inFlight -= 1;
+        loaded.push(articleId);
+        return [{ articleId, page: 1, text: `导数与切线斜率 ${articleId}` }];
+      }
+    })
+  })) as unknown as typeof db.materialPages.where);
+
+  const hits = await retrieveCompanionEvidence('导数的几何意义是切线斜率吗', { lessonId: lesson.id });
+  expect(loaded.sort()).toEqual(articles.map((article) => article.id).sort());
+  expect(maxInFlight).toBeGreaterThan(1);
+  expect(maxInFlight).toBeLessThanOrEqual(4);
+  expect(hits.length).toBeGreaterThan(0);
 });
 
 it('keeps exam evidence inside the exam scope and names the course when several are in scope', async () => {

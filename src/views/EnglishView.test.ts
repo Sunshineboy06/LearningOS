@@ -828,6 +828,28 @@ describe('EnglishView Coach', () => {
     expect(button(document, '← 主页')).toBeTruthy();
     expect(button(document, '新对话')).toBeTruthy();
     expect(button(document, '历史')).toBeTruthy();
+    // Secondary actions fold into the 更多 menu instead of crowding the top bar.
+    const nav = document.querySelector<HTMLElement>('.coach-nav-buttons')!;
+    const more = nav.querySelector<HTMLDetailsElement>('details.coach-more')!;
+    expect(more).toBeTruthy();
+    const directLabels = Array.from(nav.querySelectorAll<HTMLButtonElement>(':scope > button')).map(
+      (b) => b.textContent?.trim() ?? ''
+    );
+    expect(directLabels).toContain('仅看对话');
+    expect(directLabels).toContain('← 主页');
+    expect(directLabels).not.toContain('新对话');
+    expect(directLabels).not.toContain('历史');
+    expect(directLabels).not.toContain('偏好');
+    expect(more.textContent).toContain('英语阅读');
+    expect(more.textContent).toContain('新对话');
+    expect(more.textContent).toContain('历史');
+    expect(more.textContent).toContain('偏好');
+    // Home tool cards no longer show a hard-wired "开始 →" footer.
+    expect(
+      [...document.querySelectorAll<HTMLElement>('.coach-home .mode-card .mode-cta')].every(
+        (node) => getComputedStyle(node).display === 'none'
+      )
+    ).toBe(true);
     expect(mocks.readAloud).not.toHaveBeenCalled();
   });
 
@@ -2029,5 +2051,104 @@ describe('EnglishView Coach', () => {
         expectedMaterialId: matB.id
       })
     );
+  });
+
+  it('E-01 & A-06: keeps light vocabulary/example Q&A in focused chat view with live streaming instead of opening translation workbench', async () => {
+    let finishTurn!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      finishTurn = resolve;
+    });
+    mocks.sendEnglishCoachMessage.mockImplementationOnce(
+      async (sessionId: string, prompt: string, ctx?: { onDelta?: (d: string, f: string) => void; signal?: AbortSignal }) => {
+        expect(ctx?.signal).toBeInstanceOf(AbortSignal);
+        expect(typeof ctx?.onDelta).toBe('function');
+        ctx?.onDelta?.('例句：', '例句：You must persevere despite difficulties.');
+        await gate;
+        return defaultSend(sessionId, prompt);
+      }
+    );
+
+    mountView();
+    await vi.waitFor(() => expect(document.querySelector('.coach-home .composer-input')).not.toBeNull());
+    const input = document.querySelector<HTMLTextAreaElement>('.coach-home .composer-input')!;
+    setTextarea(input, '用 persevere 造一个四级难度例句，并给中文翻译');
+    click(button(document.querySelector('.coach-home .composer')!, '发送'));
+
+    // Immediately transitions to focused chat view and streams live text without mounting the translation workbench.
+    await vi.waitFor(() => expect(document.querySelector('.workspace-grid.is-chat-only')).not.toBeNull());
+    expect(document.querySelector('.work-panel')).toBeNull();
+    await vi.waitFor(() => expect(text()).toContain('You must persevere despite difficulties.'));
+
+    finishTurn();
+    await vi.waitFor(() => expect(text()).toContain('收到：用 persevere 造一个四级难度例句，并给中文翻译'));
+    // Still focused chat-only after plain Q&A completes.
+    expect(document.querySelector('.work-panel')).toBeNull();
+
+    // Clicking a mode pill expands the workbench on demand.
+    const translatePill = [...document.querySelectorAll<HTMLButtonElement>('.mode-pill')].find((node) =>
+      node.textContent?.includes('翻译')
+    )!;
+    click(translatePill);
+    await vi.waitFor(() => expect(document.querySelector('.work-panel')).not.toBeNull());
+  });
+
+  it('D-06(english): stops forcing scroll to bottom when the user scrolls up during streaming', async () => {
+    let emitChunk!: (chunk: string, full: string) => void;
+    let finishTurn!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      finishTurn = resolve;
+    });
+    mocks.sendEnglishCoachMessage.mockImplementationOnce(
+      async (sessionId: string, prompt: string, ctx?: { onDelta?: (d: string, f: string) => void }) => {
+        emitChunk = (d, f) => ctx?.onDelta?.(d, f);
+        emitChunk('第一句。', '第一句。');
+        await gate;
+        return defaultSend(sessionId, prompt);
+      }
+    );
+
+    const seeded = addSession({ title: '滚动测试', mode: 'translation' });
+    mountView();
+    await vi.waitFor(() => expect(text()).toContain('继续上次练习'));
+    click(button(document.querySelector('.continue-card')!, '继续上次练习'));
+    await vi.waitFor(() => expect(document.querySelector('.coach-feed')).not.toBeNull());
+
+    const feed = document.querySelector<HTMLElement>('.coach-feed')!;
+    let scrollTopVal = 400;
+    Object.defineProperty(feed, 'scrollHeight', { configurable: true, get: () => 1000 });
+    Object.defineProperty(feed, 'clientHeight', { configurable: true, get: () => 400 });
+    Object.defineProperty(feed, 'scrollTop', {
+      configurable: true,
+      get: () => scrollTopVal,
+      set: (v: number) => {
+        scrollTopVal = v;
+      }
+    });
+
+    const composer = document.querySelector<HTMLTextAreaElement>('.coach-panel .composer-input')!;
+    setTextarea(composer, '写一段长解析');
+    click(button(document.querySelector('.coach-panel .composer')!, '发送'));
+    await vi.waitFor(() => expect(text()).toContain('第一句。'));
+
+    // User scrolls upward away from the bottom.
+    scrollTopVal = 120;
+    feed.dispatchEvent(new WheelEvent('wheel', { deltaY: -120, bubbles: true }));
+    feed.dispatchEvent(new Event('scroll', { bubbles: true }));
+    flushSync();
+
+    // New streaming chunk arrives; feed must NOT jump back to bottom.
+    emitChunk('第二句。', '第一句。第二句。');
+    flushSync();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(scrollTopVal).toBe(120);
+    expect(document.querySelector('.feed-jump-btn')).not.toBeNull();
+
+    // Clicking 回到底部 re-engages stickToBottom and jumps to bottom.
+    click(document.querySelector('.feed-jump-btn')!);
+    expect(scrollTopVal).toBe(1000);
+
+    finishTurn();
+    await vi.waitFor(() => expect(text()).toContain(`收到：写一段长解析`));
+    expect(seeded.session.id).toBeTruthy();
   });
 });

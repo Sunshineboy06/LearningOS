@@ -11,7 +11,9 @@
     listChatMessages,
     listChatSessions,
     listIceCapabilities,
+    onChatChanged,
     sendChatMessageStream,
+    type AiContextHint,
     type ChatAttachment,
     type ChatContextSnapshot,
     type ChatSession,
@@ -57,14 +59,41 @@
   type DeskMessageView = NonNullable<IceDeskSnapshot['messages']>[number];
   type DeskHistoryItem = NonNullable<IceDeskSnapshot['history']>[number];
 
+  const MAX_DESK_MESSAGES = 80;
+  const MAX_DESK_MESSAGE_CHARS = 8000;
+  const MAX_INTENT_IMAGE_DATA_URL_CHARS = 6_000_000;
+  const IMAGE_DATA_URL_PATTERN = /^data:image\/(?:png|jpe?g|webp|gif);base64,[a-z0-9+/=\s]+$/i;
+
   function currentIceContext(): IcePageContext {
     try {
-      // Quick-panel questions are general chat; a lingering reader selection belongs to the reader's own ask flow.
-      const { selection: _selection, ...context } = getIcePageContext();
-      return context;
+      // Keep the page entity ids and any explicit selection so quick-panel questions stay
+      // attached to what the user is currently reading or looking at.
+      return getIcePageContext();
     } catch {
       return { page: 'ice', route: '#/ice', title: 'Ice' };
     }
+  }
+
+  function freshIceContext(): IcePageContext {
+    if (typeof window !== 'undefined') {
+      try {
+        window.dispatchEvent(new CustomEvent('ice-request-fresh-context'));
+      } catch {
+        // Context refresh is best-effort; the last published context is still usable.
+      }
+    }
+    return currentIceContext();
+  }
+
+  function contextHintFrom(context: IcePageContext): AiContextHint {
+    return {
+      ...(context.spaceId ? { spaceId: context.spaceId } : {}),
+      ...(context.lessonId ? { lessonId: context.lessonId } : {}),
+      ...(context.articleId ? { articleId: context.articleId } : {}),
+      ...(context.examPlanId ? { examPlanId: context.examPlanId } : {}),
+      ...(context.pageNumber ? { page: context.pageNumber } : {}),
+      ...(context.selection ? { selection: context.selection } : {})
+    };
   }
 
   function chatSnapshotFrom(context: IcePageContext): ChatContextSnapshot {
@@ -97,13 +126,30 @@
   function toMessageViews(rows: Awaited<ReturnType<typeof listChatMessages>>): DeskMessageView[] {
     return rows
       .filter((row) => row.role === 'user' || row.role === 'assistant')
-      .slice(-40)
+      .slice(-MAX_DESK_MESSAGES)
       .map((row) => ({
         id: row.id,
         role: row.role === 'assistant' ? 'assistant' : 'user',
-        content: row.content.slice(0, 4000),
+        content:
+          row.content.length > MAX_DESK_MESSAGE_CHARS
+            ? `${row.content.slice(0, MAX_DESK_MESSAGE_CHARS)}…`
+            : row.content,
         createdAt: row.createdAt
       }));
+  }
+
+  function attachmentsForRestoredTurn(
+    rows: Awaited<ReturnType<typeof listChatMessages>>,
+    turnId: string | undefined,
+    fallback: ChatAttachment[]
+  ): ChatAttachment[] {
+    const userRow = [...rows].reverse().find((row) =>
+      row.role === 'user' && (!turnId || !row.turnId || row.turnId === turnId)
+    );
+    const persisted = (userRow?.attachments ?? []).filter(
+      (item) => item.kind === 'file' || (item.kind === 'image' && Boolean(item.assetId))
+    );
+    return persisted.length ? persisted : fallback;
   }
 
   let epoch = Date.now() * 1000 + Math.floor(Math.random() * 1000);
@@ -227,6 +273,35 @@
     for (const item of raw.slice(0, 4)) {
       if (!item || typeof item !== 'object') continue;
       const value = item as Record<string, unknown>;
+      if (value.kind === 'image') {
+        const rawDataUrl = typeof value.dataUrl === 'string' ? value.dataUrl.trim() : '';
+        const dataUrl =
+          rawDataUrl &&
+          rawDataUrl.length <= MAX_INTENT_IMAGE_DATA_URL_CHARS &&
+          IMAGE_DATA_URL_PATTERN.test(rawDataUrl)
+            ? rawDataUrl
+            : undefined;
+        const assetId = typeof value.assetId === 'string' && value.assetId.trim()
+          ? value.assetId.trim().slice(0, 160)
+          : undefined;
+        if (!dataUrl && !assetId) continue;
+        const dataMime = dataUrl ? /^data:(image\/[\w+.-]+);base64,/i.exec(dataUrl)?.[1]?.toLowerCase() : undefined;
+        const declaredMime = typeof value.mime === 'string' && /^image\/[\w+.-]+$/i.test(value.mime.trim())
+          ? value.mime.trim().toLowerCase().slice(0, 100)
+          : undefined;
+        const name = typeof value.name === 'string' && value.name.trim() ? value.name.trim().slice(0, 200) : undefined;
+        out.push({
+          kind: 'image',
+          mime: dataMime ?? declaredMime ?? 'image/jpeg',
+          ...(assetId ? { assetId } : {}),
+          ...(dataUrl ? { dataUrl } : {}),
+          ...(name ? { name } : {}),
+          ...(typeof value.size === 'number' && Number.isFinite(value.size) && value.size >= 0
+            ? { size: value.size }
+            : {})
+        });
+        continue;
+      }
       if (value.kind !== 'file') continue;
       const name = typeof value.name === 'string' && value.name.trim() ? value.name.trim().slice(0, 200) : undefined;
       const path = typeof value.workspacePath === 'string' && value.workspacePath.trim()
@@ -444,7 +519,11 @@
     const input: DeskSessionInput = {
       title: '新对话',
       origin: 'ice',
-      originContext: chatSnapshotFrom(context)
+      originContext: chatSnapshotFrom(context),
+      ...(context.spaceId ? { spaceId: context.spaceId } : {}),
+      ...(context.lessonId ? { lessonId: context.lessonId } : {}),
+      ...(context.articleId ? { articleId: context.articleId } : {}),
+      ...(context.examPlanId ? { examPlanId: context.examPlanId } : {})
     };
     return createChatSession(input);
   }
@@ -487,7 +566,7 @@
     if (restored) {
       activeTurn = restored.turn;
       messages = toMessageViews(restored.priorRows);
-      lastAttachments = restored.attachments;
+      lastAttachments = attachmentsForRestoredTurn(rows, restored.turn.turnId, restored.attachments);
     } else {
       messages = toMessageViews(rows);
     }
@@ -511,7 +590,7 @@
     sessionTitle = stored.title;
     activeTurn = restored.turn;
     messages = toMessageViews(restored.priorRows);
-    lastAttachments = restored.attachments;
+    lastAttachments = attachmentsForRestoredTurn(rows, restored.turn.turnId, restored.attachments);
     pendingApproval = undefined;
     approvalIdentity = null;
     approvalResolver = null;
@@ -540,8 +619,9 @@
     pendingApproval = undefined;
     approvalIdentity = null;
     approvalResolver = null;
-    const pageContext = currentIceContext();
+    const pageContext = freshIceContext();
     const contextSnapshot = chatSnapshotFrom(pageContext);
+    const contextHint = contextHintFrom(pageContext);
 
     try {
       const sid = requestedSessionId || (await createDeskSession(pageContext)).id;
@@ -579,6 +659,11 @@
         signal: controller.signal,
         turnId,
         contextSnapshot,
+        ...(pageContext.spaceId ? { spaceId: pageContext.spaceId } : {}),
+        ...(pageContext.lessonId ? { lessonId: pageContext.lessonId } : {}),
+        ...(pageContext.articleId ? { articleId: pageContext.articleId } : {}),
+        ...(pageContext.pageNumber ? { currentPage: pageContext.pageNumber } : {}),
+        ...(Object.keys(contextHint).length ? { context: contextHint } : {}),
         ...(attachments.length ? { attachments } : {}),
         ice: {
           context: pageContext,
@@ -902,10 +987,91 @@
     }, 120);
   }
 
+  let chatSyncTimer: ReturnType<typeof setTimeout> | null = null;
+  let chatSyncRunning = false;
+  function scheduleChatSync(): void {
+    if (disposed || chatSyncTimer) return;
+    chatSyncTimer = setTimeout(() => {
+      chatSyncTimer = null;
+      void syncChatFromMainWindow();
+    }, 120);
+  }
+
+  function activeTurnStillLatestComplete(
+    rows: Awaited<ReturnType<typeof listChatMessages>>
+  ): boolean {
+    const turn = activeTurn;
+    if (!turn || turn.phase !== 'done') return false;
+    const last = rows.at(-1);
+    return Boolean(
+      last &&
+      last.role === 'assistant' &&
+      last.status === 'complete' &&
+      (!turn.turnId || last.turnId === turn.turnId)
+    );
+  }
+
+  async function syncChatFromMainWindow(): Promise<void> {
+    if (disposed || sending || chatSyncRunning) return;
+    chatSyncRunning = true;
+    try {
+      await refreshHistory();
+      const target = sessionId;
+      if (!target) {
+        if (!disposed && !sending) await publishFull();
+        return;
+      }
+      const stored = await getChatSession(target).catch(() => undefined);
+      if (disposed || sending || sessionId !== target) return;
+      if (!stored) {
+        await resetSessionView();
+        return;
+      }
+      sessionTitle = stored.title;
+      const rows = await listChatMessages(target).catch(() => []);
+      if (disposed || sending || sessionId !== target) return;
+      if (activeTurnStillLatestComplete(rows)) {
+        messages = toMessageViews(rows.filter((row) => !activeTurn?.turnId || row.turnId !== activeTurn.turnId));
+      } else {
+        const interrupted = findInterruptedDeskTurn(target, rows);
+        const currentStillPending = Boolean(
+          activeTurn &&
+          (activeTurn.phase === 'stopped' || activeTurn.phase === 'error') &&
+          rows.some((row) =>
+            row.role === 'user' &&
+            ((activeTurn?.turnId && row.turnId === activeTurn.turnId) ||
+              (!row.turnId && row.content === activeTurn?.userText))
+          )
+        );
+        if (interrupted && currentStillPending) {
+          activeTurn = interrupted.turn;
+          messages = toMessageViews(interrupted.priorRows);
+          lastAttachments = attachmentsForRestoredTurn(rows, interrupted.turn.turnId, interrupted.attachments);
+        } else {
+          activeTurn = undefined;
+          pendingApproval = undefined;
+          approvalIdentity = null;
+          approvalResolver = null;
+          messages = toMessageViews(rows);
+          lastAttachments = [];
+        }
+      }
+      await refreshUsageSummary(target);
+      if (disposed || sending || sessionId !== target) return;
+      if (!activeTurn) motion = 'idle';
+      await publishFull();
+    } catch {
+      // Real-time sync is best-effort; the quick panel keeps its last good snapshot.
+    } finally {
+      chatSyncRunning = false;
+    }
+  }
+
   onMount(() => {
     let active = true;
     const cleanups: Array<() => void> = [];
     if (isDeskTauriWindow()) {
+      cleanups.push(onChatChanged(() => scheduleChatSync()));
       void (async () => {
         const off = await listenDeskIntent((intent) => {
           void handleIntent(intent);
@@ -933,6 +1099,8 @@
       textPatchTimer = null;
       if (contextPublishTimer) clearTimeout(contextPublishTimer);
       contextPublishTimer = null;
+      if (chatSyncTimer) clearTimeout(chatSyncTimer);
+      chatSyncTimer = null;
       if (approvalResolver) {
         const finish = approvalResolver;
         approvalResolver = null;

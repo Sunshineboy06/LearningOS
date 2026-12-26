@@ -223,6 +223,31 @@ describe('IceStepTrail', () => {
     expect(details.textContent).toContain('note-1');
     expect(details.querySelector('.process-reasoning')?.textContent).toContain('先读第四次测试');
   });
+
+  it('keeps raw JSON arguments and results folded by default even while running or on error (D-05)', () => {
+    const runningStep = step({
+      id: 'r1',
+      name: 'files.read',
+      title: '读取文件',
+      status: 'running',
+      args: { path: '讲义.md' }
+    });
+    const errorStep = step({
+      id: 'e1',
+      name: 'notes.create',
+      title: '创建笔记',
+      status: 'error',
+      args: { title: '极限' },
+      result: { ok: false, code: 'invalid_input', message: '缺少课程信息', recoverable: true, suggestions: [] }
+    });
+    mountInto(IceStepTrail, { steps: [runningStep, errorStep], running: true });
+    const rawDetails = Array.from(document.querySelectorAll<HTMLDetailsElement>('.step-raw'));
+    expect(rawDetails).toHaveLength(2);
+    for (const raw of rawDetails) {
+      expect(raw.open).toBe(false);
+    }
+    expect(document.querySelector('.ice-step-row.is-error .step-detail')?.textContent).toContain('缺少课程信息');
+  });
 });
 
 describe('IceToolSteps', () => {

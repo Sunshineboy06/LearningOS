@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { IcePageContext, IceUiEffect } from '../../../lib';
 import { parseHash, routeToHash } from '../../navigation';
 import {
@@ -58,6 +58,11 @@ function makeAdapter(initial: IcePageContext = baseContext()): FakeAdapter {
   };
   return adapter;
 }
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 describe('resolveIceNavigate semantic route table', () => {
   it('resolves every allowed semantic target with contract parameters', () => {
@@ -460,6 +465,68 @@ describe('effect executor receipts', () => {
     ).toMatchObject({ ok: false, message: '未到达目标页面' });
   });
 
+  it('times out a stuck navigation, DOM verification or DOM action instead of locking the caller', async () => {
+    vi.useFakeTimers();
+    const adapter = makeAdapter();
+    adapter.navigate = () => new Promise<void>(() => {});
+    const navPending = executeIceEffect({ type: 'navigate', target: 'today' }, adapter);
+    let navReceipt: unknown = 'PENDING';
+    void navPending.then((receipt) => {
+      navReceipt = receipt;
+    });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(navReceipt).toMatchObject({ ok: false, message: '页面打开超时，请稍后重试' });
+
+    adapter.navigate = async () => {
+      adapter.setContext(
+        baseContext({ route: '#/reading?tab=shelf', page: 'reading', title: '阅读', tab: 'shelf' })
+      );
+    };
+    adapter.verifyTarget = () => new Promise(() => {});
+    const verifyPending = executeIceEffect(
+      { type: 'navigate', target: 'reading', params: { section: 'shelf' } },
+      adapter
+    );
+    let verifyReceipt: unknown = 'PENDING';
+    void verifyPending.then((receipt) => {
+      verifyReceipt = receipt;
+    });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(verifyReceipt).toMatchObject({
+      ok: false,
+      visible: false,
+      message: '目标页面验证超时'
+    });
+
+    adapter.verifyTarget = undefined;
+    adapter.perform = () => new Promise(() => {});
+    const domPending = executeIceEffect({ type: 'focus', target: 'open_shelf' }, adapter);
+    let domReceipt: unknown = 'PENDING';
+    void domPending.then((receipt) => {
+      domReceipt = receipt;
+    });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(domReceipt).toMatchObject({ ok: false, message: '界面动作超时，请稍后重试' });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('never times out an authorization waiting for the user', async () => {
+    vi.useFakeTimers();
+    const adapter = makeAdapter();
+    adapter.requestAuthorization = () => new Promise(() => {});
+    const pending = executeIceEffect(
+      { type: 'request_authorization', target: 'notes.update' },
+      adapter
+    );
+    let settled = false;
+    void pending.then(() => {
+      settled = true;
+    });
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(settled).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('runs the adapter DOM verification and fails honestly when it rejects', async () => {
     const adapter = makeAdapter();
     adapter.navigate = async () => {
@@ -539,6 +606,21 @@ describe('serial effect queue', () => {
     ]);
   });
 
+  it('unblocks the serial queue after a stuck effect times out', async () => {
+    vi.useFakeTimers();
+    const adapter = makeAdapter();
+    adapter.navigate = () => new Promise<void>(() => {});
+    const queue = createIceEffectQueue(adapter);
+    const stuck = queue.enqueue({ type: 'navigate', target: 'today' });
+    const next = queue.enqueue({ type: 'toast', params: { message: '继续' } });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await stuck).toMatchObject({ ok: false, message: '页面打开超时，请稍后重试' });
+    expect(await next).toMatchObject({ ok: true });
+    expect(adapter.toasts).toEqual(['继续']);
+    expect(queue.pending()).toBe(0);
+    await queue.drain();
+  });
+
   it('keeps later effects moving after a failure', async () => {
     const adapter = makeAdapter();
     const queue = createIceEffectQueue(adapter);
@@ -547,5 +629,32 @@ describe('serial effect queue', () => {
     expect((await bad).ok).toBe(false);
     expect((await good).ok).toBe(true);
     expect(adapter.toasts).toEqual(['继续']);
+  });
+
+  it('clears pending timeout guards after normal completion or cancellation', async () => {
+    vi.useFakeTimers();
+    const adapter = makeAdapter();
+    adapter.navigate = async () => {
+      adapter.setContext(
+        baseContext({ route: '#/lessons/l1', page: 'lesson', title: '课堂', lessonId: 'l1' })
+      );
+    };
+    expect(
+      await executeIceEffect(
+        { type: 'navigate', target: 'lesson', params: { lessonId: 'l1' } },
+        adapter
+      )
+    ).toMatchObject({ ok: true });
+    expect(
+      await executeIceEffect({ type: 'focus', target: 'open_shelf' }, adapter)
+    ).toMatchObject({ ok: true });
+    expect(vi.getTimerCount()).toBe(0);
+
+    const stop = new AbortController();
+    adapter.navigate = () => new Promise<void>(() => {});
+    const pending = executeIceEffect({ type: 'navigate', target: 'today' }, adapter, stop.signal);
+    stop.abort();
+    expect(await pending).toMatchObject({ ok: false, message: '已取消' });
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

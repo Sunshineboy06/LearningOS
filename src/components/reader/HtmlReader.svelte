@@ -1,12 +1,159 @@
+<script module lang="ts">
+  import {
+    latexToMathNodes,
+    splitMathSegments,
+    type MathNode,
+    type MathTextSegment
+  } from '../../lib';
+
+  export const MAX_ALIGN_LOOKAHEAD = 512;
+  const MATH_CACHE_LIMIT = 600;
+  const segmentCache = new Map<string, MathTextSegment[]>();
+  const mathNodeCache = new Map<string, MathNode[]>();
+
+  function cacheHit<T>(cache: Map<string, T>, key: string): T | undefined {
+    const hit = cache.get(key);
+    if (hit === undefined) return undefined;
+    // Refresh recency so frequently read paragraphs survive eviction.
+    cache.delete(key);
+    cache.set(key, hit);
+    return hit;
+  }
+
+  function cacheStore<T>(cache: Map<string, T>, key: string, value: T): T {
+    cache.set(key, value);
+    if (cache.size > MATH_CACHE_LIMIT) {
+      const oldest = cache.keys().next().value;
+      if (oldest !== undefined) cache.delete(oldest);
+    }
+    return value;
+  }
+
+  /** Splits `$...$` math once per text node; re-renders reuse the same segments. */
+  export function cachedMathSegments(text: string): MathTextSegment[] {
+    return cacheHit(segmentCache, text) ?? cacheStore(segmentCache, text, splitMathSegments(text));
+  }
+
+  /** Parses MathML once per formula; reading/focus updates no longer re-parse LaTeX. */
+  export function cachedMathNodes(latex: string): MathNode[] {
+    return cacheHit(mathNodeCache, latex) ?? cacheStore(mathNodeCache, latex, latexToMathNodes(latex));
+  }
+
+  function normalizeBlockText(text: string): string {
+    return text.replace(/\s+/g, ' ').trim();
+  }
+
+  function looseBlockText(text: string): string {
+    return normalizeBlockText(text).replace(/\s*\|\s*/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  /**
+   * Aligns rendered HTML blocks to stored plain blocks in monotonic order inside a bounded
+   * lookahead window. Expected block texts are normalized once up front (loose pipe-insensitive
+   * variants lazily only when an exact comparison fails) instead of re-normalizing both sides
+   * for every one of the up-to-512 candidates on each block.
+   */
+  export function alignHtmlBlocks(
+    entries: ReadonlyArray<{ text: string }>,
+    blocks: ReadonlyArray<{ text: string }> | undefined
+  ): number[] {
+    if (!blocks) return entries.map((_, index) => index);
+    const normalizedBlocks = blocks.map((block) => normalizeBlockText(block.text));
+    const looseBlocks = new Array<string | undefined>(normalizedBlocks.length);
+    const looseAt = (index: number): string => {
+      const cached = looseBlocks[index];
+      if (cached !== undefined) return cached;
+      const value = looseBlockText(normalizedBlocks[index]);
+      looseBlocks[index] = value;
+      return value;
+    };
+    const aligned = new Array<number>(entries.length).fill(-1);
+    let cursor = 0;
+    for (let i = 0; i < entries.length; i++) {
+      const limit = Math.min(blocks.length, cursor + MAX_ALIGN_LOOKAHEAD);
+      if (cursor >= limit) break;
+      const want = normalizeBlockText(entries[i].text);
+      let looseWant: string | undefined;
+      let found = -1;
+      for (let k = cursor; k < limit; k++) {
+        if (normalizedBlocks[k] === want) {
+          found = k;
+          break;
+        }
+        looseWant ??= looseBlockText(want);
+        if (looseAt(k) === looseWant) {
+          found = k;
+          break;
+        }
+      }
+      if (found >= 0) {
+        aligned[i] = found;
+        cursor = found + 1;
+      }
+    }
+    return aligned;
+  }
+
+  export interface BlockHighlightState {
+    reading: number | null;
+    focus: ReadonlySet<number> | null;
+  }
+
+  function sameFocusSet(a: ReadonlySet<number> | null, b: ReadonlySet<number> | null): boolean {
+    if (a === b) return true;
+    if (!a || !b || a.size !== b.size) return false;
+    for (const value of a) if (!b.has(value)) return false;
+    return true;
+  }
+
+  /**
+   * Applies `is-reading` / `is-focus` classes to rendered block elements. When `previous` is
+   * given only the blocks whose state actually changed are touched, so advancing the
+   * read-aloud cursor costs O(1) DOM class updates instead of recomputing every node's attrs.
+   */
+  export function applyBlockHighlights(
+    elements: ReadonlyMap<number, HTMLElement>,
+    readingBlockIndex: number | null,
+    focusBlocks: ReadonlySet<number> | null,
+    previous: BlockHighlightState | null = null
+  ): BlockHighlightState {
+    const reading = readingBlockIndex;
+    const focus = focusBlocks && focusBlocks.size ? focusBlocks : null;
+    if (!previous) {
+      for (const [index, element] of elements) {
+        element.classList.toggle('is-reading', reading !== null && index === reading);
+        element.classList.toggle('is-focus', Boolean(focus?.has(index)));
+      }
+      return { reading, focus };
+    }
+    if (previous.reading !== reading) {
+      if (previous.reading !== null) elements.get(previous.reading)?.classList.remove('is-reading');
+      if (reading !== null) elements.get(reading)?.classList.add('is-reading');
+    }
+    if (!sameFocusSet(previous.focus, focus)) {
+      if (previous.focus) {
+        for (const index of previous.focus) {
+          if (!focus?.has(index)) elements.get(index)?.classList.remove('is-focus');
+        }
+      }
+      if (focus) {
+        for (const index of focus) {
+          if (!previous.focus?.has(index)) elements.get(index)?.classList.add('is-focus');
+        }
+      }
+    }
+    return { reading, focus };
+  }
+</script>
+
 <script lang="ts">
   import {
     collectHtmlBlocks,
     parseReadableHtml,
-    type HtmlBlockEntry,
     type HtmlElementNode,
     type HtmlNode
   } from '../../lib/html-reader';
-  import { latexToMathNodes, openExternalLink, polishHtmlAst, splitMathSegments } from '../../lib';
+  import { openExternalLink, polishHtmlAst } from '../../lib';
   import MathMl from '../MathMl.svelte';
   import StaticFigure from './StaticFigure.svelte';
 
@@ -31,46 +178,49 @@
   let parsed = $derived(parseReadableHtml(source, title));
   let nodes = $derived(polishHtmlAst(parsed.nodes));
   let linkError = $state('');
-
-  const MAX_ALIGN_LOOKAHEAD = 512;
-
-  function normalizeBlockText(text: string): string {
-    return text.replace(/\s+/g, ' ').trim();
-  }
-
-  function looseBlockText(text: string): string {
-    return normalizeBlockText(text).replace(/\s*\|\s*/g, ' ').replace(/\s+/g, ' ').trim();
-  }
-
-  function matchesExpectedBlock(entry: HtmlBlockEntry, expected: { text: string }): boolean {
-    const want = normalizeBlockText(entry.text);
-    const got = normalizeBlockText(expected.text);
-    return want === got || looseBlockText(want) === looseBlockText(got);
-  }
+  let rootElement = $state<HTMLElement | null>(null);
 
   let blockIndices = $derived.by(() => {
     const entries = collectHtmlBlocks(nodes);
+    const aligned = alignHtmlBlocks(entries, blocks);
     const map = new Map<HtmlElementNode, number>();
-    if (!blocks) {
-      entries.forEach((entry, index) => map.set(entry.node, index));
-      return map;
-    }
-    let cursor = 0;
-    for (const entry of entries) {
-      const limit = Math.min(blocks.length, cursor + MAX_ALIGN_LOOKAHEAD);
-      let found = -1;
-      for (let k = cursor; k < limit; k++) {
-        if (matchesExpectedBlock(entry, blocks[k])) {
-          found = k;
-          break;
-        }
-      }
-      if (found >= 0) {
-        map.set(entry.node, found);
-        cursor = found + 1;
-      }
-    }
+    entries.forEach((entry, index) => {
+      if (aligned[index] >= 0) map.set(entry.node, aligned[index]);
+    });
     return map;
+  });
+
+  const blockElements = new Map<number, HTMLElement>();
+  let observedNodes: HtmlNode[] | null = null;
+  let observedBlockIndices: Map<HtmlElementNode, number> | null = null;
+  let highlightState: { reading: number | null; focus: ReadonlySet<number> | null } | null = null;
+
+  // Reading/focus changes only toggle classes on the affected blocks instead of rebuilding
+  // attributes for every rendered element on each read-aloud step.
+  $effect(() => {
+    const root = rootElement;
+    const currentNodes = nodes;
+    const currentIndices = blockIndices;
+    const reading = readingBlockIndex;
+    const focus = focusBlocks ?? null;
+    if (!root) {
+      blockElements.clear();
+      observedNodes = null;
+      observedBlockIndices = null;
+      highlightState = null;
+      return;
+    }
+    if (observedNodes !== currentNodes || observedBlockIndices !== currentIndices) {
+      observedNodes = currentNodes;
+      observedBlockIndices = currentIndices;
+      blockElements.clear();
+      for (const element of root.querySelectorAll<HTMLElement>('[data-block-index]')) {
+        const index = Number(element.dataset.blockIndex);
+        if (Number.isInteger(index)) blockElements.set(index, element);
+      }
+      highlightState = null;
+    }
+    highlightState = applyBlockHighlights(blockElements, reading, focus, highlightState);
   });
 
   async function openLink(href: string) {
@@ -124,11 +274,6 @@
     const blockIndex = blockIndices.get(node);
     if (blockIndex !== undefined) {
       attrs['data-block-index'] = blockIndex;
-      const classes: string[] = [];
-      if (typeof attrs.class === 'string' && attrs.class.trim()) classes.push(attrs.class.trim());
-      if (readingBlockIndex === blockIndex) classes.push('is-reading');
-      if (focusBlocks?.has(blockIndex)) classes.push('is-focus');
-      if (classes.length) attrs.class = classes.join(' ');
     }
     return attrs;
   }
@@ -136,13 +281,13 @@
 
 {#snippet renderNode(node: HtmlNode)}
   {#if node.kind === 'text'}
-    {#each splitMathSegments(node.text) as segment, index (index)}
+    {#each cachedMathSegments(node.text) as segment, index (index)}
       {#if segment.type === 'text'}
         {segment.text}
       {:else if segment.display}
-        <span class="md-math-block"><math display="block"><MathMl nodes={latexToMathNodes(segment.math ?? '')} /></math></span>
+        <span class="md-math-block"><math display="block"><MathMl nodes={cachedMathNodes(segment.math ?? '')} /></math></span>
       {:else}
-        <span class="md-math-inline"><math display="inline"><MathMl nodes={latexToMathNodes(segment.math ?? '')} /></math></span>
+        <span class="md-math-inline"><math display="inline"><MathMl nodes={cachedMathNodes(segment.math ?? '')} /></math></span>
       {/if}
     {/each}
   {:else if node.tag === 'img'}
@@ -177,7 +322,7 @@
   {/if}
 {/snippet}
 
-<div class="html-reader" class:compact use:externalLinks>
+<div class="html-reader" class:compact use:externalLinks bind:this={rootElement}>
   {#if nodes.length}
     {#each nodes as node}
       {@render renderNode(node)}

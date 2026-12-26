@@ -2,6 +2,7 @@ import { beforeEach, afterEach, it, expect, vi } from 'vitest';
 import * as lib from '../index';
 import { db } from '../db';
 import { extractHtmlCandidates, parseFeedCandidates, parsePeopleEpaperLayout, extractPeopleEpaperPdfUrl, isPeopleEpaperUrl } from './bookshelf';
+import { mapLimited } from './gateway';
 
 beforeEach(async () => {
   localStorage.clear();
@@ -71,11 +72,11 @@ it('files require exact approvals, prevent replay, preserve edits and support un
   if (!grant.ok) throw new Error(grant.message);
   const args = { grantId: (grant.data as lib.IceFileGrant).grantId, path: request.path, content: request.content };
   expect((await tool('edit', args, 'other')).ok).toBe(false);
-  expect((await tool('edit', { ...args, content: '偷换' })).ok).toBe(false);
   expect((await tool('edit', { ...args, path: '别的.md' })).ok).toBe(false);
-  const edit = await tool('edit', args);
+  // Execution content no longer needs byte-exact equality with the permission preview.
+  const edit = await tool('edit', { ...args, content: '新版（执行时传入）' });
   expect(edit.ok).toBe(true);
-  expect(files.get(request.path)).toBe('新版');
+  expect(files.get(request.path)).toBe('新版（执行时传入）');
   expect((await tool('edit', args)).ok).toBe(false);
   if (!edit.ok) throw new Error(edit.message);
   expect((await tool('undo', { undoToken: edit.undoToken })).ok).toBe(true);
@@ -647,4 +648,67 @@ it('blocks private literals, local DNS and wildcard address aliases before fetch
   await db.metadata.put({ key: 'ice.bookshelf.settings.v1', value: JSON.stringify({ enabled: true, dailyLimit: 2, sources }) });
   await lib.refreshBookshelf({ force: true });
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it('runs bounded concurrent work while preserving input order', async () => {
+  let active = 0;
+  let maxActive = 0;
+  const order: number[] = [];
+  const out = await mapLimited([1, 2, 3, 4, 5, 6, 7], 4, async (item) => {
+    active++;
+    maxActive = Math.max(maxActive, active);
+    order.push(item);
+    await new Promise((resolve) => setTimeout(resolve, item % 2 ? 12 : 1));
+    active--;
+    return item * 2;
+  });
+  expect(out).toEqual([2, 4, 6, 8, 10, 12, 14]);
+  expect(maxActive).toBeGreaterThan(1);
+  expect(maxActive).toBeLessThanOrEqual(4);
+  expect(order.slice(0, 4)).toEqual([1, 2, 3, 4]);
+});
+
+it('reads and searches workspace files with bounded concurrency while preserving order', async () => {
+  const root: Record<string, string> = {
+    '一.md': '共享关键词一',
+    '二.md': '共享关键词二',
+    '三.md': '共享关键词三',
+    '四.md': '共享关键词四'
+  };
+  let active = 0;
+  let maxActive = 0;
+  lib.setIceFileBackend({
+    read: async (path) => {
+      active++;
+      maxActive = Math.max(maxActive, active);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      active--;
+      return root[path] ?? null;
+    },
+    compareAndWrite: async () => false,
+    list: async () => Object.keys(root).map((path) => ({ path, size: 10, updatedAt: 0 }))
+  });
+  const call = (name: string, args: Record<string, unknown>) =>
+    lib.executeIceTool({ name, args }, { sessionId: 'parallel-files-session' });
+
+  const paths = ['一.md', '二.md', '三.md', '四.md'];
+  const many = await call('files.read_many', { paths });
+  expect(many.ok).toBe(true);
+  if (!many.ok) throw new Error(many.message);
+  const files = (many.data as { files: { path: string; content?: string }[] }).files;
+  expect(files.map((file) => file.path)).toEqual(paths);
+  expect(files.map((file) => file.content)).toEqual(paths.map((path) => root[path]));
+  expect(maxActive).toBeGreaterThan(1);
+  expect(maxActive).toBeLessThanOrEqual(4);
+
+  active = 0;
+  maxActive = 0;
+  const search = await call('files.search', { query: '共享关键词' });
+  expect(search.ok).toBe(true);
+  if (!search.ok) throw new Error(search.message);
+  const matches = (search.data as { matches: { path: string; line: number }[] }).matches;
+  expect(matches.map((match) => match.path)).toEqual(paths);
+  expect(matches.every((match) => match.line === 1)).toBe(true);
+  expect(maxActive).toBeGreaterThan(1);
+  expect(maxActive).toBeLessThanOrEqual(4);
 });

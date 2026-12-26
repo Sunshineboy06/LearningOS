@@ -10,6 +10,7 @@
   import { announceSubview } from '../components/tour/tour-events';
   import type { Feature } from '../components/tour/tours';
   import type { BookshelfClient } from '../components/reading/bookshelfClient';
+  import StudyBrowserPanel from '../components/study-browser/StudyBrowserPanel.svelte';
   import { openBookBrowser, openReadingBrowser } from '../lib';
 
   export type ReadingHomeTab = 'daily' | 'shelf' | 'discover' | 'import';
@@ -200,6 +201,8 @@
   }
 
   let browserDialogOpen = $state(false);
+  let browserInlineOpen = $state(false);
+  let browserPendingUrl = $state('');
   let activeSubviewTour: Feature = $derived(
     tab === 'shelf'
       ? 'readingShelf'
@@ -222,6 +225,14 @@
 
   function openBrowserDialog() {
     browserDialogOpen = true;
+    browserInlineOpen = false;
+    browserError = '';
+  }
+
+  function openInlineBrowser() {
+    browserPendingUrl = browserUrl.trim();
+    browserDialogOpen = false;
+    browserInlineOpen = true;
     browserError = '';
   }
 
@@ -408,6 +419,19 @@
     </div>
   {/if}
 
+  {#if browserInlineOpen}
+    <section class="rh-browser-inline" aria-label="阅读学习浏览器">
+      <StudyBrowserPanel
+        taskId="reading:browser"
+        spaceId=""
+        spaceName="阅读"
+        initialUrl={browserPendingUrl}
+        {onOpenArticle}
+        onClose={() => (browserInlineOpen = false)}
+      />
+    </section>
+  {/if}
+
   {#if browserDialogOpen}
     <div class="rh-browser-layer">
       <button
@@ -426,7 +450,6 @@
         <form class="rh-browser-form" onsubmit={submitBrowser}>
           <div class="rh-browser-head">
           <div>
-            <p class="rh-kicker">STUDY BROWSER</p>
             <h2 id="rh-browser-title">学习浏览器</h2>
           </div>
           <button type="button" class="rh-browser-close" aria-label="关闭" onclick={closeBrowserDialog}>
@@ -434,7 +457,7 @@
           </button>
         </div>
         <p class="rh-browser-desc">
-          粘贴网页或视频链接，在应用内置学习浏览器窗口中打开；登录状态会保留在本机。
+          粘贴网页或视频链接，在独立学习浏览器窗口中打开；登录状态会保留在本机。也可以先在页面内只读浏览正文。
         </p>
         <label class="rh-browser-field" data-tour="reading-browser-url">
           <span>网址</span>
@@ -478,6 +501,9 @@
           </button>
         </div>
         <div class="rh-browser-actions">
+          <button type="button" class="btn btn-sm btn-ghost" disabled={browserBusy} onclick={openInlineBrowser}>
+            页内只读浏览
+          </button>
           <button type="button" class="btn btn-sm" disabled={browserBusy} onclick={closeBrowserDialog}>
             取消
           </button>
@@ -617,9 +643,15 @@
     inset: 0;
     border: 0;
     padding: 0;
-    background: color-mix(in srgb, var(--ink) 26%, transparent);
-    backdrop-filter: blur(4px);
+    background: color-mix(in srgb, var(--ink) 34%, transparent);
     cursor: default;
+  }
+
+  .rh-browser-inline {
+    padding: 12px;
+    border: 1px solid var(--rule);
+    border-radius: 14px;
+    background: var(--paper-2, var(--paper));
   }
 
   .rh-browser-dialog {
@@ -720,6 +752,8 @@
     gap: 8px;
     padding-top: 2px;
   }
+
+  .rh-browser-actions > .btn-ghost:first-child { margin-right: auto; }
 
   @media (max-width: 719px) {
     .reading-home {

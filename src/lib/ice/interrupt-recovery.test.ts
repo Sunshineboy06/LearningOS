@@ -425,4 +425,33 @@ describe('Ice interrupted generation recovery', () => {
     expect(bundle?.note).toContain('已经生成了一部分回答');
     expect(bundle?.note).toContain('没有可复用的工具执行记录');
   });
+
+  it('B-04: keeps a failed write tool turn failed and preserves its checkpoint instead of committing error text as complete', async () => {
+    const placeholder = '…（已成功写入，共 500 字，正文不再在历史中重复携带）<p>新增段落</p>';
+    const replies = [
+      jsonMessage('', [native('w-fail', 'files__write', { path: '失败.html', content: placeholder, mode: 'overwrite' })]),
+      jsonMessage('无法写入。')
+    ];
+    vi.stubGlobal('fetch', vi.fn(async () => replies.shift() ?? jsonMessage('结束')));
+    const session = await lib.createChatSession({ sourceMode: 'chat', origin: 'ice' });
+    const reply = await lib.sendChatMessageStream({
+      sessionId: session.id,
+      sourceMode: 'chat',
+      content: '继续写讲义',
+      turnId: 'turn-write-fail',
+      ice: { context }
+    });
+    expect(reply).toMatchObject({ turnId: 'turn-write-fail', status: 'failed' });
+    expect(reply.content).toContain('不能用省略内容写入');
+
+    const rows = await lib.listChatMessages(session.id);
+    expect(rows.filter((message) => message.role === 'assistant' && message.status === 'complete')).toHaveLength(0);
+    expect(rows.find((message) => message.role === 'assistant')?.status).toBe('failed');
+    const checkpoint = await readIceResume(session.id);
+    expect(checkpoint?.turnId).toBe('turn-write-fail');
+    expect(checkpoint?.notes.join('\n')).toContain('files.write');
+    expect(checkpoint?.notes.join('\n')).toContain('不能用省略内容写入');
+    expect(await db.metadata.get(`lo:v2:ice-resume:${session.id}`)).toBeDefined();
+    expect(await db.notifications.count()).toBe(0);
+  });
 });

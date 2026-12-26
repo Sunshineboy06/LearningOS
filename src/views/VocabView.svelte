@@ -614,16 +614,9 @@
       type="button"
       class="v-tab"
       role="tab"
-      aria-selected={tab === 'review'}
-      onclick={() => selectTab('review')}
-    >今日复习</button>
-    <button
-      type="button"
-      class="v-tab"
-      role="tab"
-      aria-selected={tab === 'learn'}
-      onclick={() => selectTab('learn')}
-    >学新词</button>
+      aria-selected={tab !== 'books'}
+      onclick={() => selectTab(tab === 'review' ? 'review' : 'learn')}
+    >背单词</button>
     <button
       type="button"
       class="v-tab"
@@ -632,6 +625,24 @@
       onclick={() => selectTab('books')}
     >我的词书</button>
   </div>
+  {#if tab !== 'books'}
+    <div class="study-mode-switch" role="group" aria-label="学习方式" data-tour="vocab-study-modes">
+      <button
+        type="button"
+        class="study-mode-btn"
+        class:is-active={tab === 'learn'}
+        aria-pressed={tab === 'learn'}
+        onclick={() => selectTab('learn')}
+      >学新词</button>
+      <button
+        type="button"
+        class="study-mode-btn"
+        class:is-active={tab === 'review'}
+        aria-pressed={tab === 'review'}
+        onclick={() => selectTab('review')}
+      >今日复习{#if today.dueCount > 0}<span class="study-mode-count">{today.dueCount}</span>{/if}</button>
+    </div>
+  {/if}
 
   <TransitionPanel panelKey={tab} label="背单词内容">
   {#if tab === 'review'}
@@ -1157,7 +1168,51 @@
   }
 
   .v-tabs {
-    margin-bottom: 22px;
+    margin-bottom: 14px;
+  }
+
+  .study-mode-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    margin-bottom: 18px;
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    background: var(--paper-2);
+  }
+
+  .study-mode-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .study-mode-btn:hover {
+    color: var(--ink);
+  }
+
+  .study-mode-btn.is-active {
+    background: var(--card);
+    color: var(--green-800);
+    box-shadow: var(--shadow);
+  }
+
+  .study-mode-count {
+    padding: 0 6px;
+    border-radius: 99px;
+    background: var(--green-wash);
+    color: var(--green-800);
+    font-size: 11.5px;
   }
 
   .vocab :global(h2.page-title) {

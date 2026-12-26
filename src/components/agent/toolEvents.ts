@@ -1,3 +1,4 @@
+import type { IceToolStep } from '../../lib';
 import type { StudyResult, StudyTool, StudyToolEvent } from './contract';
 
 export const STUDY_TOOLS: readonly StudyTool[] = [
@@ -392,27 +393,140 @@ export function leftoverTurnEvents(events: readonly StudyToolEvent[]): StudyTool
   return out;
 }
 
-export function doneResults(events: readonly StudyToolEvent[]): StudyResult[] {
+function studyResultKey(r: StudyResult): string {
+  return r.kind === 'practice'
+    ? `practice:${r.planId}:${(r.questionIds ?? []).join(',')}`
+    : r.kind === 'evidence'
+      ? `evidence:${r.count}:${r.label}`
+      : r.kind === 'coach_handoff'
+        ? `coach:${r.sessionId}:${r.materialId}:${r.taskId ?? ''}`
+        : r.kind === 'web_excerpt'
+          ? `web:${r.pageId}:${r.handle}`
+          : r.kind === 'study_task'
+            ? `study_task:${r.id}:${r.action ?? 'created'}`
+            : `${r.kind}:${r.id}`;
+}
+
+export function mergeDoneResults(...lists: ReadonlyArray<readonly StudyResult[]>): StudyResult[] {
   const out: StudyResult[] = [];
   const seen = new Set<string>();
-  for (const item of mergeToolEvents(events)) {
-    if (item.state !== 'done' || !isDisplayableResult(item.result)) continue;
-    const r = item.result;
-    const key =
-      r.kind === 'practice'
-        ? `practice:${r.planId}:${(r.questionIds ?? []).join(',')}`
-        : r.kind === 'evidence'
-          ? `evidence:${r.count}:${r.label}`
-          : r.kind === 'coach_handoff'
-            ? `coach:${r.sessionId}:${r.materialId}:${r.taskId ?? ''}`
-            : r.kind === 'web_excerpt'
-              ? `web:${r.pageId}:${r.handle}`
-              : r.kind === 'study_task'
-                ? `study_task:${r.id}:${r.action ?? 'created'}`
-                : `${r.kind}:${r.id}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(r);
+  for (const list of lists) {
+    for (const r of list) {
+      if (!isDisplayableResult(r)) continue;
+      const key = studyResultKey(r);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(r);
+    }
   }
   return out;
+}
+
+/** Extracts displayable persisted StudyResult items from completed Ice steps (for live/failed UI states). */
+export function iceStepsToStudyResults(steps: readonly IceToolStep[]): StudyResult[] {
+  const raw: StudyResult[] = [];
+  for (const step of steps) {
+    if (step.status !== 'done' || !step.result?.ok) continue;
+    const payload = step.result.data;
+    if (isDisplayableResult(payload)) {
+      raw.push(payload);
+      continue;
+    }
+    if (!payload || typeof payload !== 'object') continue;
+    const data = payload as {
+      id?: string;
+      title?: string;
+      label?: string;
+      front?: string;
+      spaceId?: string;
+      dueDate?: string;
+      url?: string;
+      savedTo?: string;
+      document?: { id?: string; title?: string; url?: string; spaceId?: string };
+    };
+    if (!data.id) continue;
+    if (
+      step.name === 'notes.create' ||
+      step.name === 'notes.save_from_answer' ||
+      step.name === 'notes.save_web_excerpt' ||
+      step.name === 'notes.update' ||
+      step.name === 'notes.append'
+    ) {
+      raw.push({ kind: 'note', id: data.id, label: data.title || '学习笔记' });
+    } else if (step.name === 'study.save') {
+      if (data.savedTo === 'library' || (data.savedTo === 'wrongs' && data.document)) {
+        const doc = data.savedTo === 'library' ? data : data.document!;
+        const url = doc.url;
+        const id = url?.includes('/read/')
+          ? decodeURIComponent(url.split('/read/')[1].split(/[?#]/)[0])
+          : doc.id;
+        if (id) {
+          raw.push({
+            kind: 'article',
+            id,
+            label: doc.title || '资料',
+            ...(doc.spaceId ? { spaceId: doc.spaceId } : {})
+          });
+        }
+      }
+      if (data.savedTo === 'wrongs') {
+        raw.push({
+          kind: 'wrong',
+          id: data.id,
+          label: data.title || '错题',
+          ...(data.spaceId ? { spaceId: data.spaceId } : {})
+        });
+      } else if (data.savedTo === 'notes') {
+        raw.push({ kind: 'note', id: data.id, label: data.title || '学习笔记' });
+      } else if (data.savedTo === 'exam') {
+        raw.push({ kind: 'outline', id: data.id, label: data.label || '考点梳理' });
+      }
+    } else if (step.name === 'library.save_markdown' || step.name === 'library.import') {
+      const id =
+        step.name === 'library.save_markdown' && data.url?.includes('/read/')
+          ? decodeURIComponent(data.url.split('/read/')[1].split(/[?#]/)[0])
+          : data.id;
+      raw.push({
+        kind: 'article',
+        id,
+        label: data.title || '资料',
+        ...(data.spaceId ? { spaceId: data.spaceId } : {})
+      });
+    } else if (step.name === 'wrongs.add') {
+      raw.push({
+        kind: 'wrong',
+        id: data.id,
+        label: data.title || '错题',
+        ...(data.spaceId ? { spaceId: data.spaceId } : {})
+      });
+    } else if (step.name === 'review.create_flashcard') {
+      raw.push({ kind: 'card', id: data.id, label: data.front || '闪卡' });
+    } else if (step.name === 'exam.generate_outline' || step.name === 'exam.save_outline') {
+      raw.push({ kind: 'outline', id: data.id, label: data.label || '考点梳理' });
+    } else if (step.name.startsWith('plan.') && data.spaceId) {
+      raw.push({
+        kind: 'study_task',
+        id: data.id,
+        label: data.title || '学习任务',
+        spaceId: data.spaceId,
+        dueDate: data.dueDate,
+        action:
+          step.name === 'plan.cancel_task'
+            ? 'cancelled'
+            : step.name === 'plan.update_task'
+              ? 'updated'
+              : 'created'
+      });
+    }
+  }
+  return mergeDoneResults(raw);
+}
+
+export function doneResults(events: readonly StudyToolEvent[]): StudyResult[] {
+  const raw: StudyResult[] = [];
+  for (const item of mergeToolEvents(events)) {
+    if (item.state !== 'done' || !isDisplayableResult(item.result)) continue;
+    raw.push(item.result);
+  }
+  return mergeDoneResults(raw);
 }

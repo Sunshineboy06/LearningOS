@@ -605,7 +605,7 @@ async function enforceBudgetIfNeeded(): Promise<void> {
   throw new AiError('http', '本月 AI Token 用量已达到你在设置中配置的上限，请调整预算或下月再试', 429);
 }
 
-async function recordUsageSafely(params: {
+function recordUsageSafely(params: {
   settings: AiSettings;
   messages: AiMessage[];
   outputText: string;
@@ -617,32 +617,34 @@ async function recordUsageSafely(params: {
   spaceId?: string;
   articleId?: string;
   providerId?: string;
-}): Promise<void> {
-  try {
-    const provider = resolveAiProvider(params.providerId, params.feature);
-    const matched = params.providerId && provider?.id === params.providerId
-      ? provider
-      : (provider && provider.baseUrl.replace(/\/+$/, '') === params.settings.baseUrl.trim().replace(/\/+$/, '')
-          ? provider
-          : undefined);
-    const counts = params.usage ?? fallbackUsage(params.messages, params.outputText, params.success);
-    await recordAiUsage({
-      providerId: params.providerId ?? matched?.id,
-      providerLabel: matched?.label,
-      model: params.settings.model,
-      feature: params.feature ?? 'other',
-      spaceId: params.spaceId,
-      articleId: params.articleId,
-      promptTokens: counts.promptTokens,
-      completionTokens: counts.completionTokens,
-      totalTokens: counts.totalTokens,
-      latencyMs: params.latencyMs,
-      success: params.success,
-      errorCode: params.errorCode
-    });
-  } catch {
-    // Logging must never interrupt or fail the main AI response.
-  }
+}): void {
+  void (async () => {
+    try {
+      const provider = resolveAiProvider(params.providerId, params.feature);
+      const matched = params.providerId && provider?.id === params.providerId
+        ? provider
+        : (provider && provider.baseUrl.replace(/\/+$/, '') === params.settings.baseUrl.trim().replace(/\/+$/, '')
+            ? provider
+            : undefined);
+      const counts = params.usage ?? fallbackUsage(params.messages, params.outputText, params.success);
+      await recordAiUsage({
+        providerId: params.providerId ?? matched?.id,
+        providerLabel: matched?.label,
+        model: params.settings.model,
+        feature: params.feature ?? 'other',
+        spaceId: params.spaceId,
+        articleId: params.articleId,
+        promptTokens: counts.promptTokens,
+        completionTokens: counts.completionTokens,
+        totalTokens: counts.totalTokens,
+        latencyMs: params.latencyMs,
+        success: params.success,
+        errorCode: params.errorCode
+      });
+    } catch {
+      // Logging must never interrupt or fail the main AI response.
+    }
+  })();
 }
 
 interface InternalCompleteOptions {
@@ -1004,8 +1006,8 @@ export async function streamCompleteWithFinish(
     opts.onReasoningDelta?.(delta, reasoning);
   };
 
-  const logFailure = async (errorCode: string) => {
-    await recordUsageSafely({
+  const logFailure = (errorCode: string) => {
+    recordUsageSafely({
       settings,
       messages,
       outputText: full,
@@ -1059,7 +1061,7 @@ export async function streamCompleteWithFinish(
       try {
         checkAborted(error);
       } catch (abortedErr) {
-        await logFailure(abortedErr instanceof AiError ? abortedErr.code : 'aborted');
+        logFailure(abortedErr instanceof AiError ? abortedErr.code : 'aborted');
         throw abortedErr;
       }
       const err = error instanceof TypeError && (typeof navigator === 'undefined' || navigator.onLine !== false)
@@ -1069,7 +1071,7 @@ export async function streamCompleteWithFinish(
               (hosted && !proxySession ? '。登录后可使用站内转发' : '')
           )
         : new AiError('network', '无法连接 AI 服务，请检查网络后重试');
-      await logFailure(err.code);
+      logFailure(err.code);
       throw err;
     }
 
@@ -1082,7 +1084,7 @@ export async function streamCompleteWithFinish(
         checkAborted(error);
       }
       const httpErr = buildHttpError(response, errBody, apiKey, proxySession);
-      await logFailure(`http_${response.status}`);
+      logFailure(`http_${response.status}`);
       throw httpErr;
     }
 
@@ -1095,13 +1097,13 @@ export async function streamCompleteWithFinish(
         bodyText = await response.text();
       } catch (error) {
         checkAborted(error);
-        await logFailure('parse');
+        logFailure('parse');
         throw new AiError('parse', '无法读取 AI 服务的响应');
       }
       checkAborted();
 
       if (HTML_RESPONSE_RE.test(bodyText)) {
-        await logFailure('parse');
+        logFailure('parse');
         throw new AiError('parse', HTML_PARSE_ERROR_MESSAGE);
       }
 
@@ -1115,7 +1117,7 @@ export async function streamCompleteWithFinish(
       if (parsedJson) {
         if (isBusinessErrorJson(parsedJson)) {
           const httpErr = buildErrorFromData(response.status, parsedJson, bodyText, apiKey, proxySession);
-          await logFailure(`http_${response.status}`);
+          logFailure(`http_${response.status}`);
           throw httpErr;
         }
         collect(nativeCalls(parsedJson));
@@ -1136,7 +1138,7 @@ export async function streamCompleteWithFinish(
           const res = parseSseDataPayload(line.slice(5).trim(), collect);
           if (res.errorData) {
             const httpErr = buildErrorFromData(response.status, res.errorData, bodyText, apiKey, proxySession);
-            await logFailure(`http_${response.status}`);
+            logFailure(`http_${response.status}`);
             throw httpErr;
           }
           if (res.usage) capturedUsage = res.usage;
@@ -1216,14 +1218,14 @@ export async function streamCompleteWithFinish(
         try {
           checkAborted(error);
         } catch (abortedErr) {
-          await logFailure(abortedErr instanceof AiError ? abortedErr.code : 'aborted');
+          logFailure(abortedErr instanceof AiError ? abortedErr.code : 'aborted');
           throw abortedErr;
         }
         if (error instanceof AiError) {
-          await logFailure(error.code === 'http' && error.status ? `http_${error.status}` : error.code);
+          logFailure(error.code === 'http' && error.status ? `http_${error.status}` : error.code);
           throw error;
         }
-        await logFailure('network');
+        logFailure('network');
         throw new AiError('network', '读取 AI 流式响应时连接中断');
       } finally {
         if (!streamEof) {
@@ -1239,7 +1241,7 @@ export async function streamCompleteWithFinish(
       // Graceful fallback when a server ignores `stream: true` and returns plain JSON/HTML without JSON content-type.
       if (!sawSseData && !full && rawAccumulated.trim()) {
         if (HTML_RESPONSE_RE.test(rawAccumulated)) {
-          await logFailure('parse');
+          logFailure('parse');
           throw new AiError('parse', HTML_PARSE_ERROR_MESSAGE);
         }
         let parsedJson: Record<string, unknown> | undefined;
@@ -1251,7 +1253,7 @@ export async function streamCompleteWithFinish(
         if (parsedJson) {
           if (isBusinessErrorJson(parsedJson)) {
             const httpErr = buildErrorFromData(response.status, parsedJson, rawAccumulated, apiKey, proxySession);
-            await logFailure(`http_${response.status}`);
+            logFailure(`http_${response.status}`);
             throw httpErr;
           }
           collect(nativeCalls(parsedJson));
@@ -1276,7 +1278,7 @@ export async function streamCompleteWithFinish(
 
   const trimmed = full.trim();
   if (!trimmed && !hasTools) {
-    await logFailure('parse');
+    logFailure('parse');
     if (sawChoice && lastFinishReason === 'length') {
       throw new LengthTruncatedError();
     }
@@ -1290,7 +1292,7 @@ export async function streamCompleteWithFinish(
     latencyMs,
     finishReason: lastFinishReason
   });
-  await recordUsageSafely({
+  recordUsageSafely({
     settings,
     messages,
     outputText: trimmed,

@@ -5,6 +5,8 @@ import {
   createChatSession,
   listChatMessages,
   setAiSettings,
+  setIcePageContext,
+  withdrawChatMessage,
   type IceDeskIntent,
   type IceDeskPatch,
   type IceDeskSnapshot
@@ -125,6 +127,7 @@ beforeEach(async () => {
   await Promise.all(db.tables.map((table) => table.clear()));
   mocks.patches = [];
   mocks.handler = null;
+  setIcePageContext({ page: 'ice', route: '#/ice', title: 'Ice' });
   setAiSettings(settings);
 });
 
@@ -247,5 +250,227 @@ describe('IceDeskBridge reload recovery', () => {
       phase: 'done',
       assistantText: '继续把讲义写完了。'
     });
+  });
+});
+
+async function seedContextEntities() {
+  await db.spaces.put({
+    id: 'space-1',
+    name: '高等数学',
+    category: 'math',
+    description: '',
+    status: 'active',
+    isFavorite: false,
+    createdAt: 1,
+    updatedAt: 1
+  });
+  await db.lessons.put({
+    id: 'lesson-1',
+    spaceId: 'space-1',
+    title: '第一讲',
+    index: 1,
+    date: '2026-12-26',
+    status: 'organized',
+    articleIds: [],
+    createdAt: 1,
+    updatedAt: 1
+  });
+  await db.examPlans.put({
+    id: 'plan-1',
+    title: '期末',
+    date: '2027-01-10',
+    kind: 'final',
+    spaceIds: ['space-1'],
+    scopeText: '全部',
+    lessonIds: [],
+    knowledgePointIds: [],
+    referenceArticleIds: [],
+    stage: 'diagnose',
+    createdAt: 1,
+    updatedAt: 1
+  });
+  await db.articleSummaries.put({
+    id: 'article-1',
+    title: '第一章讲义',
+    kind: 'text',
+    wordCount: 100,
+    createdAt: 1,
+    updatedAt: 1,
+    progress: 0,
+    spaceId: 'space-1'
+  });
+}
+
+describe('IceDeskBridge quick-panel parity', () => {
+  it('passes the fresh page entity ids and selection into the turn and session', async () => {
+    await seedContextEntities();
+    setIcePageContext({
+      page: 'today',
+      route: '#/',
+      title: '今天',
+      spaceId: 'stale-space',
+      lessonId: 'stale-lesson',
+      articleId: 'stale-article',
+      examPlanId: 'stale-plan'
+    });
+    const refresh = () =>
+      setIcePageContext({
+        page: 'reader',
+        route: '#/read/article-1?page=2',
+        title: '第一章讲义',
+        articleTitle: '第一章讲义',
+        spaceId: 'space-1',
+        lessonId: 'lesson-1',
+        articleId: 'article-1',
+        examPlanId: 'plan-1',
+        pageNumber: 2,
+        selection: '重要定义'
+      });
+    window.addEventListener('ice-request-fresh-context', refresh);
+    const requests: Array<Record<string, any>> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url, init) => {
+        requests.push(JSON.parse(String(init?.body ?? '{}')));
+        return Response.json({
+          choices: [{ message: { content: '收到。' } }],
+          usage: { prompt_tokens: 5, completion_tokens: 2 }
+        });
+      })
+    );
+    try {
+      app = mount(IceDeskBridge, { target: document.body });
+      await settle(90);
+      mocks.handler?.({ type: 'send', text: '这段是什么意思？', clientRequestId: 'req-ctx' });
+      const user = await waitFor(async () => {
+        const sessions = await db.chatSessions.toArray();
+        const desk = sessions.find((row) => row.origin === 'ice');
+        if (!desk) return undefined;
+        const rows = await listChatMessages(desk.id);
+        const candidate = rows.find((row) => row.role === 'user');
+        if (!candidate) return undefined;
+        const assistant = rows.find((row) => row.role === 'assistant' && row.status === 'complete');
+        return assistant ? { desk, user: candidate } : undefined;
+      });
+      expect(user.desk).toMatchObject({
+        spaceId: 'space-1',
+        lessonId: 'lesson-1',
+        articleId: 'article-1',
+        examPlanId: 'plan-1'
+      });
+      expect(user.user.contextSnapshot).toMatchObject({
+        spaceId: 'space-1',
+        lessonId: 'lesson-1',
+        articleId: 'article-1',
+        examPlanId: 'plan-1',
+        page: 2,
+        selection: '重要定义'
+      });
+      const inquiries = await db.inquiries.toArray();
+      expect(inquiries.at(-1)).toMatchObject({
+        spaceId: 'space-1',
+        lessonId: 'lesson-1',
+        articleId: 'article-1',
+        examPlanId: 'plan-1',
+        excerpt: '重要定义'
+      });
+      expect(requests.length).toBeGreaterThan(0);
+    } finally {
+      window.removeEventListener('ice-request-fresh-context', refresh);
+    }
+  });
+
+  it('accepts image attachments from the quick panel and ignores invalid data URLs', async () => {
+    const requests: Array<Record<string, any>> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url, init) => {
+        requests.push(JSON.parse(String(init?.body ?? '{}')));
+        return Response.json({
+          choices: [{ message: { content: '看到图片了。' } }],
+          usage: { prompt_tokens: 5, completion_tokens: 2 }
+        });
+      })
+    );
+    app = mount(IceDeskBridge, { target: document.body });
+    await settle(90);
+    mocks.handler?.({
+      type: 'send',
+      text: '看看这张图',
+      clientRequestId: 'req-img',
+      attachments: [
+        { kind: 'image', mime: 'image/png', dataUrl: 'data:image/png;base64,YWJj', name: '板书.png' },
+        { kind: 'image', mime: 'image/svg+xml', dataUrl: 'javascript:alert(1)', name: '坏图.svg' }
+      ]
+    });
+    const assistant = await waitFor(async () => {
+      const rows = await listChatMessages(
+        (await db.chatSessions.toArray()).find((row) => row.origin === 'ice')?.id ?? ''
+      );
+      const row = rows.find((item) => item.role === 'assistant' && item.status === 'complete');
+      return row?.content ? row : undefined;
+    });
+    expect(assistant.content).toContain('看到图片了');
+    const joined = JSON.stringify(requests);
+    expect(joined).toContain('data:image/png;base64,YWJj');
+    expect(joined).not.toContain('javascript:');
+  });
+
+  it('syncs main-window withdrawals into the quick-panel snapshot through onChatChanged', async () => {
+    const session = await createChatSession({ origin: 'ice', title: '同步对话' });
+    const now = Date.now();
+    await db.chatMessages.bulkAdd([
+      {
+        id: 'sync-u1',
+        sessionId: session.id,
+        role: 'user',
+        content: '会被撤回的问题',
+        turnId: 'sync-t1',
+        sourceMode: 'chat',
+        thinkingMode: 'deep',
+        createdAt: now
+      },
+      {
+        id: 'sync-a1',
+        sessionId: session.id,
+        role: 'assistant',
+        content: '会被撤回的回答',
+        turnId: 'sync-t1',
+        status: 'complete',
+        sourceMode: 'chat',
+        thinkingMode: 'deep',
+        createdAt: now + 1
+      }
+    ]);
+    app = mount(IceDeskBridge, { target: document.body });
+    await settle(90);
+    mocks.handler?.({ type: 'select_session', sessionId: session.id });
+    await settle(90);
+    expect(lastSnapshot()?.messages?.map((message) => message.id)).toEqual(['sync-u1', 'sync-a1']);
+
+    await withdrawChatMessage('sync-u1');
+    await waitFor(async () => (lastSnapshot()?.messages === undefined ? ({} as any) : undefined));
+    expect(lastSnapshot()?.messages ?? []).toEqual([]);
+  });
+
+  it('keeps long conversation history intact in the quick-panel snapshot', async () => {
+    const session = await createChatSession({ origin: 'ice', title: '长对话' });
+    const rows = Array.from({ length: 45 }, (_, index) => ({
+      id: `hist-${index}`,
+      sessionId: session.id,
+      role: index % 2 === 0 ? ('user' as const) : ('assistant' as const),
+      content: index === 44 ? '长'.repeat(6000) : `消息 ${index}`,
+      ...(index % 2 === 1 ? { status: 'complete' as const } : {}),
+      sourceMode: 'chat' as const,
+      thinkingMode: 'deep' as const,
+      createdAt: index + 1
+    }));
+    await db.chatMessages.bulkAdd(rows);
+    app = mount(IceDeskBridge, { target: document.body });
+    await settle(90);
+    mocks.handler?.({ type: 'select_session', sessionId: session.id });
+    await waitFor(async () => (lastSnapshot()?.messages?.length === 45 ? ({} as any) : undefined));
+    expect(lastSnapshot()?.messages?.length).toBe(45);
+    expect(lastSnapshot()?.messages?.at(-1)?.content).toHaveLength(6000);
   });
 });

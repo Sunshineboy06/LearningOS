@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import * as lib from '../index';
 import { db } from '../db';
-import { autoEnableCapabilityNames, pageCapabilityNames, searchIceCapabilities } from './manifest';
+import { autoEnableCapabilityNames, capability, getIceToolSchemas, getIceToolSchemasFor, pageCapabilityNames, searchIceCapabilities } from './manifest';
 
 const settings = { baseUrl: 'http://127.0.0.1:5541/v1', apiKey: 'sk-test-only', model: 'mock' };
 const context: lib.IcePageContext = { page: 'today', title: '今天', route: '#/today' };
@@ -33,6 +33,25 @@ afterEach(() => {
   vi.unstubAllGlobals();
   lib.setIcePageContext(context);
   lib.setMemoryEnabled(true);
+});
+
+it('marks browser and background tools with accurate read/write flags for batch ordering', () => {
+  for (const name of ['browser.read', 'browser.find', 'background.list']) {
+    expect(capability(name)?.readOnly).toBe(true);
+  }
+  for (const name of ['browser.click', 'browser.fill', 'browser.navigate', 'browser.scroll', 'library.open_in_browser']) {
+    expect(capability(name)?.readOnly).toBe(false);
+  }
+  expect(capability('library.open_in_browser')?.effects.length ?? 0).toBeGreaterThan(0);
+});
+
+it('reuses cached tool schemas instead of cloning the full catalog every round', () => {
+  const first = getIceToolSchemas('ice');
+  expect(getIceToolSchemas('ice')).toBe(first);
+  const subset = getIceToolSchemasFor(['files.read', 'ice.current_context'], 'ice');
+  expect(subset.map((schema) => schema.function.name)).toEqual(['ice__current_context', 'files__read']);
+  expect(getIceToolSchemasFor(['files.read', 'ice.current_context'], 'ice')).toEqual(subset);
+  expect(getIceToolSchemasFor(['files.read']).every((schema) => schema.function.name === 'files__read')).toBe(true);
 });
 
 it('fuzzy-matches capability search from natural sentences and Chinese keywords', () => {
@@ -191,6 +210,25 @@ it('lists and updates tasks and flashcards across courses without repeating a co
 
   const limited = lib.executeIceTool({ name: 'plan.list_tasks', args: {} }, { allowedSpaceIds: [b.id], ui: async () => ({ ok: true }) });
   expect((await limited as { data: { title: string }[] }).data.map((item) => item.title)).toEqual(['复习行列式']);
+});
+
+it('searches reading articles with bounded concurrency and keeps result order stable', async () => {
+  const space = await lib.createSpace({ name: '高数', category: 'math' });
+  await lib.importMarkdown('# 第一篇\n\n极限与连续', '第一篇', { spaceId: space.id });
+  await lib.importMarkdown('# 第二篇\n\n连续函数性质', '第二篇', { spaceId: space.id });
+  await lib.importMarkdown('# 第三篇\n\n无关内容', '第三篇', { spaceId: space.id });
+  const summaries = (await lib.listArticles({ spaceId: space.id })).map((summary) => summary.title);
+  const expected = summaries.filter((title) => title === '第一篇' || title === '第二篇');
+  const call = (args: Record<string, unknown>) =>
+    lib.executeIceTool({ name: 'library.search_articles', args }, { allowedSpaceIds: [space.id] });
+  const all = await call({ query: '连续', spaceId: space.id });
+  expect(all.ok).toBe(true);
+  if (!all.ok) throw new Error(all.message);
+  expect((all.data as { hits: { title: string }[] }).hits.map((hit) => hit.title)).toEqual(expected);
+  const limited = await call({ query: '连续', spaceId: space.id, limit: 1 });
+  expect(limited.ok).toBe(true);
+  if (!limited.ok) throw new Error(limited.message);
+  expect((limited.data as { hits: { title: string }[] }).hits.map((hit) => hit.title)).toEqual(expected.slice(0, 1));
 });
 
 it('accepts relative due dates from the user and treats a later successful write as recovered', async () => {

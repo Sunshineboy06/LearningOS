@@ -199,4 +199,50 @@ describe('chat context auto compression', () => {
     expect(saved?.contextSummary).toContain('FAIL-2');
     expect(saved?.contextSummaryUntil).toBe(now + 7);
   });
+
+  it('A-10: reports compression progress to the UI before waiting on the summary request', async () => {
+    const session = await createChatSession({ sourceMode: 'chat' });
+    const now = Date.now();
+    for (let i = 0; i < 10; i++) {
+      await db.chatMessages.add({
+        id: `progress-${i}`,
+        sessionId: session.id,
+        role: i % 2 === 0 ? 'user' : 'assistant',
+        content: `LONG-${i} ` + '长对话需要压缩的上下文内容。'.repeat(160),
+        createdAt: now + i
+      });
+    }
+    const statuses: string[] = [];
+    let summaryRequested = false;
+    let releaseSummary!: () => void;
+    const summaryGate = new Promise<void>((resolve) => { releaseSummary = resolve; });
+    fetchMock.mockImplementation(async (_url, init) => {
+      const body = JSON.parse(String(init?.body)) as RequestBody;
+      if (!body.stream) {
+        summaryRequested = true;
+        await summaryGate;
+        return new Response(JSON.stringify({
+          choices: [{ message: { content: '摘要：较早对话要点。' } }]
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      return makeSseResponse(['压缩后继续回答']);
+    });
+
+    const running = sendChatMessageStream({
+      sessionId: session.id,
+      content: '接着讲',
+      sourceMode: 'chat',
+      onTaskProgress: (status) => statuses.push(status)
+    });
+    const started = Date.now();
+    while (!summaryRequested) {
+      if (Date.now() - started > 1500) throw new Error('等待摘要请求超时');
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    expect(statuses.some((status) => status.includes('压缩') && status.trim().length > 0)).toBe(true);
+    releaseSummary();
+    const reply = await running;
+    expect(reply.content).toBe('压缩后继续回答');
+    expect(statuses.at(-1)).toBe('');
+  });
 });

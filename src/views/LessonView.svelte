@@ -121,8 +121,8 @@
   let matPages = $state<Record<string, number>>({});
   let matSelection = $state<{ id: string; text: string } | null>(null);
   let browserSelection = $state<{ text: string; source: string; title: string } | null>(null);
-  // On laptop-width screens the centre column needs the room; the rail stays one click away.
-  let showRail = $state(typeof window === 'undefined' || window.innerWidth >= 1500);
+  // Laptops (1280–1440px) keep the rail open by default; narrower screens fold it away.
+  let showRail = $state(typeof window === 'undefined' || window.innerWidth >= 1200);
   let showCompanion = $state((!isIceWorking() && loadCompanionSidebarOpen('lesson')) || Boolean(untrack(() => chatSessionId)));
   function setCompanionOpen(next: boolean) {
     showCompanion = next;
@@ -350,6 +350,27 @@
   let linkedMaterials = $derived(materials.filter((m) => lesson?.articleIds.includes(m.id)));
   let unlinkedMaterials = $derived(materials.filter((m) => !lesson?.articleIds.includes(m.id)));
   let openMarks = $derived(marks.filter((m) => !m.resolved));
+
+  // Light progress chain across the four after-class tabs (课中 → 课后素材 → 板书对照 → 课堂笔记).
+  let flowStages = $derived.by(() => {
+    const records = marks.length + inquiries.length;
+    const boardsReady = boards.some((b) => b.verified || Boolean(b.recognizedMarkdown));
+    const hasNotes = Boolean(lesson?.notesMarkdown?.trim());
+    return [
+      { id: 'live' as const, label: '课中', done: records > 0, meta: records > 0 ? `${records} 条记录` : '待记录' },
+      { id: 'assets' as const, label: '课后素材', done: assets.length > 0, meta: assets.length > 0 ? `${assets.length} 份` : '待添加' },
+      {
+        id: 'board' as const,
+        label: '板书对照',
+        done: boards.length > 0 && boardsReady,
+        meta: boards.length === 0 ? '待添加' : boardsReady ? `${boards.length} 张` : `${boards.length} 张 · 待识别`
+      },
+      { id: 'notes' as const, label: '课堂笔记', done: hasNotes, meta: hasNotes ? '已整理' : draft.trim() ? '有草稿' : '待整理' }
+    ];
+  });
+  let flowStageIndex = $derived(flowStages.findIndex((stage) => stage.id === activePane));
+  let currentFlowStage = $derived(flowStageIndex >= 0 ? flowStages[flowStageIndex] : null);
+  let nextFlowStage = $derived(flowStageIndex >= 0 && flowStageIndex < flowStages.length - 1 ? flowStages[flowStageIndex + 1] : null);
 
   async function refresh() {
     const id = lessonId;
@@ -855,7 +876,40 @@
         </button>
       </div>
       {#if matTabs.length === 0 && linkedMaterials.length > 0 && !showRail}
-        <p class="v-hint tab-hint">本讲关联了 {linkedMaterials.length} 份课件，打开左侧资料栏就能在这里以标签打开。</p>
+        <p class="v-hint tab-hint">
+          本讲关联了 {linkedMaterials.length} 份课件，打开左侧资料栏就能在这里以标签打开。
+          <button type="button" class="link-like" onclick={() => (showRail = true)}>打开资料栏</button>
+        </p>
+      {/if}
+
+      {#if !splitPane && currentFlowStage}
+        <nav class="flow-strip" aria-label="课后整理进度" data-tour="lesson-flow">
+          <ol class="flow-steps">
+            {#each flowStages as stage, index (stage.id)}
+              <li>
+                <button
+                  type="button"
+                  class="flow-step"
+                  class:is-current={stage.id === activePane}
+                  class:is-done={stage.done}
+                  aria-current={stage.id === activePane ? 'step' : undefined}
+                  onclick={() => (pane = stage.id)}
+                >
+                  <span class="flow-n" aria-hidden="true">
+                    {#if stage.done}<Icon name="check" size={11} />{:else}{index + 1}{/if}
+                  </span>
+                  <span class="flow-label">{stage.label}</span>
+                  <span class="flow-meta">{stage.meta}</span>
+                </button>
+              </li>
+            {/each}
+          </ol>
+          {#if nextFlowStage}
+            <button type="button" class="btn btn-sm btn-ghost flow-next" onclick={() => (pane = nextFlowStage!.id)}>
+              下一步：{nextFlowStage.label}
+            </button>
+          {/if}
+        </nav>
       {/if}
 
       {#if splitPane}
@@ -1242,14 +1296,25 @@
     background: none; color: var(--ink-3); cursor: pointer; }
   .mat-close:hover { background: var(--nav-hover); color: var(--ink); }
   .tab-hint { margin: 0 0 8px; }
+  .flow-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 0 0 12px; padding: 8px 10px;
+    border: 1px solid var(--rule); border-radius: 12px; background: var(--glass-fill); }
+  .flow-steps { list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0; padding: 0; flex: 1; min-width: 0; }
+  .flow-steps li { display: inline-flex; min-width: 0; }
+  .flow-step { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border: 0; border-radius: 8px;
+    background: none; color: var(--ink-2); font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+  .flow-step:hover { background: var(--nav-hover); color: var(--ink); }
+  .flow-step.is-current { background: var(--primary-wash); color: var(--green-700); font-weight: 650; }
+  .flow-n { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%;
+    border: 1px solid var(--rule-strong, var(--rule)); background: var(--paper); color: var(--ink-3); font-size: 11px; font-weight: 700; }
+  .flow-step.is-done .flow-n { border-color: color-mix(in srgb, var(--green-700) 35%, transparent); color: var(--green-700);
+    background: color-mix(in srgb, var(--green-700) 10%, transparent); }
+  .flow-meta { color: var(--ink-3); font-size: 11.5px; font-weight: 500; }
+  .flow-next { flex: none; }
   .duo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
   .duo-col { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
   .duo-head { display: flex; align-items: center; gap: 8px; padding-bottom: 6px; border-bottom: 1px dashed var(--rule); }
   .duo-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-3); flex: 1; min-width: 0; }
   .duo-pick select { min-width: 0; max-width: 100%; font: inherit; font-size: 13px; padding: 3px 8px; border-radius: 8px; border: 1px solid var(--rule); background: var(--paper); color: var(--ink); }
-  /* Side by side, the board comparison stacks its own two columns. */
-  .duo .board-compare { grid-template-columns: minmax(0, 1fr); }
-  .duo .board-original { position: static; }
   .pane { display: flex; flex-direction: column; gap: 14px; }
   .web-pane { padding: 12px; border: 1px solid var(--rule); border-radius: 12px; background: var(--paper-2); }
   .rail-web { margin-top: 12px; }

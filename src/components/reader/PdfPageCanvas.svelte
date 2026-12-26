@@ -128,6 +128,7 @@
 
     const seq = ++renderSeq;
     let cancelled = false;
+    let activePage: { cleanup?: () => void } | null = null;
     rendering = true;
     renderError = '';
 
@@ -139,7 +140,11 @@
     void (async () => {
       try {
         const pdfPage = await currentDoc.getPage(currentPage);
-        if (cancelled || seq !== renderSeq) return;
+        if (cancelled || seq !== renderSeq) {
+          (pdfPage as { cleanup?: () => void }).cleanup?.();
+          return;
+        }
+        activePage = pdfPage as { cleanup?: () => void };
         const viewport = pdfPage.getViewport({ scale: currentScale, rotation: currentRotation });
         // Match physical pixels without oversampling: large scanned pages stay smooth and bounded.
         const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
@@ -193,6 +198,10 @@
       activeRenderTask = null;
       activeTextLayer?.cancel();
       activeTextLayer = null;
+      targetCanvas.width = 0;
+      targetCanvas.height = 0;
+      activePage?.cleanup?.();
+      activePage = null;
     };
   });
 </script>

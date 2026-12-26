@@ -2,8 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 
 const pdfMocks = vi.hoisted(() => {
-  const state: { pageSize: ((page: number) => { width: number; height: number }) | null } = {
-    pageSize: null
+  const state: {
+    pageSize: ((page: number) => { width: number; height: number }) | null;
+    cleanedUpPages: number[];
+  } = {
+    pageSize: null,
+    cleanedUpPages: []
   };
   const doc = {
     numPages: 30,
@@ -14,7 +18,10 @@ const pdfMocks = vi.hoisted(() => {
         return { width: base.width * scale, height: base.height * scale };
       },
       render: vi.fn(() => ({ promise: Promise.resolve(), cancel: vi.fn() })),
-      getTextContent: vi.fn(async () => ({ items: [] }))
+      getTextContent: vi.fn(async () => ({ items: [] })),
+      cleanup: vi.fn(() => {
+        state.cleanedUpPages.push(pageNumber);
+      })
     })),
     destroy: vi.fn(async () => {})
   };
@@ -47,6 +54,7 @@ let app: ReturnType<typeof mount> | null = null;
 
 beforeEach(() => {
   pdfMocks.state.pageSize = null;
+  pdfMocks.state.cleanedUpPages = [];
   pdfMocks.doc.getPage.mockClear();
   pdfMocks.getDocument.mockClear();
   if (typeof HTMLCanvasElement !== 'undefined') {
@@ -361,6 +369,26 @@ describe('PdfCanvasReader continuous lazy reading', () => {
     expect(Math.abs(viewport.scrollTop - restoreTarget)).toBeGreaterThan(2000);
   });
 
+  it('clears the canvas bitmap and releases the pdf page when it leaves the virtual window', async () => {
+    mountPdf({ page: 1 });
+    await vi.waitFor(() => expect(document.querySelector('.pdf-page-slot[data-pdf-page="1"]')).not.toBeNull(), {
+      timeout: 4000
+    });
+    const firstSlot = document.querySelector<HTMLElement>('.pdf-page-slot[data-pdf-page="1"]')!;
+    const canvas = firstSlot.querySelector<HTMLCanvasElement>('canvas')!;
+    await vi.waitFor(() => expect(canvas.width).toBeGreaterThan(0), { timeout: 4000 });
+
+    const viewport = document.querySelector<HTMLElement>('.pdf-viewport')!;
+    viewport.scrollTop = 20000;
+    viewport.dispatchEvent(new Event('scroll'));
+    await vi.waitFor(() => expect(document.querySelector('.pdf-page-slot[data-pdf-page="1"]')).toBeNull(), {
+      timeout: 4000
+    });
+    await vi.waitFor(() => expect(pdfMocks.state.cleanedUpPages).toContain(1));
+    expect(canvas.width).toBe(0);
+    expect(canvas.height).toBe(0);
+  });
+
   it('still restores from the estimated layout when page-size prefetching fails', async () => {
     const original = pdfMocks.doc.getPage.getMockImplementation();
     pdfMocks.doc.getPage.mockImplementation(async (pageNumber: number) => {
@@ -368,7 +396,8 @@ describe('PdfCanvasReader continuous lazy reading', () => {
       return {
         getViewport: ({ scale }: { scale: number }) => ({ width: 600 * scale, height: 800 * scale }),
         render: vi.fn(() => ({ promise: Promise.resolve(), cancel: vi.fn() })),
-        getTextContent: vi.fn(async () => ({ items: [] }))
+        getTextContent: vi.fn(async () => ({ items: [] })),
+        cleanup: vi.fn()
       };
     });
     try {
@@ -382,6 +411,106 @@ describe('PdfCanvasReader continuous lazy reading', () => {
     } finally {
       if (original) pdfMocks.doc.getPage.mockImplementation(original);
       else pdfMocks.doc.getPage.mockReset();
+    }
+  });
+});
+
+describe('PdfCanvasReader recent-document LRU cache (C-02)', () => {
+  function makeDoc(numPages = 20) {
+    return {
+      numPages,
+      getPage: vi.fn(async (_pageNumber: number) => ({
+        getViewport: ({ scale, rotation = 0 }: { scale: number; rotation?: number }) => {
+          const base = rotation % 180 === 0 ? { width: 600, height: 800 } : { width: 800, height: 600 };
+          return { width: base.width * scale, height: base.height * scale };
+        },
+        render: vi.fn(() => ({ promise: Promise.resolve(), cancel: vi.fn() })),
+        getTextContent: vi.fn(async () => ({ items: [] })),
+        cleanup: vi.fn()
+      })),
+      destroy: vi.fn(async () => {})
+    };
+  }
+
+  it('reuses a cached PDF document and restores zoom, rotation and scroll state by cacheKey', async () => {
+    const original = pdfMocks.getDocument.getMockImplementation();
+    const doc = makeDoc(20);
+    pdfMocks.getDocument.mockImplementation(() => ({
+      promise: Promise.resolve(doc),
+      destroy: vi.fn(async () => {})
+    }));
+    const data = new Uint8Array([9, 8, 7, 6]).buffer;
+    const key = 'lru-state-reuse-v1';
+    try {
+      mountPdf({ data, cacheKey: key, page: 1 });
+      await vi.waitFor(() => expect(document.querySelector('.pdf-page-slot')).not.toBeNull(), { timeout: 4000 });
+      const viewport = document.querySelector<HTMLElement>('.pdf-viewport')!;
+      const initialSlot = document.querySelector<HTMLElement>('.pdf-page-slot')!;
+      expect(parseFloat(initialSlot.style.height)).toBeGreaterThan(parseFloat(initialSlot.style.width));
+
+      document.querySelector<HTMLButtonElement>('button[aria-label="放大 (+)"]')!.click();
+      document.querySelector<HTMLButtonElement>('button[aria-label="顺时针旋转 90 度"]')!.click();
+      flushSync();
+      const zoomText = document.querySelector('.zoom-readout-btn')!.textContent!.trim();
+      expect(zoomText).not.toBe('100%');
+      viewport.scrollTop = 900;
+      viewport.dispatchEvent(new Event('scroll'));
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      expect(viewport.scrollTop).toBe(900);
+
+      unmount(app!);
+      app = null;
+      document.body.innerHTML = '';
+      expect(pdfMocks.getDocument).toHaveBeenCalledTimes(1);
+      expect(doc.destroy).not.toHaveBeenCalled();
+
+      mountPdf({ data, cacheKey: key, page: 1 });
+      await vi.waitFor(() => expect(document.querySelector('.pdf-page-slot')).not.toBeNull(), { timeout: 4000 });
+      expect(pdfMocks.getDocument).toHaveBeenCalledTimes(1);
+      expect(document.querySelector('.zoom-readout-btn')!.textContent!.trim()).toBe(zoomText);
+      const restoredSlot = document.querySelector<HTMLElement>('.pdf-page-slot')!;
+      expect(parseFloat(restoredSlot.style.width)).toBeGreaterThan(parseFloat(restoredSlot.style.height));
+      await vi.waitFor(
+        () => expect(Math.abs(document.querySelector<HTMLElement>('.pdf-viewport')!.scrollTop - 900)).toBeLessThanOrEqual(3),
+        { timeout: 4000 }
+      );
+    } finally {
+      if (original) pdfMocks.getDocument.mockImplementation(original);
+    }
+  });
+
+  it('keeps at most three cached PDF documents and destroys the least recently used one', async () => {
+    const original = pdfMocks.getDocument.getMockImplementation();
+    const docs = [makeDoc(5), makeDoc(5), makeDoc(5), makeDoc(5)];
+    const queue = docs.map((doc) => ({ promise: Promise.resolve(doc), destroy: vi.fn(async () => {}) }));
+    pdfMocks.getDocument.mockImplementation(() => queue.shift()!);
+    const keys = ['lru-evict-a', 'lru-evict-b', 'lru-evict-c', 'lru-evict-d'];
+    const buffers = keys.map((_, index) => new Uint8Array([index + 1, index + 2]).buffer);
+    const load = async (index: number) => {
+      if (app) {
+        unmount(app);
+        app = null;
+      }
+      document.body.innerHTML = '';
+      mountPdf({ data: buffers[index], cacheKey: keys[index], page: 1 });
+      await vi.waitFor(() => expect(document.querySelector('.pdf-page-slot')).not.toBeNull(), { timeout: 4000 });
+      unmount(app!);
+      app = null;
+      document.body.innerHTML = '';
+    };
+    try {
+      for (let index = 0; index < 4; index += 1) await load(index);
+      expect(pdfMocks.getDocument).toHaveBeenCalledTimes(4);
+      expect(docs[0].destroy).toHaveBeenCalledTimes(1);
+      expect(docs[1].destroy).not.toHaveBeenCalled();
+      expect(docs[2].destroy).not.toHaveBeenCalled();
+      expect(docs[3].destroy).not.toHaveBeenCalled();
+
+      mountPdf({ data: buffers[1], cacheKey: keys[1], page: 1 });
+      await vi.waitFor(() => expect(document.querySelector('.pdf-page-slot')).not.toBeNull(), { timeout: 4000 });
+      expect(pdfMocks.getDocument).toHaveBeenCalledTimes(4);
+    } finally {
+      if (original) pdfMocks.getDocument.mockImplementation(original);
     }
   });
 });

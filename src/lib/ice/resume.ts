@@ -54,6 +54,14 @@ export interface IceResumeCheckpoint {
   rounds: IceResumeRound[];
   notes: string[];
   draft?: IceResumeDraft;
+  scope?: IceResumeScope;
+}
+
+export interface IceResumeScope {
+  spaceId?: string;
+  lessonId?: string;
+  examPlanId?: string;
+  articleId?: string;
 }
 
 export interface IceResumeBundle {
@@ -62,8 +70,91 @@ export interface IceResumeBundle {
   tokens: number;
 }
 
+const SCOPE_KEYS = ['spaceId', 'lessonId', 'examPlanId', 'articleId'] as const;
+const RESUME_SIMILARITY_THRESHOLD = 0.3;
+const RESUME_INTENT = /继续|接着|刚才|上次|之前|中断|没做完|未完成|恢复|续写|补完|补全|写完|剩下的|剩余|没写完|还没(?:做完|写完|完成|弄完)|卡住|重试|再试|接着来|上一轮|上一条/;
+
 function resumeKey(sessionId: string): string {
   return `${KEY_PREFIX}${sessionId}`;
+}
+
+function preservedResumeKey(sessionId: string, turnId: string): string {
+  return `${resumeKey(sessionId)}#${encodeURIComponent(turnId)}`;
+}
+
+function sanitizeScope(value: unknown): IceResumeScope | undefined {
+  const raw = asRecord(value);
+  if (!raw) return undefined;
+  const scope: IceResumeScope = {};
+  for (const key of SCOPE_KEYS) {
+    const item = raw[key];
+    if (typeof item === 'string' && item.trim()) scope[key] = item.trim();
+  }
+  return Object.keys(scope).length ? scope : undefined;
+}
+
+export function resumeScopeCompatible(a?: IceResumeScope, b?: IceResumeScope): boolean {
+  if (!a || !b) return true;
+  for (const key of SCOPE_KEYS) {
+    if (a[key] && b[key] && a[key] !== b[key]) return false;
+  }
+  return true;
+}
+
+export function resumeScopeMatchScore(a?: IceResumeScope, b?: IceResumeScope): number {
+  if (!a || !b) return 0;
+  let score = 0;
+  for (const key of SCOPE_KEYS) {
+    if (a[key] && b[key] && a[key] === b[key]) score++;
+  }
+  return score;
+}
+
+export function looksLikeResumeRequest(text: string): boolean {
+  return RESUME_INTENT.test(text);
+}
+
+function resumeTokens(text: string): Set<string> {
+  const lower = text.toLowerCase();
+  const tokens = new Set<string>();
+  for (const match of lower.matchAll(/[a-z0-9_]{2,}/g)) tokens.add(match[0]);
+  for (const match of lower.matchAll(/[\u3400-\u4dbf\u4e00-\u9fff]+/g)) {
+    const run = match[0];
+    if (run.length === 1) tokens.add(run);
+    else for (let i = 0; i < run.length - 1; i++) tokens.add(run.slice(i, i + 2));
+  }
+  return tokens;
+}
+
+export function resumeTaskSimilarity(a: string, b: string): number {
+  const left = resumeTokens(a);
+  const right = resumeTokens(b);
+  if (!left.size || !right.size) return 0;
+  let shared = 0;
+  for (const token of left) {
+    if (right.has(token)) shared++;
+  }
+  return shared / Math.min(left.size, right.size);
+}
+
+export function pickIceResumeCheckpoint(
+  candidates: readonly IceResumeCheckpoint[],
+  text: string,
+  scope?: IceResumeScope
+): IceResumeCheckpoint | undefined {
+  const compatible = candidates.filter((checkpoint) => resumeScopeCompatible(checkpoint.scope, scope));
+  const intent = looksLikeResumeRequest(text);
+  const relevant = intent
+    ? compatible
+    : compatible.filter((checkpoint) => resumeTaskSimilarity(text, checkpoint.task) >= RESUME_SIMILARITY_THRESHOLD);
+  if (!relevant.length) return undefined;
+  return [...relevant].sort((a, b) => {
+    const scopeDiff = resumeScopeMatchScore(b.scope, scope) - resumeScopeMatchScore(a.scope, scope);
+    if (scopeDiff) return scopeDiff;
+    const similarityDiff = resumeTaskSimilarity(text, b.task) - resumeTaskSimilarity(text, a.task);
+    if (similarityDiff) return similarityDiff;
+    return b.createdAt - a.createdAt;
+  })[0];
 }
 
 interface IceResumeIndexEntry {
@@ -71,6 +162,7 @@ interface IceResumeIndexEntry {
   turnId: string;
   task: string;
   createdAt: number;
+  scope?: IceResumeScope;
 }
 
 async function readResumeIndex(): Promise<IceResumeIndexEntry[]> {
@@ -83,7 +175,14 @@ async function readResumeIndex(): Promise<IceResumeIndexEntry[]> {
       const rec = asRecord(item);
       if (!rec || typeof rec.sessionId !== 'string' || typeof rec.turnId !== 'string'
         || typeof rec.task !== 'string' || typeof rec.createdAt !== 'number') return [];
-      return [{ sessionId: rec.sessionId, turnId: rec.turnId, task: rec.task, createdAt: rec.createdAt }];
+      const scope = sanitizeScope(rec.scope);
+      return [{
+        sessionId: rec.sessionId,
+        turnId: rec.turnId,
+        task: rec.task,
+        createdAt: rec.createdAt,
+        ...(scope ? { scope } : {})
+      }];
     });
   } catch {
     return [];
@@ -103,13 +202,20 @@ async function writeResumeIndex(entries: IceResumeIndexEntry[]): Promise<void> {
 }
 
 async function indexResume(entry: IceResumeIndexEntry): Promise<void> {
-  const next = [entry, ...(await readResumeIndex()).filter((item) => item.sessionId !== entry.sessionId)];
+  const next = [
+    entry,
+    ...(await readResumeIndex()).filter(
+      (item) => !(item.sessionId === entry.sessionId && item.turnId === entry.turnId)
+    )
+  ];
   await writeResumeIndex(next);
 }
 
-async function unindexResume(sessionId: string): Promise<void> {
+async function unindexResume(sessionId: string, turnId?: string): Promise<void> {
   const entries = await readResumeIndex();
-  const next = entries.filter((item) => item.sessionId !== sessionId);
+  const next = entries.filter((item) =>
+    item.sessionId !== sessionId || (turnId !== undefined && item.turnId !== turnId)
+  );
   if (next.length !== entries.length) await writeResumeIndex(next);
 }
 
@@ -213,6 +319,96 @@ function sanitizeDraft(value: unknown): IceResumeDraft | undefined {
   return draft;
 }
 
+function parseCheckpointValue(
+  raw: string | undefined,
+  sessionId: string,
+  now: number
+): IceResumeCheckpoint | undefined {
+  if (raw === undefined) return undefined;
+  try {
+    const parsed = JSON.parse(raw) as Partial<IceResumeCheckpoint> | null;
+    const valid = parsed && parsed.v === 1 && parsed.sessionId === sessionId && typeof parsed.turnId === 'string'
+      && typeof parsed.task === 'string' && typeof parsed.createdAt === 'number'
+      && Array.isArray(parsed.rounds) && Array.isArray(parsed.notes);
+    const fresh = valid && now - parsed!.createdAt! <= ICE_RESUME_TTL_MS && parsed!.createdAt! <= now + 60_000;
+    if (!fresh) return undefined;
+    const draft = sanitizeDraft(parsed!.draft);
+    const checkpoint = { ...(parsed as IceResumeCheckpoint) };
+    if (draft) checkpoint.draft = draft;
+    else delete checkpoint.draft;
+    const scope = sanitizeScope(parsed!.scope);
+    if (scope) checkpoint.scope = scope;
+    else delete checkpoint.scope;
+    return checkpoint;
+  } catch {
+    return undefined;
+  }
+}
+
+async function preserveExistingCheckpoint(
+  sessionId: string,
+  nextTurnId: string,
+  previous?: IceResumeCheckpoint
+): Promise<void> {
+  try {
+    const base = resumeKey(sessionId);
+    const row = await db.metadata.get(base);
+    if (!row?.value) return;
+    const parsed = parseCheckpointValue(row.value, sessionId, Date.now());
+    if (!parsed || parsed.turnId === nextTurnId) return;
+    if (previous && previous.sessionId === sessionId && previous.turnId === parsed.turnId) return;
+    await db.metadata.put({ key: preservedResumeKey(sessionId, parsed.turnId), value: row.value });
+    await indexResume({
+      sessionId,
+      turnId: parsed.turnId,
+      task: parsed.task.slice(0, 160),
+      createdAt: parsed.createdAt,
+      ...(parsed.scope ? { scope: parsed.scope } : {})
+    });
+  } catch {
+    // Preserving an unrelated unfinished checkpoint is best-effort.
+  }
+}
+
+async function readSessionCheckpoints(sessionId: string, now: number): Promise<IceResumeCheckpoint[]> {
+  const base = resumeKey(sessionId);
+  let rows: Array<{ key: string; value?: string }>;
+  try {
+    rows = (await db.metadata.toArray()).filter(
+      (row) => row.key === base || row.key.startsWith(`${base}#`)
+    );
+  } catch {
+    return [];
+  }
+  const byTurn = new Map<string, IceResumeCheckpoint>();
+  for (const row of rows) {
+    const checkpoint = parseCheckpointValue(row.value, sessionId, now);
+    if (!checkpoint) {
+      let staleTurnId: string | undefined;
+      try {
+        const raw = asRecord(JSON.parse(row.value ?? 'null'));
+        if (typeof raw?.turnId === 'string') staleTurnId = raw.turnId;
+      } catch {
+        staleTurnId = undefined;
+      }
+      try {
+        await db.metadata.delete(row.key);
+      } catch {
+        // Ignore cleanup failures; the stale entry is skipped below.
+      }
+      if (staleTurnId) await unindexResume(sessionId, staleTurnId);
+      continue;
+    }
+    const existing = byTurn.get(checkpoint.turnId);
+    if (!existing || checkpoint.createdAt >= existing.createdAt) byTurn.set(checkpoint.turnId, checkpoint);
+  }
+  return [...byTurn.values()].sort((a, b) => b.createdAt - a.createdAt);
+}
+
+export async function readSessionIceResumes(sessionId: string, now = Date.now()): Promise<IceResumeCheckpoint[]> {
+  return readSessionCheckpoints(sessionId, now);
+}
+
 /** Keeps a local-only record of completed steps so a stopped turn can be continued after the next message. */
 export async function saveIceResume(input: {
   sessionId: string;
@@ -221,6 +417,7 @@ export async function saveIceResume(input: {
   steps: readonly IceToolStep[];
   previous?: IceResumeCheckpoint;
   draft?: IceResumeDraft;
+  scope?: IceResumeScope;
   now?: number;
 }): Promise<void> {
   const rounds: IceResumeRound[] = [];
@@ -262,6 +459,7 @@ export async function saveIceResume(input: {
       ? sanitizeDraft(input.previous.draft)
       : undefined;
   if (!rounds.length && !trimmedNotes.length && !draft?.text.trim() && !draft?.steps?.length) return;
+  const scope = sanitizeScope(input.scope);
   const checkpoint: IceResumeCheckpoint = {
     v: 1,
     sessionId: input.sessionId,
@@ -270,61 +468,78 @@ export async function saveIceResume(input: {
     createdAt: input.now ?? Date.now(),
     rounds,
     notes: trimmedNotes,
-    ...(draft ? { draft } : {})
+    ...(draft ? { draft } : {}),
+    ...(scope ? { scope } : {})
   };
+  await preserveExistingCheckpoint(input.sessionId, input.turnId, input.previous);
   await db.metadata.put({ key: resumeKey(input.sessionId), value: JSON.stringify(checkpoint) });
   await indexResume({
     sessionId: input.sessionId,
     turnId: input.turnId,
     task: checkpoint.task.slice(0, 160),
-    createdAt: checkpoint.createdAt
+    createdAt: checkpoint.createdAt,
+    ...(scope ? { scope } : {})
   });
 }
 
 export async function readIceResume(sessionId: string, now = Date.now()): Promise<IceResumeCheckpoint | undefined> {
-  const key = resumeKey(sessionId);
-  try {
-    const row = await db.metadata.get(key);
-    if (!row?.value) return undefined;
-    const parsed = JSON.parse(row.value) as Partial<IceResumeCheckpoint> | null;
-    const valid = parsed && parsed.v === 1 && parsed.sessionId === sessionId && typeof parsed.turnId === 'string'
-      && typeof parsed.task === 'string' && typeof parsed.createdAt === 'number'
-      && Array.isArray(parsed.rounds) && Array.isArray(parsed.notes);
-    const fresh = valid && now - parsed!.createdAt! <= ICE_RESUME_TTL_MS && parsed!.createdAt! <= now + 60_000;
-    if (!fresh) {
-      await db.metadata.delete(key);
-      await unindexResume(sessionId);
-      return undefined;
-    }
-    const draft = sanitizeDraft(parsed!.draft);
-    const checkpoint = parsed as IceResumeCheckpoint;
-    if (draft) checkpoint.draft = draft;
-    else delete checkpoint.draft;
-    return checkpoint;
-  } catch {
-    return undefined;
-  }
+  const checkpoints = await readSessionCheckpoints(sessionId, now);
+  return checkpoints[0];
 }
 
-export async function clearIceResumeInTx(sessionId: string): Promise<void> {
-  await db.metadata.delete(resumeKey(sessionId));
+export async function clearIceResumeInTx(sessionId: string, turnId?: string): Promise<void> {
+  const base = resumeKey(sessionId);
+  if (turnId !== undefined) {
+    await db.metadata.delete(preservedResumeKey(sessionId, turnId));
+    try {
+      const row = await db.metadata.get(base);
+      if (row?.value) {
+        const raw = asRecord(JSON.parse(row.value));
+        if (raw?.turnId === turnId) await db.metadata.delete(base);
+      }
+    } catch {
+      // A malformed primary entry is left for normal expiry cleanup.
+    }
+    await unindexResume(sessionId, turnId);
+    return;
+  }
+  const rows = await db.metadata.toArray();
+  const keys = rows
+    .filter((row) => row.key === base || row.key.startsWith(`${base}#`))
+    .map((row) => row.key);
+  if (keys.length) await db.metadata.bulkDelete(keys);
   await unindexResume(sessionId);
 }
 
 /** All still-fresh interrupted Ice tasks, newest first, for cross-session recovery. */
 export async function listIceResumes(now = Date.now()): Promise<IceResumeCheckpoint[]> {
   const entries = await readResumeIndex();
-  const checkpoints: IceResumeCheckpoint[] = [];
+  const bySession = new Map<string, IceResumeCheckpoint[]>();
+  const checkpoints = new Map<string, IceResumeCheckpoint>();
   for (const entry of entries) {
-    const checkpoint = await readIceResume(entry.sessionId, now);
-    if (checkpoint) checkpoints.push(checkpoint);
+    let sessionCheckpoints = bySession.get(entry.sessionId);
+    if (!sessionCheckpoints) {
+      sessionCheckpoints = await readSessionCheckpoints(entry.sessionId, now);
+      bySession.set(entry.sessionId, sessionCheckpoints);
+    }
+    const checkpoint = sessionCheckpoints.find((item) => item.turnId === entry.turnId);
+    if (checkpoint) checkpoints.set(`${checkpoint.sessionId}|${checkpoint.turnId}`, checkpoint);
   }
-  return checkpoints.sort((a, b) => b.createdAt - a.createdAt);
+  return [...checkpoints.values()].sort((a, b) => b.createdAt - a.createdAt);
 }
 
-export async function readLatestIceResume(now = Date.now(), excludeSessionId?: string): Promise<IceResumeCheckpoint | undefined> {
-  const checkpoints = await listIceResumes(now);
-  return checkpoints.find((checkpoint) => checkpoint.sessionId !== excludeSessionId);
+export async function readLatestIceResume(
+  now = Date.now(),
+  excludeSessionId?: string,
+  scope?: IceResumeScope
+): Promise<IceResumeCheckpoint | undefined> {
+  const candidates = (await listIceResumes(now)).filter(
+    (checkpoint) => checkpoint.sessionId !== excludeSessionId && resumeScopeCompatible(checkpoint.scope, scope)
+  );
+  if (!scope) return candidates[0];
+  return candidates
+    .map((checkpoint) => ({ checkpoint, score: resumeScopeMatchScore(checkpoint.scope, scope) }))
+    .sort((a, b) => b.score - a.score || b.checkpoint.createdAt - a.checkpoint.createdAt)[0]?.checkpoint;
 }
 
 function messageTokens(messages: AiMessage[]): number {

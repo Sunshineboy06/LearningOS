@@ -36,7 +36,11 @@ const h = vi.hoisted(() => {
   return { st, browser };
 });
 
-vi.mock('../../lib', () => ({ studyBrowser: h.browser }));
+vi.mock('../../lib', () => ({
+  studyBrowser: h.browser,
+  openBookBrowser: vi.fn(async () => {}),
+  openReadingBrowser: vi.fn(async () => {})
+}));
 
 import StudyBrowserPanel from './StudyBrowserPanel.svelte';
 
@@ -143,6 +147,18 @@ afterEach(() => {
 });
 
 describe('StudyBrowserPanel', () => {
+  it('prefills a reading-home address and offers the same quick entries as the standalone dialog', async () => {
+    mountPanel({ spaceId: '', spaceName: '阅读', initialUrl: 'https://example.org/notes' });
+    await vi.waitFor(() => expect(document.querySelector('#study-browser-url')).not.toBeNull());
+    expect(document.querySelector<HTMLInputElement>('#study-browser-url')?.value).toBe(
+      'https://example.org/notes'
+    );
+    expect(document.body.textContent).toContain('学习浏览器');
+    expect(button('B 站')).toBeTruthy();
+    expect(button('中国大学 MOOC')).toBeTruthy();
+    expect(button('独立窗口打开')).toBeTruthy();
+  });
+
   it('explains the manual fallback when the desktop browser is unavailable', async () => {
     h.st.capability = { available: false, message: '此版本无法读取网页，请手动下载 PDF 或文本后从本地导入。' };
     mountPanel();

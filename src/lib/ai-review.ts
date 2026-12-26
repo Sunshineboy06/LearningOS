@@ -157,7 +157,13 @@ function localCheck(text: string, requirement?: DiagramRequirement): {
  */
 export async function reviewGeneratedText(
   input: string,
-  opts: { repair?: AiRepairFn; signal?: AbortSignal; requiredDiagram?: DiagramRequirement } = {}
+  opts: {
+    repair?: AiRepairFn;
+    signal?: AbortSignal;
+    requiredDiagram?: DiagramRequirement;
+    /** Called right before the repair model request so the host can show a checking state. */
+    onRepair?: (issues: string[]) => void;
+  } = {}
 ): Promise<TextReviewResult> {
   let state = localCheck(typeof input === 'string' ? input : '', opts.requiredDiagram);
   let repaired = state.changed;
@@ -166,15 +172,17 @@ export async function reviewGeneratedText(
   if (state.issues.length > 0 && opts.repair && !opts.signal?.aborted) {
     try {
       const brokenFences = findBrokenDiagramFences(state.text);
+      const diagramIssueCount = state.issues.filter((issue) => issue.startsWith('【图示校验】')).length;
       const onlyBrokenFences =
         state.fatal.length === 0 &&
-        state.mathWarnings.length === 0 &&
         brokenFences.length === 1 &&
-        brokenFences.length === state.issues.length &&
+        diagramIssueCount === brokenFences.length &&
+        state.issues.every((issue) => issue.startsWith('【图示校验】') || state.mathWarnings.includes(issue)) &&
         state.text.length > 1600;
 
       if (onlyBrokenFences) {
         const target = brokenFences[0];
+        opts.onRepair?.([target.issue]);
         const fixedBlock = await opts.repair(target.fullMatch, [target.issue]);
         if (fixedBlock && fixedBlock.trim()) {
           const fenceMatch = /```[ \t]*([A-Za-z][\w-]*)[ \t]*\r?\n[\s\S]*?```/.exec(fixedBlock);
@@ -192,6 +200,7 @@ export async function reviewGeneratedText(
           }
         }
       } else {
+        opts.onRepair?.(state.issues);
         const fixedRaw = await opts.repair(state.text, state.issues);
         if (fixedRaw && fixedRaw.trim()) {
           const fixed = localCheck(fixedRaw, opts.requiredDiagram);

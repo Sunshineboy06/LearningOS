@@ -135,15 +135,15 @@ register('library.update_article', '修改资料标题、移动课程或更新 M
 register('library.delete_article', '删除阅读资料', 'articleId', true);
 register('library.open_browser', '打开当前页面的网页资料对照面板（仅课堂、课程资料、备考页面可用）', '', false, ['open_panel']);
 register('library.search_books', '打开应用内置学习浏览器（Z-Library）搜索图书或教材；用户说 zlib、zlibrary、找书、搜书时调用，query 传书名或关键词', 'query?', false, [], '找书窗口回执');
-register('library.open_in_browser', '用应用内置学习浏览器打开公开网页或视频（统一持久化窗口，保留登录数据）；用户要求用内置浏览器打开链接、网站或看视频时调用', 'url title?', false, [], '浏览器打开回执');
-register('browser.read', '读取内置学习浏览器当前页面：标题、网址、正文摘要、可交互元素列表（链接/按钮/输入框，带 ref 供 browser.click / browser.fill 使用）', '', true, [], '当前页面快照');
-register('browser.click', '点击内置学习浏览器页面上的元素（ref 来自 browser.read，会先滚动到可见位置）', 'ref', false, [], '点击回执');
-register('browser.fill', '填写内置学习浏览器页面上的输入框、文本域或选择下拉选项（ref 来自 browser.read）', 'ref text', false, [], '填写回执');
-register('browser.navigate', '在内置学习浏览器中打开新网址，或执行后退/前进/刷新（打开新网址用 url，后退等用 action）', 'url? action?', false, [], '浏览回执');
-register('browser.find', '在内置学习浏览器当前页面正文中查找文字，返回匹配片段与上下文', 'query', true, [], '查找结果');
-register('browser.scroll', '滚动内置学习浏览器页面（direction 可选 up/down/top/bottom）', 'direction', false, [], '滚动位置');
+register('library.open_in_browser', '用应用内置学习浏览器打开公开网页或视频（统一持久化窗口，保留登录数据）；用户要求用内置浏览器打开链接、网站或看视频时调用', 'url title?', true, ['open_panel'], '浏览器打开回执');
+register('browser.read', '读取内置学习浏览器当前页面：标题、网址、正文摘要、可交互元素列表（链接/按钮/输入框，带 ref 供 browser.click / browser.fill 使用）', '', false, [], '当前页面快照');
+register('browser.click', '点击内置学习浏览器页面上的元素（ref 来自 browser.read，会先滚动到可见位置）', 'ref', true, [], '点击回执');
+register('browser.fill', '填写内置学习浏览器页面上的输入框、文本域或选择下拉选项（ref 来自 browser.read）', 'ref text', true, [], '填写回执');
+register('browser.navigate', '在内置学习浏览器中打开新网址，或执行后退/前进/刷新（打开新网址用 url，后退等用 action）', 'url? action?', true, [], '浏览回执');
+register('browser.find', '在内置学习浏览器当前页面正文中查找文字，返回匹配片段与上下文', 'query', false, [], '查找结果');
+register('browser.scroll', '滚动内置学习浏览器页面（direction 可选 up/down/top/bottom）', 'direction', true, [], '滚动位置');
 register('background.schedule', '安排一个到点自动执行的 Ice 后台任务（适合不需要界面点击或文件授权确认的查询、整理、写入笔记等；完成后写入通知中心，可用 background.list 查看结果）', 'title? prompt runAt? delayMinutes?', true, [], '后台任务记录');
-register('background.list', '列出已安排或已完成的 Ice 后台任务及结果摘要', '', true, [], '后台任务列表');
+register('background.list', '列出已安排或已完成的 Ice 后台任务及结果摘要', '', false, [], '后台任务列表');
 register('background.cancel', '取消尚未执行或正在执行的后台任务', 'id', true, [], '后台任务记录');
 register('bookshelf.import_url', '从用户已启用的推送链接读取正文', 'url', true);
 register('bookshelf.discover', '查看已配置的候选正文链接');
@@ -213,12 +213,38 @@ register('coach.analyze_pronunciation', '分析发音', '', true);
 register('coach.manage_expressions', '管理表达', 'operation query? text? meaning? example? userSentence?', true);
 register('coach.get_learning_profile', '读取英语学习画像');
 
-export function listIceCapabilities(mode: IceMode = 'ice'): IceCapability[] {
-  return structuredClone([...catalog.values()].filter(c => (c.group === 'coach') === (mode === 'coach')));
-}
+const capabilitiesByMode: Record<IceMode, IceCapability[]> = {
+  ice: [...catalog.values()].filter((c) => c.group !== 'coach'),
+  coach: [...catalog.values()].filter((c) => c.group === 'coach')
+};
 const schemaOf = (c: IceCapability) => ({ type: 'function', function: { name: c.name.replace('.', '__'), description: c.description, parameters: c.inputSchema } });
-export function getIceToolSchemas(mode: IceMode = 'ice') {
-  return listIceCapabilities(mode).map(schemaOf);
+type ToolSchema = ReturnType<typeof schemaOf>;
+const freezeSchema = (schema: ToolSchema): ToolSchema => {
+  Object.freeze(schema.function.parameters);
+  Object.freeze(schema.function);
+  return Object.freeze(schema);
+};
+const schemaEntriesByMode: Record<IceMode, ReadonlyArray<{ name: string; schema: ToolSchema }>> = {
+  ice: capabilitiesByMode.ice.map((c) => ({ name: c.name, schema: freezeSchema(schemaOf(c)) })),
+  coach: capabilitiesByMode.coach.map((c) => ({ name: c.name, schema: freezeSchema(schemaOf(c)) }))
+};
+const schemasByMode: Record<IceMode, ToolSchema[]> = {
+  ice: schemaEntriesByMode.ice.map((entry) => entry.schema),
+  coach: schemaEntriesByMode.coach.map((entry) => entry.schema)
+};
+const capabilityNamesByMode: Record<IceMode, string[]> = {
+  ice: capabilitiesByMode.ice.map((c) => c.name),
+  coach: capabilitiesByMode.coach.map((c) => c.name)
+};
+
+export function listIceCapabilities(mode: IceMode = 'ice'): IceCapability[] {
+  return structuredClone(capabilitiesByMode[mode]);
+}
+export function getIceToolSchemas(mode: IceMode = 'ice'): ToolSchema[] {
+  return schemasByMode[mode];
+}
+export function iceCapabilityNames(mode: IceMode = 'ice'): readonly string[] {
+  return capabilityNamesByMode[mode];
 }
 const DEFAULT_ICE_CAPABILITY_NAMES = [
   'ice.current_context', 'ice.current_input', 'ice.list_capabilities', 'ice.search_capabilities', 'ice.list_skills', 'ice.read_skill',
@@ -365,14 +391,16 @@ export function pageCapabilityNames(page: IcePageContext['page'], mode: IceMode 
 
 export function getIceToolSchemasFor(names: Iterable<string>, mode: IceMode = 'ice') {
   const allowed = new Set(names);
-  return listIceCapabilities(mode).filter(c => allowed.has(c.name)).map(schemaOf);
+  const out: ToolSchema[] = [];
+  for (const entry of schemaEntriesByMode[mode]) if (allowed.has(entry.name)) out.push(entry.schema);
+  return out;
 }
 export function searchIceCapabilities(query: string, mode: IceMode = 'ice'): IceCapability[] {
   const raw = query.toLowerCase().trim();
   if (!raw) return [];
   const tokens = searchTokens(raw);
   const scored: { cap: IceCapability; index: number; score: number; }[] = [];
-  listIceCapabilities(mode).forEach((cap, index) => {
+  capabilitiesByMode[mode].forEach((cap, index) => {
     const name = cap.name.toLowerCase();
     const title = cap.title.toLowerCase();
     const description = cap.description.toLowerCase();

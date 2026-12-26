@@ -50,24 +50,30 @@
         <p class="wn-summary">{latest.summary}</p>
       {/if}
       {#if latest.sections?.length}
-        <div class="wn-sections">
-          {#each latest.sections as section (section.title)}
-            <section class="wn-section">
-              <h3>{section.title}</h3>
-              <ul class="wn-list">
-                {#each section.items as item (item)}
-                  <li>{item}</li>
-                {/each}
-              </ul>
-            </section>
-          {/each}
-        </div>
-      {:else}
-        <ul class="wn-list">
-          {#each latest.items as item (item)}
-            <li>{item}</li>
-          {/each}
-        </ul>
+        <details class="wn-details">
+          <summary>查看完整更新内容（{latest.sections.length} 类）</summary>
+          <div class="wn-sections">
+            {#each latest.sections as section (section.title)}
+              <section class="wn-section">
+                <h3>{section.title}</h3>
+                <ul class="wn-list">
+                  {#each section.items as item (item)}
+                    <li>{item}</li>
+                  {/each}
+                </ul>
+              </section>
+            {/each}
+          </div>
+        </details>
+      {:else if latest.items.length}
+        <details class="wn-details">
+          <summary>查看完整更新内容（{latest.items.length} 项）</summary>
+          <ul class="wn-list">
+            {#each latest.items as item (item)}
+              <li>{item}</li>
+            {/each}
+          </ul>
+        </details>
       {/if}
     {/if}
 
@@ -91,15 +97,13 @@
     display: grid;
     place-items: center;
     padding: 20px 16px;
-    background: rgba(14, 25, 43, 0.32);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    background: rgba(14, 25, 43, 0.42);
   }
   .whatsnew-card {
     width: min(560px, 100%);
     max-height: calc(100dvh - 48px);
     overflow-y: auto;
-    padding: 24px 26px 20px;
+    padding: 20px 22px 16px;
     border-radius: 22px;
     border: 1px solid var(--rule);
     background: var(--card);
@@ -107,7 +111,7 @@
     box-shadow: var(--shadow-card);
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
   }
   .wn-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
   .wn-kicker { font-size: 12px; font-weight: 700; letter-spacing: 0.04em; color: var(--green-700); }
@@ -136,6 +140,35 @@
     font-size: 14px;
     line-height: 1.65;
     color: var(--ink-2);
+  }
+  .wn-details {
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    background: var(--paper-2, var(--paper));
+  }
+  .wn-details > summary {
+    padding: 9px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--green-700);
+    cursor: pointer;
+    list-style: none;
+  }
+  .wn-details > summary::-webkit-details-marker { display: none; }
+  .wn-details > summary::before {
+    content: '▸';
+    display: inline-block;
+    margin-right: 6px;
+    transition: transform 140ms ease;
+  }
+  .wn-details[open] > summary::before { transform: rotate(90deg); }
+  .wn-details > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 10px; }
+  .wn-details .wn-sections,
+  .wn-details > .wn-list {
+    max-height: min(42vh, 360px);
+    overflow-y: auto;
+    padding: 2px 12px 12px;
+    margin: 0;
   }
   .wn-sections { display: grid; gap: 14px; }
   .wn-section { display: grid; gap: 6px; }

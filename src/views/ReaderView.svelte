@@ -2683,6 +2683,76 @@
     }
   }
 
+  type ReaderTabSnapshot = {
+    article: Article;
+    pages: MaterialPage[];
+    pageCount: number;
+    currentPage: number;
+    pdfNumPages: number;
+    pdfRestored: boolean;
+    pdfBlob: MaterialBlob | null;
+    pdfData: ArrayBuffer | null;
+    viewMode: ViewMode;
+    lastNonAlignedView: Exclude<ViewMode, 'aligned'>;
+    lastNonAlignedPage: number;
+    articleScrollProgress: number;
+    latestPdfProgress: number;
+    readingProgress: number;
+    courseMode: boolean;
+    courseChat: boolean;
+    bilingualDirection: BilingualDirection;
+    studyStatus: MaterialStudyStatus | undefined;
+  };
+
+  const READER_TAB_SNAPSHOT_LIMIT = 3;
+  const readerTabSnapshots = new Map<string, ReaderTabSnapshot>();
+  let lastReaderEffectArticleId = '';
+
+  function saveReaderTabSnapshot(id: string): void {
+    if (!article || article.id !== id) return;
+    const snapshot: ReaderTabSnapshot = {
+      article,
+      pages,
+      pageCount,
+      currentPage,
+      pdfNumPages,
+      pdfRestored,
+      pdfBlob,
+      pdfData,
+      viewMode,
+      lastNonAlignedView,
+      lastNonAlignedPage,
+      articleScrollProgress,
+      latestPdfProgress,
+      readingProgress,
+      courseMode,
+      courseChat,
+      bilingualDirection,
+      studyStatus
+    };
+    readerTabSnapshots.delete(id);
+    readerTabSnapshots.set(id, snapshot);
+    while (readerTabSnapshots.size > READER_TAB_SNAPSHOT_LIMIT) {
+      const oldest = readerTabSnapshots.keys().next().value;
+      if (oldest === undefined) break;
+      readerTabSnapshots.delete(oldest);
+    }
+  }
+
+  function takeReaderTabSnapshot(id: string): ReaderTabSnapshot | undefined {
+    const hit = readerTabSnapshots.get(id);
+    if (!hit) return undefined;
+    readerTabSnapshots.delete(id);
+    readerTabSnapshots.set(id, hit);
+    return hit;
+  }
+
+  let pdfCacheKey = $derived.by(() => {
+    if (!pdfBlob || !article || routeInitialPage) return undefined;
+    const sourceId = pdfBlob.articleId || article.id;
+    return `${sourceId}:${pdfBlob.updatedAt ?? 0}:${pdfBlob.size ?? 0}`;
+  });
+
   // Load article when articleId changes
   $effect(() => {
     void retryLoad;
@@ -2690,6 +2760,8 @@
     loadFailed = false;
     focusMode = false;
     const id = articleId;
+    const sameArticleReload = lastReaderEffectArticleId === id;
+    lastReaderEffectArticleId = id;
     let cancelled = false;
     loading = true;
     notFound = false;
@@ -2748,6 +2820,72 @@
       closeTranslation();
       stopReading();
     });
+
+    const cachedSnapshot = sameArticleReload ? undefined : takeReaderTabSnapshot(id);
+    if (sameArticleReload) readerTabSnapshots.delete(id);
+    if (cachedSnapshot) {
+      untrack(() => {
+        article = cachedSnapshot.article;
+        pages = cachedSnapshot.pages;
+        pageCount = cachedSnapshot.pageCount;
+        currentPage = cachedSnapshot.currentPage;
+        pdfNumPages = cachedSnapshot.pdfNumPages;
+        pdfRestored = cachedSnapshot.pdfRestored;
+        pdfBlob = cachedSnapshot.pdfBlob;
+        pdfData = cachedSnapshot.pdfData;
+        viewMode = cachedSnapshot.viewMode;
+        lastNonAlignedView = cachedSnapshot.lastNonAlignedView;
+        lastNonAlignedPage = cachedSnapshot.lastNonAlignedPage;
+        articleScrollProgress = cachedSnapshot.articleScrollProgress;
+        latestPdfProgress = cachedSnapshot.latestPdfProgress;
+        readingProgress = cachedSnapshot.readingProgress;
+        courseMode = cachedSnapshot.courseMode;
+        courseChat = cachedSnapshot.courseChat;
+        bilingualDirection = cachedSnapshot.bilingualDirection;
+        studyStatus = cachedSnapshot.studyStatus;
+        loading = false;
+        progressRestored = true;
+      });
+      void updateArticleMeta(id, { lastOpenedAt: Date.now() }).catch(() => {});
+      void (async () => {
+        await tick();
+        if (cancelled) return;
+        await (document.fonts?.ready ?? Promise.resolve());
+        if (cancelled) return;
+        if (cachedSnapshot.viewMode !== 'pdf') {
+          restoreProgress(cachedSnapshot.articleScrollProgress);
+          if (cachedSnapshot.articleScrollProgress > 0.001) {
+            await new Promise<void>((resolve) => {
+              requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+            });
+            if (cancelled) return;
+            restoreProgress(cachedSnapshot.articleScrollProgress);
+          }
+          if (cachedSnapshot.pageCount > 1) {
+            syncPageFromTextScroll();
+            requestAnimationFrame(() => {
+              if (!cancelled) syncPageFromTextScroll();
+            });
+          }
+        }
+        persistLocation(cachedSnapshot.currentPage, cachedSnapshot.articleScrollProgress);
+        if (!cachedSnapshot.courseMode) void refreshSavedHighlights();
+        if (exercisesAvailable) void loadExercisesSection();
+        saveReaderTabSnapshot(id);
+      })();
+      return () => {
+        cancelled = true;
+        untrack(() => {
+          flushPdfProgress();
+          saveReaderTabSnapshot(id);
+          abortAlignedTasks();
+          closeToolbar();
+          closeTranslation();
+          stopReading();
+          clearAllHighlights();
+        });
+      };
+    }
 
     void Promise.all([getArticle(id), listArticles()]).then(async ([loaded, summaries]) => {
       if (cancelled) return;
@@ -2879,6 +3017,7 @@
       persistLocation(currentPage, loaded.progress);
       if (!courseMode) await refreshSavedHighlights();
       if (exercisesAvailable) void loadExercisesSection();
+      saveReaderTabSnapshot(id);
     }).catch(() => {
       if (!cancelled && !article) {
         loading = false;
@@ -2890,6 +3029,7 @@
       cancelled = true;
       untrack(() => {
         flushPdfProgress();
+        saveReaderTabSnapshot(id);
         abortAlignedTasks();
         closeToolbar();
         closeTranslation();
@@ -5709,6 +5849,7 @@
                         onProgrammaticScroll={() => markProgrammaticScroll(260)}
                         initialProgress={0}
                         jumpToken={pdfJumpToken}
+                        cacheKey={pdfCacheKey}
                       />
                     </div>
                   {:else}
@@ -6033,6 +6174,7 @@
                 onProgrammaticScroll={() => markProgrammaticScroll(260)}
                 initialProgress={routeInitialPage ? 0 : articleScrollProgress}
                 jumpToken={pdfJumpToken}
+                cacheKey={pdfCacheKey}
               />
             </div>
           {:else if viewMode === 'html'}

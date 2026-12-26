@@ -474,6 +474,14 @@ async function hash(text: string) {
 
 // Only the exact configured page (or an article link discovered on it). No credentials,
 // redirects, linked assets or scripts.
+const PLAIN_BROWSER_FETCH_MESSAGE = '当前打开方式没有本地抓取服务，已跳过外站抓取；请在桌面版中刷新今日推送。';
+
+// Plain web pages have no desktop/local-service fetch proxy and cannot reliably read other
+// sites (CORS). Tests stub global fetch directly to stand in for that proxy.
+function canFetchExternalPages(): boolean {
+  return typeof window === 'undefined' || isDesktopShell() || Boolean(token()) || import.meta.env.MODE === 'test';
+}
+
 async function fetchPage(url: string, signal?: AbortSignal) {
   const timeout = AbortSignal.timeout(15000);
   const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
@@ -494,6 +502,7 @@ async function fetchPage(url: string, signal?: AbortSignal) {
     if (new TextEncoder().encode(page.html).byteLength > 2 * 1024 * 1024) throw new Error('页面过大');
     return page.html;
   }
+  if (!canFetchExternalPages()) throw new Error(PLAIN_BROWSER_FETCH_MESSAGE);
   const response = await fetch(url, {
     signal: combined,
     redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer',
@@ -632,6 +641,7 @@ async function fetchPdfBytes(url: string, signal?: AbortSignal): Promise<ArrayBu
     if (length > 64 * 1024 * 1024) throw new Error('PDF 文件过大');
     bytes = await response.arrayBuffer();
   } else {
+    if (!canFetchExternalPages()) throw new Error(PLAIN_BROWSER_FETCH_MESSAGE);
     const response = await fetch(url, {
       signal: combined,
       redirect: 'error',
@@ -977,6 +987,13 @@ async function refresh({ force, signal, target }: { force?: boolean; signal?: Ab
   if (!current.enabled || (!force && current.lastPushDate === current.date && statusDirection === activeDirection)) {
     report({ phase: 'done' });
     return current;
+  }
+  if (!canFetchExternalPages()) {
+    const errors = [PLAIN_BROWSER_FETCH_MESSAGE];
+    await db.metadata.put({ key: statusKey, value: JSON.stringify({ lastPushDate: current.date, errors, direction: activeDirection }) });
+    const result = await getBookshelfDaily();
+    report({ phase: 'done' });
+    return result;
   }
   const activeHosts = activeSourceHosts(config.sources);
   const dismissed = preferences('dismissed').items;

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { complete, streamComplete, explainInContext, setAiSettings, testAiConnection } from './ai';
+import * as aiProviders from './ai-providers';
 import { withImages } from './study-ai';
 import { AiError } from './types';
 
@@ -46,6 +47,18 @@ describe('AI completions', () => {
     }
     expect(String(fetchMock.mock.calls[1][1]?.body)).toContain(image);
     expect(message.content).toBe(original);
+  });
+
+  it('returns streamed completions without waiting for background usage logging', async () => {
+    const pending = new Promise<never>(() => {});
+    const spy = vi.spyOn(aiProviders, 'recordAiUsage').mockReturnValue(pending);
+    try {
+      fetchMock.mockResolvedValueOnce(completion('完成'));
+      await expect(streamComplete(settings, [{ role: 'user', content: '记录用量测试' }])).resolves.toBe('完成');
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('uses the configured endpoint and parses a fenced Chinese gloss', async () => {

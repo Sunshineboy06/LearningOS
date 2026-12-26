@@ -21,6 +21,8 @@
     onToggle: () => void;
     onPositionCommit: (position: IceOrbPosition) => void;
     onOpenDetails: () => void;
+    /** Hide the floating orb when a right-side Ice/reader chat panel is already open. */
+    suppressed?: boolean;
     /** Optional full visual override for the floating Ice orb; the button shell keeps drag/ARIA. */
     visual?: Snippet<[IceOrbVisualProps]>;
   }
@@ -36,8 +38,11 @@
     onToggle,
     onPositionCommit,
     onOpenDetails,
+    suppressed = false,
     visual
   }: Props = $props();
+
+  let isSuppressed = $derived(suppressed && !open && phase === 'idle');
 
   const ORB_GLASS = { radius: 28, bezel: 16, refraction: 24, dispersion: 0.08, blur: 1.5, elastic: true };
   const EDGE_GAP = 18;
@@ -143,7 +148,7 @@
   }
 </script>
 
-{#if phase !== 'idle' && !open}
+{#if phase !== 'idle' && !open && !isSuppressed}
   <button
     type="button"
     class="ice-step-pill"
@@ -174,15 +179,19 @@
   class:is-left={side === 'left'}
   class:is-right={side === 'right'}
   class:is-open={open}
+  class:is-suppressed={isSuppressed}
   class:is-dragging={dragging}
   class:is-navigating={phase === 'running'}
   class:is-done={phase === 'done'}
   class:is-error={phase === 'error'}
-  style="top: {top}px; --ice-drag-x: {dragDx}px; --ice-drag-y: {dragDy}px;"
+  style="{open ? '' : `top: ${top}px; `}--ice-drag-x: {dragDx}px; --ice-drag-y: {dragDy}px;"
   use:lazyLiquidAction={ORB_GLASS}
   aria-label={ariaLabel}
   aria-expanded={open}
   aria-controls="ice-host-panel"
+  aria-hidden={isSuppressed ? 'true' : undefined}
+  tabindex={isSuppressed ? -1 : undefined}
+  hidden={isSuppressed}
   title={ariaLabel}
   data-ice-orb
   data-step-phase={phase}
@@ -263,7 +272,13 @@
     box-shadow: 0 22px 44px -16px rgba(16, 32, 54, 0.55);
   }
   .ice-orb.is-open {
+    top: auto;
+    bottom: 16px;
     color: var(--green-700, var(--accent, #1d6b4f));
+  }
+  .ice-orb.is-suppressed {
+    display: none;
+    pointer-events: none;
   }
   .ice-orb.is-error {
     border-color: color-mix(in srgb, var(--danger, #c0392b) 60%, transparent);

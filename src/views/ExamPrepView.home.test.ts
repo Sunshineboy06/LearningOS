@@ -212,19 +212,24 @@ describe('ExamPrepView home', () => {
     expect(body()).toContain('第一章 极限与连续');
     expect(body()).toContain('导航高数课');
     expect(body()).toContain('期中');
-    for (const label of ['考点梳理', '诊断', '错题训练', '模考', '考前清单']) {
+    for (const label of ['诊断', '错题训练', '模考', '考前清单']) {
       expect(button(label)).toBeTruthy();
     }
-    expect(button('考点梳理').getAttribute('aria-current')).toBe('true');
-    expect(button('诊断').getAttribute('aria-current')).toBeNull();
+    // The current stage is shown once as the primary action, not repeated in the shortcut row.
     expect(button('梳理考点')).toBeTruthy();
+    expect(
+      Array.from(document.querySelectorAll('.plan-stage-shortcut')).map((b) => b.textContent?.trim())
+    ).not.toContain('考点梳理');
     const titleLink = document.querySelector<HTMLAnchorElement>('.plan-title a')!;
     expect(titleLink.getAttribute('href')).toBe(`#/exam/${encodeURIComponent(plan.id)}`);
 
     button('诊断').click();
     await vi.waitFor(() => expect(onNavigate).toHaveBeenCalledWith(`/exam/${encodeURIComponent(plan.id)}`));
     expect((await lib.getExamPlan(plan.id))?.stage).toBe('diagnose');
-    await vi.waitFor(() => expect(button('诊断').getAttribute('aria-current')).toBe('true'));
+    await vi.waitFor(() => expect(button('开始诊断')).toBeTruthy());
+    expect(
+      Array.from(document.querySelectorAll('.plan-stage-shortcut')).map((b) => b.textContent?.trim())
+    ).not.toContain('诊断');
   });
 
   it('edits and deletes an existing plan from the home list', async () => {

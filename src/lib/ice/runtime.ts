@@ -1,16 +1,30 @@
 import { streamCompleteWithFinish, type AiMessage, type StreamCompleteOptions } from '../ai';
-import type { AiSettings, IceExecutionOptions, IceMode, IceToolCall, IceToolResult, IceToolStep, IceTurnMetrics } from '../types';
-import { autoEnableCapabilityNames, capability, defaultIceCapabilityNames, fail, getIceToolSchemas, getIceToolSchemasFor, listIceCapabilities, normalizeSearchArgs, validate } from './manifest';
+import type { AiSettings, IceExecutionOptions, IceMode, IceToolCall, IceToolProgress, IceToolResult, IceToolStep, IceTurnMetrics } from '../types';
+import { autoEnableCapabilityNames, capability, defaultIceCapabilityNames, fail, getIceToolSchemasFor, iceCapabilityNames, normalizeSearchArgs, validate } from './manifest';
 
 type Native = { id: string; type: 'function'; function: { name: string; arguments: string; }; };
 type Frame = { step: number; text: string; calls: IceToolCall[]; error?: unknown; finishReason?: string; };
-type Execute = (call: IceToolCall) => Promise<IceToolResult>;
+type ProgressCallback = (progress: IceToolProgress) => void;
+type Execute = (call: IceToolCall, onProgress: ProgressCallback) => Promise<IceToolResult>;
+const callProgress = new WeakMap<IceToolCall, ProgressCallback>();
+
+/** Returns the isolated progress callback registered for one in-flight tool call. */
+export function toolProgressFor(call: IceToolCall): ProgressCallback | undefined {
+  return callProgress.get(call);
+}
 
 const WRITE_ARG_LIMIT = 400;
 const MAX_ENABLED_CAPABILITIES = 160;
 const MAX_TOOL_CALLS_PER_ROUND = 32;
+const TOOL_PROGRESS_INTERVAL_MS = 120;
+const TOOL_PROGRESS_CHAR_STEP = 400;
 const COMPRESSED_PLACEHOLDER = /^…（已成功写入，共 \d+ 字，正文不再在历史中重复携带）$/;
 const COMPRESSED_MARK = '正文不再在历史中重复携带';
+const WRITING_CAPABILITIES = new Set([
+  'files.write', 'files.patch', 'library.save_markdown', 'library.update_article',
+  'notes.create', 'notes.append', 'notes.update', 'study.save', 'wrongs.add',
+  'exam.save_outline', 'exam.generate_outline'
+]);
 
 /** Detects write args copied back from compressed history, which would otherwise write the placeholder text. */
 export function compressedWriteEcho(args: Record<string, unknown>): 'none' | 'full' | 'partial' {
@@ -54,7 +68,27 @@ function compressWriteCall(call: Native): Native {
   }
 }
 
-function readCalls(parts: Map<number, Native>, chunks: unknown[]) {
+type ToolDelta = { key: number; call: Native; addedArgs: number; };
+function toolProgressLabel(name: string, argsText: string, chars: number): string {
+  const cap = capability(name);
+  const title = (cap?.title ?? name).split(/[（(]/)[0].trim();
+  const match = /"(?:path|title|outputPath|workspacePath)"\s*:\s*"((?:[^"\\]|\\.){1,60})/.exec(argsText);
+  const target = match?.[1]
+    ?.replace(/\\"/g, '"')
+    .replace(/\.(?:md|markdown|html?|txt|pdf|json)$/i, '')
+    .trim()
+    .split('/')
+    .filter(Boolean)
+    .pop();
+  if (WRITING_CAPABILITIES.has(name)) {
+    const subject = target || '内容';
+    return chars > 0 ? `正在撰写${subject}… 已生成 ${chars} 字` : `正在撰写${subject}`;
+  }
+  const subject = target || title;
+  return chars > 0 ? `正在准备${subject}… 已生成 ${chars} 字` : `正在准备${subject}`;
+}
+
+function readCalls(parts: Map<number, Native>, chunks: unknown[], onDelta?: (delta: ToolDelta) => void) {
   chunks.forEach((chunk, i) => {
     const c = chunk as Partial<Native> & { index?: number; };
     const key = c?.index ?? i;
@@ -62,9 +96,11 @@ function readCalls(parts: Map<number, Native>, chunks: unknown[]) {
     const call = parts.get(key) ?? { id: '', type: 'function', function: { name: '', arguments: '' } };
     call.id += c.id ?? '';
     call.function.name += c.function?.name ?? '';
-    call.function.arguments += c.function?.arguments ?? '';
+    const added = c.function?.arguments ?? '';
+    call.function.arguments += added;
     if (call.function.arguments.length > 1_000_000) throw new Error('工具参数过长');
     parts.set(key, call);
+    onDelta?.({ key, call, addedArgs: added.length });
   });
 }
 
@@ -110,7 +146,7 @@ export class IceRuntime {
   }
 
   enabledCapabilityNames(): string[] {
-    return listIceCapabilities(this.mode).filter(c => this.enabled.has(c.name)).map(c => c.name);
+    return iceCapabilityNames(this.mode).filter(name => this.enabled.has(name));
   }
 
   private enableFromSearch(data: unknown[]) {
@@ -134,21 +170,21 @@ export class IceRuntime {
     const step: IceToolStep = { id: call.id || crypto.randomUUID(), name: call.name, title: capability(call.name)?.title ?? '未知能力', status: 'running', ...(call.args ? { args: call.args } : {}) };
     this.options.onEvent?.({ type: 'step', step: { ...step } });
     this.metrics.toolCalls++;
-    let result: IceToolResult;
-    const previousProgress = this.options.onProgress;
-    this.options.onProgress = (progress) => {
+    const onProgress: ProgressCallback = (progress) => {
       step.progress = { ...step.progress, ...progress };
       this.options.onEvent?.({ type: 'step_progress', id: step.id, progress: step.progress });
     };
+    callProgress.set(call, onProgress);
+    let result: IceToolResult;
     try {
       this.options.signal?.throwIfAborted();
       result = this.blocked.has(call.name)
         ? fail('denied', '本轮选区原文已提供，无需重复检索资料，请直接基于选中原文回答。')
-        : validate(call.name, call.args, this.mode) ?? await this.executeWithAbort(call, execute);
+        : validate(call.name, call.args, this.mode) ?? await this.executeWithAbort(call, execute, onProgress);
     } catch {
       result = this.options.signal?.aborted ? fail('cancelled', '操作已停止') : fail('execution_failed', '执行失败，请检查目标状态');
     } finally {
-      this.options.onProgress = previousProgress;
+      callProgress.delete(call);
     }
     step.durationMs = Date.now() - start;
     step.result = result;
@@ -158,9 +194,9 @@ export class IceRuntime {
     return result;
   }
 
-  private executeWithAbort(call: IceToolCall, execute: Execute): Promise<IceToolResult> {
+  private executeWithAbort(call: IceToolCall, execute: Execute, onProgress: ProgressCallback): Promise<IceToolResult> {
     const signal = this.options.signal;
-    if (!signal) return execute(call);
+    if (!signal) return execute(call, onProgress);
     if (signal.aborted) return Promise.resolve(fail('cancelled', '操作已停止'));
     return new Promise<IceToolResult>((resolve, reject) => {
       let settled = false;
@@ -176,7 +212,7 @@ export class IceRuntime {
         fn();
       };
       signal.addEventListener('abort', onAbort, { once: true });
-      execute(call).then(
+      execute(call, onProgress).then(
         (value) => finish(() => resolve(value)),
         (error) => finish(() => reject(error))
       );
@@ -218,9 +254,6 @@ export class IceRuntime {
 
   // Both skins use this iterator. A skin may finish early after a terminal card.
   async *rounds(provider: AiSettings, messages: AiMessage[], limit: number, options: StreamCompleteOptions = {}, finalInstruction?: string): AsyncGenerator<Frame> {
-    const schemas = getIceToolSchemas(this.mode).filter(
-      (schema) => !this.blocked.has(schema.function.name.replace('__', '.'))
-    );
     const switchToCompatibility = () => {
       this.native = false;
       // A channel without function calling may also reject prior tool-role messages.
@@ -235,13 +268,53 @@ export class IceRuntime {
           })
         };
       }
-      messages[0] = { role: 'system', content: messages[0].content + '\n使用兼容 JSON 工具调用。可用接口：' + JSON.stringify(schemas) };
+      const enabledSchemas = getIceToolSchemasFor(this.enabled, this.mode);
+      messages[0] = { role: 'system', content: messages[0].content + '\n使用兼容 JSON 工具调用。可用接口：' + JSON.stringify(enabledSchemas) };
     };
     try {
       for (let step = 0; step < limit; step++) {
         const finalStep = Boolean(finalInstruction) && step === limit - 1;
         this.options.onEvent?.({ type: 'thinking' });
         const parts = new Map<number, Native>();
+        const preparing = new Map<number, { id: string; emitted: boolean; lastChars: number; lastAt: number; }>();
+        const reportToolDelta = ({ key, call, addedArgs }: ToolDelta) => {
+          const dotName = call.function.name.replace('__', '.');
+          const cap = capability(dotName);
+          let state = preparing.get(key);
+          if (!state) {
+            state = { id: call.id || `call_${step}_${key}`, emitted: false, lastChars: 0, lastAt: 0 };
+            preparing.set(key, state);
+          }
+          if (!call.id) call.id = state.id;
+          if (!state.emitted) {
+            if (!cap) return;
+            state.emitted = true;
+            state.id = call.id || state.id;
+            const chars = call.function.arguments.length;
+            state.lastChars = chars;
+            state.lastAt = Date.now();
+            this.options.onEvent?.({
+              type: 'step',
+              step: {
+                id: state.id, name: dotName, title: cap.title, status: 'running',
+                progress: { label: toolProgressLabel(dotName, call.function.arguments, chars) }
+              }
+            });
+            return;
+          }
+          if (!addedArgs) return;
+          const chars = call.function.arguments.length;
+          const now = Date.now();
+          if (chars > state.lastChars && (chars - state.lastChars >= TOOL_PROGRESS_CHAR_STEP || now - state.lastAt >= TOOL_PROGRESS_INTERVAL_MS)) {
+            state.lastChars = chars;
+            state.lastAt = now;
+            this.options.onEvent?.({
+              type: 'step_progress',
+              id: state.id,
+              progress: { label: toolProgressLabel(dotName, call.function.arguments, chars) }
+            });
+          }
+        };
         let text = '';
         let receivedText = false;
         const request = async () => {
@@ -251,7 +324,7 @@ export class IceRuntime {
             : messages;
           return streamCompleteWithFinish(provider, requestMessages, {
             ...options, signal: this.options.signal,
-            ...(this.native && !finalStep ? { tools: getIceToolSchemasFor(this.enabled, this.mode), onToolDelta: (chunks) => readCalls(parts, chunks) } : {}),
+            ...(this.native && !finalStep ? { tools: getIceToolSchemasFor(this.enabled, this.mode), onToolDelta: (chunks) => readCalls(parts, chunks, reportToolDelta) } : {}),
             temperature: step ? 0.2 : options.temperature ?? 0.3,
             onReasoningDelta: (delta) => {
               if (delta) this.options.onEvent?.({ type: 'reasoning', delta });
@@ -286,6 +359,20 @@ export class IceRuntime {
             else if (this.mode === 'coach' || ![502, 503, 504].includes(status ?? 0)) throw e;
             // Only retry the failed model request. Never repeat an executed tool batch.
             result = await request();
+          }
+          for (const [key, state] of preparing) {
+            if (!state.emitted) continue;
+            const call = parts.get(key);
+            if (!call) continue;
+            const chars = call.function.arguments.length;
+            if (chars <= state.lastChars) continue;
+            state.lastChars = chars;
+            state.lastAt = Date.now();
+            this.options.onEvent?.({
+              type: 'step_progress',
+              id: state.id,
+              progress: { label: toolProgressLabel(call.function.name.replace('__', '.'), call.function.arguments, chars) }
+            });
           }
           text = result.text;
           this.options.signal?.throwIfAborted();

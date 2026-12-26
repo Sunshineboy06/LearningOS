@@ -1,10 +1,10 @@
 <script lang="ts">
   import { tick, untrack, type Snippet } from 'svelte';
-  import Icon from '../../Icon.svelte';
   import {
     closeCompanion,
     COMPANION_PANEL_EVENT,
     hasCompanionToggle,
+    isCompanionPanelOpen,
     openCompanion,
     setIceWorking
   } from '../../companionHotkey';
@@ -29,7 +29,6 @@
   } from '../../../lib';
   import IceAuthorizationCard from './IceAuthorizationCard.svelte';
   import IceOrb from './IceOrb.svelte';
-  import { lazyLiquidAction } from './liquidAction';
   import type { IceAvatarVisualProps } from '../avatar/iceAvatarMachine';
   import { performElementEffect, readingHomeActions } from './actions';
   import {
@@ -107,8 +106,6 @@
 
   type CompanionPanelComponent = (typeof import('../../CompanionPanel.svelte'))['default'];
 
-  const COACH_GLASS = { radius: 18, bezel: 14, refraction: 22, dispersion: 0.08, blur: 1.5 };
-
   // ---- panel state ---------------------------------------------------------------------------
   let panelOpen = $state(false);
   let panelMounted = $state(false);
@@ -116,6 +113,9 @@
   let panelLoading = $state(false);
   let panelError = $state(false);
   let panelLoadPromise: Promise<CompanionPanelComponent | null> | null = null;
+  let pageCompanionOpen = $state(false);
+  let readerChatOpen = $state(false);
+  let orbSuppressed = $derived(pageCompanionOpen || readerChatOpen);
 
   // ---- orb state -----------------------------------------------------------------------------
   function initialOrbPosition(): IceOrbPosition {
@@ -147,10 +147,17 @@
   let contextTick = $state(0);
 
   // ---- authorization state -------------------------------------------------------------------
+  interface PendingAuthorization {
+    request: IceAuthorizationRequest;
+    label: string;
+    resolve: (decision: IceAuthorizationDecision) => void;
+    settled: boolean;
+    detachSignal?: () => void;
+  }
   let authRequest = $state<IceAuthorizationRequest | null>(null);
   let authLabel = $state('');
-  let authResolve: ((decision: IceAuthorizationDecision) => void) | null = null;
-  let authCleanup: (() => void) | null = null;
+  let activeAuthorization: PendingAuthorization | null = null;
+  const pendingAuthorizations: PendingAuthorization[] = [];
 
   // ---- toasts --------------------------------------------------------------------------------
   let toasts = $state<Array<{ id: number; message: string }>>([]);
@@ -291,37 +298,65 @@
     return JSON.stringify(value);
   }
 
+  const CLICK_IDLE_SETTLE_MS = 16;
+  const CLICK_ROUTE_MIN_SETTLE_MS = 120;
+  const CLICK_ROUTE_TIMEOUT_MS = 4500;
+  const CLICK_POLL_START_MS = 16;
+  const CLICK_POLL_MAX_MS = 96;
+
   function settleAfterClick(el: Element, beforeHash: string, beforeRouteKey: string): Promise<void> {
     return new Promise((resolve) => {
       const started = Date.now();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let pollDelay = CLICK_POLL_START_MS;
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        if (timer !== undefined) clearTimeout(timer);
+        timer = undefined;
+        if (typeof window !== 'undefined') window.removeEventListener('hashchange', onHashChange);
+        resolve();
+      };
+      const schedule = (delay: number) => {
+        if (settled) return;
+        if (timer !== undefined) clearTimeout(timer);
+        timer = setTimeout(check, delay);
+      };
+      const onHashChange = () => schedule(0);
       const check = () => {
+        timer = undefined;
+        if (settled) return;
         const elapsed = Date.now() - started;
         const routeChanged = routeKey(route) !== beforeRouteKey;
-        if (routeChanged && elapsed >= 120) {
-          resolve();
+        if (routeChanged && elapsed >= CLICK_ROUTE_MIN_SETTLE_MS) {
+          finish();
           return;
         }
         const hashChanged = typeof window !== 'undefined' && window.location.hash !== beforeHash;
         if (!el.isConnected) {
-          resolve();
+          finish();
           return;
         }
         if (hashChanged) {
           // Wait for the lazy route commit so the receipt reflects the new page's controls.
-          if (elapsed >= 4500) {
-            resolve();
+          if (elapsed >= CLICK_ROUTE_TIMEOUT_MS) {
+            finish();
             return;
           }
-          setTimeout(check, 16);
+          // Back off instead of polling every 16ms; hashchange wakes an immediate check.
+          schedule(pollDelay);
+          pollDelay = Math.min(CLICK_POLL_MAX_MS, pollDelay * 2);
           return;
         }
-        if (elapsed >= 60) {
-          resolve();
+        if (routeChanged || elapsed >= CLICK_IDLE_SETTLE_MS) {
+          finish();
           return;
         }
-        setTimeout(check, 16);
+        schedule(CLICK_IDLE_SETTLE_MS - elapsed);
       };
-      setTimeout(check, 0);
+      if (typeof window !== 'undefined') window.addEventListener('hashchange', onHashChange);
+      schedule(0);
     });
   }
 
@@ -381,6 +416,52 @@
     pageControls = nextControls;
   }
 
+  function sampleSelection() {
+    untrack(() => {
+      try {
+        const doc = typeof document !== 'undefined' ? document : undefined;
+        selectionText = readSelectionText(doc);
+      } catch {
+        // Best-effort selection read.
+      }
+      contextTick++;
+    });
+  }
+
+  function sampleReaderState() {
+    untrack(() => {
+      try {
+        const doc = typeof document !== 'undefined' ? document : undefined;
+        const readerState = readReaderStateFromDocument(doc);
+        readerArticleTitle = readerState.articleTitle;
+        readerPageNumber = readerState.pageNumber;
+        readerPageCount = readerState.pageCount;
+      } catch {
+        // Best-effort reader state read.
+      }
+      contextTick++;
+    });
+  }
+
+  function sampleLightContext(includeVisibleItems = false) {
+    untrack(() => {
+      try {
+        const doc = typeof document !== 'undefined' ? document : undefined;
+        selectionText = readSelectionText(doc);
+        const readerState = readReaderStateFromDocument(doc);
+        readerArticleTitle = readerState.articleTitle;
+        readerPageNumber = readerState.pageNumber;
+        readerPageCount = readerState.pageCount;
+        if (includeVisibleItems) {
+          visibleItems = collectVisibleItemsFromDocument(doc);
+        }
+      } catch {
+        // DOM sampling is best-effort; keep the previous snapshot.
+      }
+      contextTick++;
+    });
+  }
+
   function sampleDom() {
     // Untracked so an effect that samples the DOM is not subscribed to the state it writes.
     untrack(() => {
@@ -398,6 +479,16 @@
       }
       contextTick++;
     });
+  }
+
+  function syncReaderChatOpen() {
+    if (route.name !== 'read' || typeof document === 'undefined') {
+      readerChatOpen = false;
+      return;
+    }
+    readerChatOpen = Boolean(
+      document.querySelector('[data-tour="reader-chat-panel"], .reader-page .chat-panel')
+    );
   }
 
   function buildContext(): IcePageContext {
@@ -453,6 +544,44 @@
     onStepChange?.({ phase, stepLabel, stepIndex, stepCount });
   }
 
+  function isTargetOccludedByPanel(target: string | undefined): boolean {
+    if (!panelOpen || !target || typeof document === 'undefined') return false;
+    const panelEl = document.querySelector('[data-ice-panel]');
+    const el = currentActions()[target]?.resolve?.() ?? null;
+    if (!panelEl || !el) return false;
+    try {
+      const panelRect = panelEl.getBoundingClientRect();
+      const targetRect = el.getBoundingClientRect();
+      if (panelRect.width <= 0 || panelRect.height <= 0 || targetRect.width <= 0 || targetRect.height <= 0) {
+        return false;
+      }
+      return (
+        targetRect.left < panelRect.right &&
+        targetRect.right > panelRect.left &&
+        targetRect.top < panelRect.bottom &&
+        targetRect.bottom > panelRect.top
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  function shouldCollapsePanelForEffect(effect: IceUiEffect): { host: boolean; companion: boolean } {
+    if (effect.type === 'navigate') return { host: true, companion: true };
+    if (effect.type === 'toast' || effect.type === 'request_authorization') {
+      return { host: false, companion: false };
+    }
+    const target = typeof effect.target === 'string' ? effect.target.trim() : '';
+    if (effect.type === 'open_panel') {
+      if (target === 'open_ice') return { host: false, companion: true };
+      if (target === 'open_companion' || target === 'open_reader_chat') {
+        return { host: true, companion: false };
+      }
+      return { host: isTargetOccludedByPanel(target), companion: false };
+    }
+    return { host: isTargetOccludedByPanel(target), companion: false };
+  }
+
   function handleQueueStart({ effect }: IceEffectQueueEvent) {
     setIceWorking(true);
     if (Date.now() - lastEffectEndedAt > 15_000) runSteps = 0;
@@ -461,8 +590,12 @@
     stepCount = 0;
     stepLabel = normalizeStepLabel(effect);
     phase = 'running';
-    closeCompanion();
-    if (panelOpen) setPanelOpen(false, false);
+    const collapse = shouldCollapsePanelForEffect(effect);
+    if (collapse.companion) {
+      closeCompanion();
+      pageCompanionOpen = false;
+    }
+    if (collapse.host && panelOpen) setPanelOpen(false, false);
     emitHostStep();
   }
 
@@ -580,6 +713,7 @@
   function setPanelOpen(open: boolean, persist = true) {
     if (open) {
       closeCompanion();
+      pageCompanionOpen = false;
       panelMounted = true;
       panelOpen = true;
       void ensurePanelModule();
@@ -599,6 +733,7 @@
   }
 
   function openPanelManually() {
+    getFreshContext();
     beginPanelOpen();
   }
 
@@ -628,26 +763,56 @@
     saveIceOrbPosition(orbPos);
   }
 
-  function focusCoachComposer() {
-    if (typeof document === 'undefined') return;
-    const main = document.querySelector('.main-area') ?? document;
-    const candidate = Array.from(main.querySelectorAll<HTMLTextAreaElement>('textarea')).find((el) =>
-      isElementVisible(el)
-    );
-    if (!candidate) return;
-    candidate.focus();
-    try {
-      candidate.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    } catch {
-      // Scroll is optional.
+  // ---- authorization -------------------------------------------------------------------------
+  function presentNextAuthorization() {
+    if (activeAuthorization) return;
+    const next = pendingAuthorizations.shift();
+    if (!next) {
+      authRequest = null;
+      authLabel = '';
+      return;
     }
+    activeAuthorization = next;
+    authRequest = next.request;
+    authLabel = next.label;
   }
 
-  // ---- authorization -------------------------------------------------------------------------
+  function settleAuthorization(entry: PendingAuthorization, decision: IceAuthorizationDecision) {
+    if (entry.settled) return;
+    entry.settled = true;
+    entry.detachSignal?.();
+    entry.detachSignal = undefined;
+    const queuedIndex = pendingAuthorizations.indexOf(entry);
+    if (queuedIndex >= 0) pendingAuthorizations.splice(queuedIndex, 1);
+    if (activeAuthorization === entry) {
+      activeAuthorization = null;
+      authRequest = null;
+      authLabel = '';
+      presentNextAuthorization();
+    }
+    entry.resolve(decision);
+  }
+
   function finishAuthorization(decision: IceAuthorizationDecision) {
-    const resolve = authResolve;
-    if (!resolve) return;
-    resolve(decision);
+    if (!activeAuthorization) return;
+    settleAuthorization(activeAuthorization, decision);
+  }
+
+  function clearPendingAuthorizations() {
+    const entries = activeAuthorization
+      ? [activeAuthorization, ...pendingAuthorizations]
+      : [...pendingAuthorizations];
+    activeAuthorization = null;
+    pendingAuthorizations.length = 0;
+    authRequest = null;
+    authLabel = '';
+    for (const entry of entries) {
+      if (entry.settled) continue;
+      entry.settled = true;
+      entry.detachSignal?.();
+      entry.detachSignal = undefined;
+      entry.resolve({ approved: false, message: '已取消' });
+    }
   }
 
   // ---- effect adapter / queue ------------------------------------------------------------------
@@ -696,36 +861,23 @@
     },
     requestAuthorization(request, signal) {
       return new Promise<IceAuthorizationDecision>((resolve) => {
-        if (authResolve) {
-          const previous = authResolve;
-          authResolve = null;
-          previous({ approved: false, message: '已拒绝' });
+        if (signal?.aborted) {
+          resolve({ approved: false, message: '已取消' });
+          return;
         }
-        authCleanup?.();
-        authCleanup = null;
-        authRequest = request;
-        authLabel = capabilityLabelFor(request.capability);
-        let settled = false;
-        const finish = (decision: IceAuthorizationDecision) => {
-          if (settled) return;
-          settled = true;
-          authCleanup?.();
-          authCleanup = null;
-          authResolve = null;
-          authRequest = null;
-          authLabel = '';
-          resolve(decision);
+        const entry: PendingAuthorization = {
+          request,
+          label: capabilityLabelFor(request.capability),
+          resolve,
+          settled: false
         };
-        authResolve = finish;
         if (signal) {
-          if (signal.aborted) {
-            finish({ approved: false, message: '已取消' });
-            return;
-          }
-          const onAbort = () => finish({ approved: false, message: '已取消' });
+          const onAbort = () => settleAuthorization(entry, { approved: false, message: '已取消' });
           signal.addEventListener('abort', onAbort, { once: true });
-          authCleanup = () => signal.removeEventListener('abort', onAbort);
+          entry.detachSignal = () => signal.removeEventListener('abort', onAbort);
         }
+        pendingAuthorizations.push(entry);
+        presentNextAuthorization();
       });
     }
   };
@@ -767,101 +919,92 @@
   });
 
   $effect(() => {
-    sampleDom();
-  });
-
-  $effect(() => {
     void route;
+    // Drop stale controls from the previous route and sample lightweight metadata once on commit.
+    controlEntries = new Map();
+    pageControls = [];
+    pageCompanionOpen = isCompanionPanelOpen();
+    syncReaderChatOpen();
+    sampleLightContext(true);
     if (typeof window === 'undefined') return;
-    let second: ReturnType<typeof setTimeout> | null = null;
-    const first = setTimeout(() => {
-      sampleDom();
-      // Companion toggles / lazy views register shortly after the route commits.
-      second = setTimeout(() => sampleDom(), 60);
-    }, 0);
+    const settleTimer = setTimeout(() => {
+      pageCompanionOpen = isCompanionPanelOpen();
+      syncReaderChatOpen();
+      sampleLightContext(true);
+    }, 60);
+    const readerTimer = route.name === 'read' ? setTimeout(() => syncReaderChatOpen(), 320) : null;
     return () => {
-      clearTimeout(first);
-      if (second) clearTimeout(second);
+      clearTimeout(settleTimer);
+      if (readerTimer) clearTimeout(readerTimer);
     };
   });
 
   $effect(() => {
     if (typeof document === 'undefined' || typeof window === 'undefined') return;
     let selectionTimer: ReturnType<typeof setTimeout> | null = null;
-    let scrollTimer: ReturnType<typeof setTimeout> | null = null;
-    let domTimer: ReturnType<typeof setTimeout> | null = null;
+    let readerSyncFrame: number | null = null;
     const scheduleSelection = () => {
       if (selectionTimer) return;
       selectionTimer = setTimeout(() => {
         selectionTimer = null;
-        sampleDom();
+        sampleSelection();
       }, 120);
     };
-    const scheduleScroll = () => {
-      if (scrollTimer) return;
-      scrollTimer = setTimeout(() => {
-        scrollTimer = null;
-        sampleDom();
-      }, 180);
+    const scheduleReaderChatSync = () => {
+      if (route.name !== 'read') return;
+      if (readerSyncFrame !== null) return;
+      if (typeof requestAnimationFrame === 'function') {
+        readerSyncFrame = requestAnimationFrame(() => {
+          readerSyncFrame = null;
+          syncReaderChatOpen();
+        });
+      } else {
+        syncReaderChatOpen();
+      }
     };
-    const scheduleDom = () => {
-      if (domTimer) return;
-      domTimer = setTimeout(() => {
-        domTimer = null;
-        sampleDom();
-      }, 160);
+    const onReaderContext = () => {
+      sampleReaderState();
+      syncReaderChatOpen();
     };
-    const onReaderContext = () => sampleDom();
+    const onReaderChatCommand = () => {
+      scheduleReaderChatSync();
+      setTimeout(() => syncReaderChatOpen(), 120);
+    };
+    const onFreshContextRequest = () => {
+      getFreshContext();
+    };
     const onResize = () => {
       const nextTop = clampIceOrbTop(orbPos.top, window.innerHeight, ICE_ORB_SIZE);
       if (nextTop !== orbPos.top) orbPos = { ...orbPos, top: nextTop };
-      scheduleScroll();
     };
-    let observer: MutationObserver | null = null;
-    if (typeof MutationObserver !== 'undefined' && document.body) {
-      observer = new MutationObserver(scheduleDom);
-      observer.observe(document.body, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-        attributeFilter: [
-          'class',
-          'style',
-          'hidden',
-          'disabled',
-          'aria-label',
-          'aria-selected',
-          'aria-expanded',
-          'aria-pressed',
-          'aria-checked',
-          'aria-disabled',
-          'aria-hidden',
-          'title',
-          'placeholder'
-        ]
-      });
-    }
     document.addEventListener('selectionchange', scheduleSelection);
-    window.addEventListener('scroll', scheduleScroll, true);
+    document.addEventListener('click', scheduleReaderChatSync, true);
+    document.addEventListener('keydown', scheduleReaderChatSync, true);
     window.addEventListener('resize', onResize);
     window.addEventListener('ice-reader-context', onReaderContext);
+    window.addEventListener('ice-reader-chat-command', onReaderChatCommand);
+    window.addEventListener('ice-request-fresh-context', onFreshContextRequest);
     return () => {
-      observer?.disconnect();
       document.removeEventListener('selectionchange', scheduleSelection);
-      window.removeEventListener('scroll', scheduleScroll, true);
+      document.removeEventListener('click', scheduleReaderChatSync, true);
+      document.removeEventListener('keydown', scheduleReaderChatSync, true);
       window.removeEventListener('resize', onResize);
       window.removeEventListener('ice-reader-context', onReaderContext);
+      window.removeEventListener('ice-reader-chat-command', onReaderChatCommand);
+      window.removeEventListener('ice-request-fresh-context', onFreshContextRequest);
       if (selectionTimer) clearTimeout(selectionTimer);
-      if (scrollTimer) clearTimeout(scrollTimer);
-      if (domTimer) clearTimeout(domTimer);
+      if (readerSyncFrame !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(readerSyncFrame);
+      }
     };
   });
 
   $effect(() => {
     if (typeof window === 'undefined') return;
     const onCompanionPanel = (event: Event) => {
-      if (!(event as CustomEvent<{ open?: boolean }>).detail?.open) return;
-      if (panelOpen) setPanelOpen(false, false);
+      const nextOpen = Boolean((event as CustomEvent<{ open?: boolean }>).detail?.open);
+      pageCompanionOpen = nextOpen;
+      if (nextOpen && panelOpen) setPanelOpen(false, false);
     };
     window.addEventListener(COMPANION_PANEL_EVENT, onCompanionPanel);
     return () => window.removeEventListener(COMPANION_PANEL_EVENT, onCompanionPanel);
@@ -898,8 +1041,7 @@
   $effect(() => {
     return () => {
       setIceWorking(false);
-      authCleanup?.();
-      authCleanup = null;
+      clearPendingAuthorizations();
       for (const timer of toastTimers) clearTimeout(timer);
       toastTimers.clear();
     };
@@ -907,17 +1049,6 @@
 </script>
 
 <div class="ice-host" class:is-coach-route={coachRoute} data-ice-host>
-  {#snippet panelApproval()}
-    {#if authRequest}
-      <IceAuthorizationCard
-        request={authRequest}
-        capabilityLabel={authLabel}
-        onDecision={finishAuthorization}
-        embedded
-      />
-    {/if}
-  {/snippet}
-
   {#if panelMounted}
     <div
       class="ice-panel-shell"
@@ -925,28 +1056,40 @@
       class:is-hidden={!panelOpen || coachRoute}
       class:is-left={orbPos.side === 'left'}
       class:is-right={orbPos.side === 'right'}
+      class:no-orb={hideOrb}
       id="ice-host-panel"
       data-ice-panel
       aria-hidden={!panelOpen || coachRoute ? 'true' : undefined}
     >
       {#if PanelComponent}
-        <PanelComponent
-          title="Ice"
-          sessionTitle="Ice 对话"
-          emptyHint="问问 Ice：打开课程、查找笔记、整理复习，或直接用自然语言安排下一步。"
-          spaceId={panelContext.spaceId ?? lessonSpaceId}
-          lessonId={panelContext.lessonId}
-          examPlanId={panelContext.examPlanId}
-          articleId={panelContext.articleId}
-          page={panelContext.pageNumber}
-          selection={panelContext.selection}
-          {avatarVisual}
-          allowImages={true}
-          allowFiles={true}
-          approval={panelApproval}
-          onClose={collapsePanel}
-          onGoSettings={() => void onNavigate('/settings?tab=ai')}
-        />
+        <div class="ice-panel-body">
+          <PanelComponent
+            title="Ice"
+            sessionTitle="Ice 对话"
+            emptyHint="问问 Ice：打开课程、查找笔记、整理复习，或直接用自然语言安排下一步。"
+            spaceId={panelContext.spaceId ?? lessonSpaceId}
+            lessonId={panelContext.lessonId}
+            examPlanId={panelContext.examPlanId}
+            articleId={panelContext.articleId}
+            page={panelContext.pageNumber}
+            selection={panelContext.selection}
+            {avatarVisual}
+            allowImages={true}
+            allowFiles={true}
+            onClose={collapsePanel}
+            onGoSettings={() => void onNavigate('/settings?tab=ai')}
+          />
+        </div>
+        {#if authRequest && panelOpen && !coachRoute}
+          <div class="ice-panel-approval">
+            <IceAuthorizationCard
+              request={authRequest}
+              capabilityLabel={authLabel}
+              onDecision={finishAuthorization}
+              embedded
+            />
+          </div>
+        {/if}
       {:else if panelLoading}
         <div class="ice-panel-state" role="status">正在准备 Ice 面板…</div>
       {:else if panelError}
@@ -967,37 +1110,21 @@
     </div>
   {/if}
 
-  {#if !coachRoute}
-    {#if !hideOrb}
-      <IceOrb
-        open={panelOpen}
-        {phase}
-        {stepLabel}
-        {stepIndex}
-        stepCount={phase === 'running' ? stepIndex : stepCount}
-        side={orbPos.side}
-        top={orbPos.top}
-        onToggle={onOrbToggle}
-        onPositionCommit={onPositionCommit}
-        onOpenDetails={onStepPillClick}
-        visual={orbVisual}
-      />
-    {/if}
-  {:else}
-    <button
-      type="button"
-      class="ice-coach-chip lg"
-      use:lazyLiquidAction={COACH_GLASS}
-      data-ice-coach
-      aria-label="Coach 英语教练，聚焦 Coach 输入框"
-      title="Coach 英语教练"
-      onclick={focusCoachComposer}
-    >
-      <span class="ice-coach-mark" aria-hidden="true">
-        <Icon name="sparkles" size={15} />
-      </span>
-      <span class="ice-coach-name">Coach</span>
-    </button>
+  {#if !coachRoute && !hideOrb}
+    <IceOrb
+      open={panelOpen}
+      {phase}
+      {stepLabel}
+      {stepIndex}
+      stepCount={phase === 'running' ? stepIndex : stepCount}
+      side={orbPos.side}
+      top={orbPos.top}
+      suppressed={orbSuppressed}
+      onToggle={onOrbToggle}
+      onPositionCommit={onPositionCommit}
+      onOpenDetails={onStepPillClick}
+      visual={orbVisual}
+    />
   {/if}
 
   {#if authRequest && !(panelOpen && !coachRoute && PanelComponent)}
@@ -1025,9 +1152,9 @@
   .ice-panel-shell {
     position: fixed;
     z-index: 71;
-    bottom: 20px;
-    width: min(410px, calc(100vw - 112px));
-    height: min(660px, calc(100dvh - 40px));
+    bottom: 84px;
+    width: min(392px, calc(100vw - 32px));
+    height: min(620px, calc(100dvh - 104px));
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -1042,11 +1169,15 @@
     transition: opacity 220ms cubic-bezier(0.22, 0.61, 0.36, 1),
       transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1);
   }
+  .ice-panel-shell.no-orb {
+    bottom: 18px;
+    height: min(660px, calc(100dvh - 36px));
+  }
   .ice-panel-shell.is-right {
-    right: 84px;
+    right: 16px;
   }
   .ice-panel-shell.is-left {
-    left: 84px;
+    left: 16px;
   }
   .ice-panel-shell.is-hidden {
     opacity: 0;
@@ -1056,6 +1187,18 @@
   }
   .ice-panel-shell.is-open {
     visibility: visible;
+  }
+  .ice-panel-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .ice-panel-approval {
+    flex: none;
+    padding: 8px 12px 12px;
+    border-top: 1px solid var(--rule, rgba(0, 0, 0, 0.1));
+    background: var(--card, #fff);
   }
   .ice-panel-state {
     min-height: 160px;
@@ -1068,48 +1211,6 @@
     font-size: 13px;
     color: var(--ink-2, #475467);
     text-align: center;
-  }
-
-  .ice-coach-chip {
-    position: fixed;
-    z-index: 72;
-    right: 18px;
-    bottom: 28px;
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    height: 42px;
-    padding: 0 14px 0 8px;
-    border-radius: 999px;
-    border: 1px solid var(--glass-edge, var(--rule, rgba(0, 0, 0, 0.12)));
-    background: color-mix(in srgb, var(--card, #fff) 66%, transparent);
-    color: var(--ink, #1c2430);
-    box-shadow: 0 12px 30px -14px rgba(16, 32, 54, 0.42);
-    backdrop-filter: blur(14px) saturate(1.35);
-    -webkit-backdrop-filter: blur(14px) saturate(1.35);
-    --lg-tint: color-mix(in srgb, var(--glass-fill, var(--paper-2, #fff)) 60%, transparent);
-    font: inherit;
-    font-size: 13px;
-    font-weight: 700;
-    cursor: pointer;
-    pointer-events: auto;
-    transition: background-color 180ms ease, box-shadow 180ms ease;
-  }
-  .ice-coach-chip:hover {
-    --lg-tint: color-mix(in srgb, var(--glass-fill, var(--paper-2, #fff)) 80%, transparent);
-  }
-  .ice-coach-chip:focus-visible {
-    outline: 2px solid var(--accent, #2f6fed);
-    outline-offset: 3px;
-  }
-  .ice-coach-mark {
-    width: 26px;
-    height: 26px;
-    border-radius: 50%;
-    display: grid;
-    place-items: center;
-    background: var(--primary-wash, color-mix(in srgb, var(--green-700, #1d6b4f) 12%, transparent));
-    color: var(--green-700, var(--accent, #1d6b4f));
   }
 
   .ice-toasts {
@@ -1176,10 +1277,6 @@
       bottom: calc(60px + 12px + env(safe-area-inset-bottom));
       width: auto;
       height: min(68dvh, 620px);
-    }
-    .ice-coach-chip {
-      right: 12px;
-      bottom: calc(60px + 14px + env(safe-area-inset-bottom));
     }
     .ice-toasts {
       bottom: calc(60px + 12px + env(safe-area-inset-bottom));

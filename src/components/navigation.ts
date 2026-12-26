@@ -662,12 +662,73 @@ export function saveCurrentScroll(y: number): void {
   upsertRegistry(entry, { scrollY: value });
 }
 
+export function hasSavedCurrentScroll(): boolean {
+  const entry = currentEntry;
+  if (!entry) return false;
+  ensureRegistry();
+  const value = registry[entry.key]?.scrollY;
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
 export function readCurrentScroll(): number {
   const entry = currentEntry;
   if (!entry) return 0;
   ensureRegistry();
   const value = registry[entry.key]?.scrollY;
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+// Lightweight in-memory state cache for high-frequency core spaces: a freshly pushed history
+// entry starts without a scroll position, while returning to the same top-level route should
+// feel like switching tabs instead of rebuilding at the top. Bounded LRU so long sessions do
+// not retain unbounded view state.
+const ROUTE_SCROLL_LIMIT = 24;
+const routeScrollMemory = new Map<string, number>();
+
+export function rememberRouteScroll(hash: string, y: number): void {
+  const key = normalizeHashTarget(hash);
+  const value = Number.isFinite(y) ? Math.max(0, Math.round(y)) : 0;
+  if (routeScrollMemory.has(key)) routeScrollMemory.delete(key);
+  routeScrollMemory.set(key, value);
+  while (routeScrollMemory.size > ROUTE_SCROLL_LIMIT) {
+    const oldest = routeScrollMemory.keys().next().value;
+    if (oldest === undefined) break;
+    routeScrollMemory.delete(oldest);
+  }
+}
+
+export function readRouteScroll(hash: string): number {
+  const value = routeScrollMemory.get(normalizeHashTarget(hash));
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+// Same-route English Coach handoff: a mounted view can consume the pending sessionStorage
+// handoff when it acknowledges this event, instead of App remounting the whole page.
+export const ENGLISH_COACH_HANDOFF_EVENT = 'lo:english-coach-handoff';
+
+export interface EnglishCoachHandoffEventDetail {
+  sessionId: string;
+  acknowledge: () => void;
+}
+
+export function requestEnglishCoachHandoff(sessionId: string): boolean {
+  if (typeof window === 'undefined' || !sessionId) return false;
+  let acknowledged = false;
+  try {
+    window.dispatchEvent(
+      new CustomEvent<EnglishCoachHandoffEventDetail>(ENGLISH_COACH_HANDOFF_EVENT, {
+        detail: {
+          sessionId,
+          acknowledge: () => {
+            acknowledged = true;
+          }
+        }
+      })
+    );
+  } catch {
+    return false;
+  }
+  return acknowledged;
 }
 
 /** Flashcard/review pages should not "go back" into a lecture to avoid bouncing loops. */
@@ -725,12 +786,14 @@ export function resetNavigationMemoryForTests(): void {
   currentEntry = null;
   registry = {};
   registryLoaded = false;
+  routeScrollMemory.clear();
 }
 
 export function resetNavigationForTests(): void {
   currentEntry = null;
   registry = {};
   registryLoaded = true;
+  routeScrollMemory.clear();
   try {
     if (typeof sessionStorage !== 'undefined') {
       sessionStorage.removeItem(NAV_STORAGE_KEY);

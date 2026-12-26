@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import {
+    openBookBrowser,
+    openReadingBrowser,
     studyBrowser,
     type StudyBrowserPage,
     type StudyBrowserProposal,
@@ -18,6 +20,8 @@
     spaceOptions?: Array<{ id: string; name: string }>;
     planId?: string;
     planName?: string;
+    /** Prefill the address field when embedded from reading home. */
+    initialUrl?: string;
     onOpenArticle?: (articleId: string) => void;
     /** Hand a locally previewed excerpt to the companion as the selected context. */
     onUseSelection?: (selection: { text: string; source: string; title: string }) => void;
@@ -31,6 +35,7 @@
     spaceOptions,
     planId,
     planName,
+    initialUrl = '',
     onOpenArticle,
     onUseSelection,
     onClose
@@ -41,7 +46,7 @@
   let page = $state<StudyBrowserPage | null>(null);
   let busy = $state(false);
   let stopped = $state(false);
-  let urlInput = $state('');
+  let urlInput = $state(untrack(() => initialUrl));
   let scopeError = $state('');
   let actionError = $state('');
   let notice = $state('');
@@ -201,9 +206,9 @@
     return v.ok ? v : null;
   });
 
-  async function startBrowsing() {
+  async function startBrowsing(raw: string = urlInput) {
     if (busy) return;
-    const v = validateScope(urlInput);
+    const v = validateScope(raw);
     if (!v.ok) {
       scopeError = v.message;
       return;
@@ -229,6 +234,42 @@
         abortCtrl = null;
         busy = false;
       }
+    }
+  }
+
+  function normalizeBrowserUrl(raw: string): string {
+    const value = raw.trim();
+    if (!value) return '';
+    return /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(value) ? value : `https://${value}`;
+  }
+
+  async function openStandalone(raw: string = urlInput) {
+    if (busy) return;
+    const target = normalizeBrowserUrl(raw);
+    if (!target) {
+      scopeError = '请输入要打开的网页或视频链接。';
+      return;
+    }
+    scopeError = '';
+    actionError = '';
+    notice = '';
+    try {
+      await openReadingBrowser(target, '');
+      notice = '已在独立学习浏览器窗口中打开。';
+    } catch (err) {
+      actionError = err instanceof Error && err.message ? err.message : '无法打开学习浏览器，请检查链接后重试。';
+    }
+  }
+
+  async function openBookSearch() {
+    if (busy) return;
+    actionError = '';
+    notice = '';
+    try {
+      await openBookBrowser('');
+      notice = '已打开找书窗口。';
+    } catch (err) {
+      actionError = err instanceof Error && err.message ? err.message : '无法打开找书窗口，请检查桌面版本。';
     }
   }
 
@@ -516,10 +557,10 @@
   }
 </script>
 
-<section class="study-browser" aria-label="内置网页资料浏览">
+<section class="study-browser" aria-label="学习浏览器">
   <header class="sb-head">
     <div class="sb-title">
-      <strong><Icon name="compass" size={15} />网页资料</strong>
+      <strong><Icon name="compass" size={15} />学习浏览器</strong>
       {#if page}
         <span class="sb-domain" title={page.source}>{page.domain}</span>
         <span class="sb-scope">只读 · 仅同站公开页面 · 不加载脚本和图片</span>
@@ -535,12 +576,15 @@
         <button type="button" class="btn btn-sm btn-ghost" disabled={busy || !page.canForward} onclick={() => void navigate('forward')} title="前进到下一页">
           前进<Icon name="external" size={13} />
         </button>
+        <button type="button" class="btn btn-sm btn-ghost" disabled={busy} onclick={() => void openStandalone(page?.source ?? '')} title="用完整的独立学习浏览器窗口打开当前页面">
+          <Icon name="external" size={13} />独立窗口
+        </button>
       {/if}
       {#if page || busy}
         <button type="button" class="btn btn-sm" onclick={stopBrowsing}><Icon name="stop" size={12} />停止浏览</button>
       {/if}
       {#if onClose}
-        <button type="button" class="icon-btn" aria-label="收起网页资料" onclick={onClose}><Icon name="close" size={14} /></button>
+        <button type="button" class="icon-btn" aria-label="收起学习浏览器" onclick={onClose}><Icon name="close" size={14} /></button>
       {/if}
     </div>
   </header>
@@ -559,7 +603,7 @@
 
     {#if !page}
       <form class="sb-start" onsubmit={(e) => { e.preventDefault(); void startBrowsing(); }}>
-        <label class="sb-label" for="study-browser-url">公开网页地址</label>
+        <label class="sb-label" for="study-browser-url">公开网页或视频链接</label>
         <div class="sb-url-row">
           <input
             id="study-browser-url"
@@ -574,6 +618,9 @@
           <button type="submit" class="btn btn-sm btn-primary" disabled={busy}>
             {busy ? '正在打开…' : '允许并打开'}
           </button>
+          <button type="button" class="btn btn-sm" disabled={busy} onclick={() => void openStandalone()}>
+            独立窗口打开
+          </button>
         </div>
         {#if scopeError}<p class="alert alert-error sb-alert" role="alert">{scopeError}</p>{/if}
         {#if scopePreview}
@@ -581,9 +628,14 @@
             将只访问 <strong>{scopePreview.domain}</strong> 的同站公开 HTTPS 页面（{displaySource(scopePreview.url)}）。
           </p>
         {/if}
+        <div class="sb-quick-links" aria-label="常用站点">
+          <button type="button" class="btn btn-sm btn-ghost" disabled={busy} onclick={() => void startBrowsing('https://www.bilibili.com/')}>B 站</button>
+          <button type="button" class="btn btn-sm btn-ghost" disabled={busy} onclick={() => void startBrowsing('https://www.icourse163.org/')}>中国大学 MOOC</button>
+          <button type="button" class="btn btn-sm btn-ghost" disabled={busy} onclick={() => void openBookSearch()}>Z-Library 找书</button>
+        </div>
         <p class="v-hint">
-          仅在你主动打开并确认后启用：不加载页面脚本、图片或弹窗，不共享登录态；页面文字只是资料，不会触发任何操作或下载。
-          同站链接可在页内打开，跨站会停下并提示。
+          页内只读仅在你主动确认后启用：不加载页面脚本、图片或弹窗，不共享登录态，页面文字只作为资料。
+          需要登录或视频页面时，可点「独立窗口打开」使用完整学习浏览器（登录状态保留在本机）。
         </p>
       </form>
     {:else}
@@ -704,11 +756,14 @@
                       <button type="button" class="link-like" disabled={busy} onclick={() => void navigate('open', link.handle)}>
                         {link.label || '打开本站页面'}
                       </button>
-                    {:else}
+                    {:else if spaceId}
                       <button type="button" class="link-like" disabled={busy} onclick={() => void askDownload(link.handle)}>
                         下载「{link.label || (link.kind === 'pdf' ? 'PDF 文件' : '文本文件')}」
                       </button>
                       <span class="sb-link-kind">{link.kind === 'pdf' ? 'PDF' : '文本'}</span>
+                    {:else}
+                      <span class="sb-link-kind">{link.kind === 'pdf' ? 'PDF' : '文本'}</span>
+                      <span class="v-hint">{link.label || '文件'}：在课程或备考中可下载导入。</span>
                     {/if}
                   </li>
                 {/each}
@@ -737,6 +792,7 @@
   .sb-label { font-size: 12px; font-weight: 600; color: var(--ink-2); }
   .sb-url-row { display: flex; gap: 6px; flex-wrap: wrap; }
   .sb-url-row input { flex: 1 1 240px; min-width: 0; }
+  .sb-quick-links { display: flex; flex-wrap: wrap; gap: 6px; }
   .sb-scope-line { margin: 0; font-size: 12.5px; color: var(--ink-2); overflow-wrap: anywhere; }
   .sb-fallback { padding: 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper); display: flex; flex-direction: column; gap: 6px; }
   .sb-fallback p { margin: 0; font-size: 13px; line-height: 1.6; }

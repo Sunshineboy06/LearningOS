@@ -148,6 +148,26 @@ describe('AI output review', () => {
     expect(reviewed.issues).toEqual([]);
   });
 
+  it('repairs a single broken diagram fence locally even with one non-fatal math warning', async () => {
+    const longProse = '这里是很长的数学推导正文，包含完整步骤。'.repeat(100);
+    const badFence = '```lo-diagram\n{"version":1,"type":"plot","elements":[{"kind":"point","x":"missingVar","y":0}]}\n```';
+    const goodFence = '```lo-diagram\n{"version":1,"type":"plot","elements":[{"kind":"point","x":0,"y":0}]}\n```';
+    const full = `${longProse}\n\n公式 $\\badcmd{x}$\n\n${badFence}\n\n结尾总结。`;
+    const repair = vi.fn(async (payload: string) => {
+      expect(payload.length).toBeLessThan(300);
+      expect(payload).toContain('missingVar');
+      return goodFence;
+    });
+    const reviewed = await reviewGeneratedText(full, { repair });
+    expect(repair).toHaveBeenCalledTimes(1);
+    expect(reviewed.aiReviewed).toBe(true);
+    expect(reviewed.ok).toBe(true);
+    expect(reviewed.text).toContain(longProse);
+    expect(reviewed.text).toContain(goodFence);
+    expect(reviewed.issues).toContain('unknown-command:\\badcmd');
+    expect(reviewed.issues.some((issue) => issue.includes('【图示校验】'))).toBe(false);
+  });
+
   it('accepts valid lo-visual interactive widgets for drawing requests and flags unsafe external URLs', async () => {
     const valid = '讲解：\n```lo-visual\n<!-- title: 驻波演示 -->\n<svg viewBox="0 0 400 200"><path d="M0 100 Q 100 20 200 100"/></svg>\n```';
     const untouched = vi.fn(async () => '不应调用');

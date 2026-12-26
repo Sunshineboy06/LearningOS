@@ -3,19 +3,25 @@ import {
   buildSearchHash,
   canonicalHash,
   canReturnToSource,
+  ENGLISH_COACH_HANDOFF_EVENT,
+  hasSavedCurrentScroll,
   initNavigation,
   isFlashcardReturnSource,
   parseHash,
   previousEntryMatchesCurrentSource,
   readCourseReturn,
   readCurrentScroll,
+  readRouteScroll,
   rememberCourseReturn,
+  rememberRouteScroll,
   replaceCurrentHash,
+  requestEnglishCoachHandoff,
   resetNavigationForTests,
   resetNavigationMemoryForTests,
   routeToHash,
   saveCurrentScroll,
-  syncNavigation
+  syncNavigation,
+  type EnglishCoachHandoffEventDetail
 } from './navigation';
 
 function simulatePush(hash: string) {
@@ -298,5 +304,50 @@ describe('navigation history source tracking', () => {
     rememberCourseReturn('space-1', 'materials');
     expect(readCourseReturn('space-1')?.tab).toBe('materials');
     expect(readCourseReturn('missing')).toBeNull();
+  });
+
+  it('tracks whether the current entry has a saved scroll position', () => {
+    history.replaceState(null, '', '#/');
+    initNavigation('#/');
+    expect(hasSavedCurrentScroll()).toBe(false);
+    expect(readCurrentScroll()).toBe(0);
+    saveCurrentScroll(0);
+    expect(hasSavedCurrentScroll()).toBe(true);
+    saveCurrentScroll(360);
+    expect(readCurrentScroll()).toBe(360);
+  });
+
+  it('caches core-space scroll positions in a bounded in-memory LRU', () => {
+    // Touch the first key after filling the cache so another key becomes the eviction candidate.
+    rememberRouteScroll('#/reading?tab=shelf&folder=english', 640);
+    expect(readRouteScroll('/reading?tab=shelf&folder=english')).toBe(640);
+    expect(readRouteScroll('#/reading?tab=shelf&folder=english')).toBe(640);
+    for (let i = 0; i < 23; i += 1) rememberRouteScroll(`#/spaces?tab=${i}`, 100 + i);
+    rememberRouteScroll('#/reading?tab=shelf&folder=english', 700);
+    expect(readRouteScroll('#/reading?tab=shelf&folder=english')).toBe(700);
+    rememberRouteScroll('#/exam', 880);
+    expect(readRouteScroll('#/exam')).toBe(880);
+    expect(readRouteScroll('#/spaces?tab=0')).toBe(0);
+    expect(readRouteScroll('#/spaces?tab=1')).toBe(101);
+
+    resetNavigationForTests();
+    expect(readRouteScroll('#/exam')).toBe(0);
+  });
+
+  it('lets a mounted English Coach view acknowledge a same-route handoff without remounting', () => {
+    expect(requestEnglishCoachHandoff('coach-1')).toBe(false);
+    const seen: string[] = [];
+    const listener = (event: Event) => {
+      const detail = (event as CustomEvent<EnglishCoachHandoffEventDetail>).detail;
+      seen.push(detail.sessionId);
+      detail.acknowledge();
+    };
+    window.addEventListener(ENGLISH_COACH_HANDOFF_EVENT, listener);
+    try {
+      expect(requestEnglishCoachHandoff('coach-2')).toBe(true);
+      expect(seen).toEqual(['coach-2']);
+    } finally {
+      window.removeEventListener(ENGLISH_COACH_HANDOFF_EVENT, listener);
+    }
   });
 });

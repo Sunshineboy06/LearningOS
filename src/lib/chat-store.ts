@@ -1174,12 +1174,14 @@ async function runChatTurn(
   let iceResumeApi: typeof import('./ice/resume') | undefined;
   let iceResumeCheckpoint: import('./ice/resume').IceResumeCheckpoint | undefined;
   let iceResumeBundle: import('./ice/resume').IceResumeBundle | undefined;
+  let iceResumeScope: import('./ice/resume').IceResumeScope | undefined;
   const iceStepMap = new Map<string, IceToolStep>();
   let iceThinkingCount = 0;
   const turnStartedAt = Date.now();
   let firstStreamedAt: number | undefined;
   let turnContextTokens: number | undefined;
   let turnContextWindow: number | undefined;
+  let iceTurnFailed = false;
 
   const PARTIAL_SAVE_INTERVAL_MS = 500;
   const ICE_DRAFT_TEXT_LIMIT = 40_000;
@@ -1278,7 +1280,8 @@ async function runChatTurn(
         task: content,
         steps: currentIceSteps(),
         previous: iceResumeCheckpoint,
-        draft: draftForCheckpoint(status)
+        draft: draftForCheckpoint(status),
+        ...(iceResumeScope ? { scope: iceResumeScope } : {})
       });
     } catch {
       // Progress persistence is best-effort and must never interrupt the live turn.
@@ -1377,64 +1380,79 @@ async function runChatTurn(
   try {
   const [
     { computeTurnKey, markTurnCompletedInTx },
-    {
-      readActiveClarification,
-      writeClarificationInTx,
-      clearClarificationInTx,
-      clearClarification,
-      clearForeignClarification,
-      checkCrossCourseLookupPolicy,
-      readAuthorizedNotes,
-      isClarificationTurnCancelled,
-      resolvePendingClarification
-    }
-  ] = await Promise.all([import('./agent/idempotency'), import('./agent/authz')]);
+    authzApi,
+    { environment, prepareImages },
+    { withImages, imageError },
+    { createInquiry, inquiryExcerpt },
+    loadedSession
+  ] = await Promise.all([
+    import('./agent/idempotency'),
+    import('./agent/authz'),
+    import('./companion'),
+    import('./study-ai'),
+    import('./inquiries-store'),
+    db.chatSessions.get(params.sessionId)
+  ]);
+  const {
+    readActiveClarification,
+    writeClarificationInTx,
+    clearClarificationInTx,
+    clearClarification,
+    checkCrossCourseLookupPolicy,
+    readAuthorizedNotes,
+    isClarificationTurnCancelled,
+    resolvePendingClarification
+  } = authzApi;
   clearClarificationFn = clearClarification;
-  await clearForeignClarification(params.sessionId);
-  const { environment, prepareImages } = await import('./companion');
-  const { withImages, imageError } = await import('./study-ai');
-  const { createInquiry, inquiryExcerpt } = await import('./inquiries-store');
+  await authzApi.clearForeignClarification(params.sessionId);
 
-  session = await db.chatSessions.get(params.sessionId);
+  session = loadedSession;
   const ctx = params.context;
   const requestedLesson = params.lessonId ?? ctx?.lessonId ?? session?.lessonId;
   const examPlanId = ctx?.examPlanId ?? session?.examPlanId;
-  const plan = examPlanId ? await db.examPlans.get(examPlanId) : undefined;
-  const lecture = requestedLesson ? await db.lessons.get(requestedLesson) : undefined;
+  const [plan, lecture] = await Promise.all([
+    examPlanId ? db.examPlans.get(examPlanId) : Promise.resolve(undefined),
+    requestedLesson ? db.lessons.get(requestedLesson) : Promise.resolve(undefined)
+  ]);
   const lessonId = !plan || (lecture && !lecture.deletedAt && plan.spaceIds.includes(lecture.spaceId) &&
     (!plan.lessonIds.length || plan.lessonIds.includes(lecture.id))) ? requestedLesson : undefined;
   examScope = plan ? examScopeKey(plan) : undefined;
   const page = ctx?.page ?? params.currentPage;
-  const { urls, stored: storedImages } = await prepareImages(params.attachments ?? [], lessonId);
-  const fileAttachments: ChatAttachment[] = [];
-  if (params.attachments?.some((attachment) => attachment.kind === 'file')) {
-    const workspace = await import('./ice/workspace');
-    for (const attachment of params.attachments) {
-      if (attachment.kind !== 'file') continue;
-      const text = attachment.text;
-      let path = attachment.workspacePath?.trim();
-      if ((!path || !(await workspace.readIceWorkspaceFile(path))) && text) {
-        try {
-          path = (await workspace.saveIceWorkspaceText(attachment.name ?? '上传文件.txt', text)).path;
-        } catch {
-          // Keep the fallback text path below when saving fails.
-        }
-      }
-      if (!path && !text) continue;
-      const name = attachment.name?.trim();
-      fileAttachments.push({
-        kind: 'file',
-        mime: attachment.mime || 'text/plain',
-        ...(name ? { name } : {}),
-        ...(attachment.size !== undefined ? { size: attachment.size } : {}),
-        ...(path ? { workspacePath: path } : {}),
-        ...(attachment.truncated ? { truncated: true } : {})
-      });
-    }
-  }
-  const stored: ChatAttachment[] = [...storedImages, ...fileAttachments];
   const requestedArticle = params.articleId ?? ctx?.articleId ?? session?.articleId;
-  const summary = requestedArticle ? await db.articleSummaries.get(requestedArticle) : undefined;
+  const [preparedImages, fileAttachments, summary] = await Promise.all([
+    prepareImages(params.attachments ?? [], lessonId),
+    (async (): Promise<ChatAttachment[]> => {
+      const result: ChatAttachment[] = [];
+      if (!params.attachments?.some((attachment) => attachment.kind === 'file')) return result;
+      const workspace = await import('./ice/workspace');
+      for (const attachment of params.attachments) {
+        if (attachment.kind !== 'file') continue;
+        const text = attachment.text;
+        let path = attachment.workspacePath?.trim();
+        if ((!path || !(await workspace.readIceWorkspaceFile(path))) && text) {
+          try {
+            path = (await workspace.saveIceWorkspaceText(attachment.name ?? '上传文件.txt', text)).path;
+          } catch {
+            // Keep the fallback text path below when saving fails.
+          }
+        }
+        if (!path && !text) continue;
+        const name = attachment.name?.trim();
+        result.push({
+          kind: 'file',
+          mime: attachment.mime || 'text/plain',
+          ...(name ? { name } : {}),
+          ...(attachment.size !== undefined ? { size: attachment.size } : {}),
+          ...(path ? { workspacePath: path } : {}),
+          ...(attachment.truncated ? { truncated: true } : {})
+        });
+      }
+      return result;
+    })(),
+    requestedArticle ? db.articleSummaries.get(requestedArticle) : Promise.resolve(undefined)
+  ]);
+  const { urls, stored: storedImages } = preparedImages;
+  const stored: ChatAttachment[] = [...storedImages, ...fileAttachments];
   const articleId = !plan || (summary && !summary.deletedAt &&
     (summary.spaceId ? plan.spaceIds.includes(summary.spaceId) : plan.referenceArticleIds.includes(summary.id)))
     ? requestedArticle : undefined;
@@ -1443,6 +1461,13 @@ async function runChatTurn(
     ?? session?.spaceId ?? articleSummary?.spaceId;
   const spaceId = plan && !plan.spaceIds.includes(proposedSpace ?? '')
     ? (plan.spaceIds.length === 1 ? plan.spaceIds[0] : undefined) : proposedSpace;
+  const scopeParts: import('./ice/resume').IceResumeScope = {
+    ...(spaceId ? { spaceId } : {}),
+    ...(lessonId ? { lessonId } : {}),
+    ...(examPlanId ? { examPlanId } : {}),
+    ...(articleId ? { articleId } : {})
+  };
+  iceResumeScope = Object.keys(scopeParts).length ? scopeParts : undefined;
 
   if (!session) {
     const now = Date.now();
@@ -1484,16 +1509,21 @@ async function runChatTurn(
   // Keep prior discussions visible locally without sending material from a removed course.
   const priorMessages = examScope ? baseHistory.filter(m => 'examScope' in m && m.examScope === examScope) : baseHistory;
   const prevAssistantId = [...priorMessages].reverse().find((m) => m.role === 'assistant')?.id ?? 'root';
-  const turnKey = await computeTurnKey({
-    sessionId: session.id,
-    prevAssistantId,
-    content,
-    quoteMessageId: quote?.messageId,
-    quoteText: quote?.text,
-    outlineId: params.outlineId,
-    examScope,
-    lessonId
-  });
+  const [turnKey, excerpt] = await Promise.all([
+    computeTurnKey({
+      sessionId: session.id,
+      prevAssistantId,
+      content,
+      quoteMessageId: quote?.messageId,
+      quoteText: quote?.text,
+      outlineId: params.outlineId,
+      examScope,
+      lessonId
+    }),
+    params.recordInquiry !== false
+      ? inquiryExcerpt({ selection: ctx?.selection, articleId, page })
+      : Promise.resolve(undefined)
+  ]);
   const userNow = existingTurnUser
     ? existingTurnUser.createdAt
     : Math.max(Date.now(), (history.at(-1)?.createdAt ?? 0) + 1);
@@ -1523,9 +1553,6 @@ async function runChatTurn(
       ? content.slice(0, 32)
       : session.title;
 
-  const excerpt = params.recordInquiry !== false
-    ? await inquiryExcerpt({ selection: ctx?.selection, articleId, page })
-    : undefined;
   const {
     lessonId: _oldLessonId,
     examPlanId: _oldExamPlanId,
@@ -1570,17 +1597,8 @@ async function runChatTurn(
   const companion = params.sourceMode === 'chat' && Boolean(lessonId || examPlanId);
   const selectionText = ctx?.selection?.trim();
   const selectionContextText = ctx?.selectionContext?.trim();
-  const reader = params.sourceMode === 'material_assisted' && articleId
-    ? await readerContext(articleId, content, page, selectionText, selectionContextText) : undefined;
-  const selectionInReader = Boolean(selectionText && reader?.pages?.length);
+  const selectionInReader = Boolean(selectionText && articleId && params.sourceMode === 'material_assisted');
   const scoped = companion && (examPlanId ? plan && !plan.deletedAt : lecture && !lecture.deletedAt);
-  const pool = scoped
-    ? await (await import('./evidence')).openEvidence({ examPlanId, lessonId, articleId, page }, true)
-    : undefined;
-  const citations = reader?.citations ?? (pool ? await pool.search(content, 6) : []);
-  const memorySelection = await loadMemoryContext(content, spaceId, Boolean(params.ice));
-  const usedMemories = memorySelection.memories;
-  const memories = memorySelection.text ? [memorySelection.text] : [];
   const deepDiveFocus = session?.parentSessionId && session.quote?.trim()
     ? `\n\n当前是围绕用户从上一轮回答中选中的片段打开的深究子窗口。原文片段：\n"""\n${session.quote.trim()}\n"""\n请紧扣这段内容回答用户的追问，必要时结合上下文说明它与材料或前文的关系。`
     : '';
@@ -1588,32 +1606,96 @@ async function runChatTurn(
   const lastPriorUser = [...priorMessages].reverse().find((m) => m.role === 'user');
   const { previousHadDiagram, previousDiagramKind, diagramFollowUp } = diagramHistoryFromAssistant(lastPriorAssistant?.content ?? '', content);
   const previousConfused = Boolean(lastPriorUser && /(?:还是|仍然|依然|有点|完全|实在|太).{0,8}(?:不懂|不理解|不明白|难懂|难理解|难以理解|抽象|不懂|糊涂|懵|卡住)|看不懂|听不明白|理解不了|太抽象/.test(lastPriorUser.content));
+  const earlierUserTurns = priorMessages.filter((m) => m.role === 'user').length;
+  const recentUserTexts = priorMessages.filter((m) => m.role === 'user').slice(-4).map((m) => m.content);
   const visualPolicy = decideVisualPolicy({
     latest: content,
     previousHadDiagram,
     previousDiagramKind,
     diagramFollowUp,
     previousConfused,
-    earlierUserTurns: priorMessages.filter((m) => m.role === 'user').length
+    earlierUserTurns
   });
   const requiredDiagram = visualPolicy.level === 'require' ? { is3D: Boolean(visualPolicy.is3D) } : undefined;
   const environmentContext = selectionInReader
     ? { ...ctx, page, lessonId, examPlanId, selection: undefined, selectionContext: undefined }
     : { ...ctx, page, lessonId, examPlanId };
-  const contextPrompt = deepDiveFocus + '\n' + await environment(
+  const contextWindow = modelContextWindow(settings.model);
+  const compressAt = contextCompressThreshold(settings.model);
+  const activeSession = session;
+
+  const readerTask: Promise<ReaderContext | undefined> = params.sourceMode === 'material_assisted' && articleId
+    ? readerContext(articleId, content, page, selectionText, selectionContextText)
+    : Promise.resolve(undefined);
+  const poolTask = scoped
+    ? import('./evidence').then(({ openEvidence }) => openEvidence({ examPlanId, lessonId, articleId, page }, true))
+    : Promise.resolve(undefined);
+  const memoryTask = loadMemoryContext(content, spaceId, Boolean(params.ice));
+  const environmentTask = environment(
     thinkingMode,
     environmentContext,
     content,
-    priorMessages.filter((m) => m.role === 'user').length,
+    earlierUserTurns,
     {
       previousHadDiagram,
       previousDiagramKind,
       diagramFollowUp,
       previousConfused,
-      recentUserTexts: priorMessages.filter((m) => m.role === 'user').slice(-4).map((m) => m.content),
-      ice: Boolean(params.ice)
+      recentUserTexts,
+      ice: Boolean(params.ice),
+      preloadedLesson: lecture && !lecture.deletedAt ? lecture : null,
+      preloadedExamPlan: plan && !plan.deletedAt ? plan : null
     }
   );
+  const uploadedPromptTask = uploadedFilePrompt(userMessage.attachments);
+  const iceResumeTask = params.ice
+    ? (async () => {
+        try {
+          const api = await import('./ice/resume');
+          iceResumeApi = api;
+          const ownCheckpoints = await api.readSessionIceResumes(activeSession.id);
+          let picked = ownCheckpoints.find((checkpoint) => checkpoint.turnId === turnId)
+            ?? api.pickIceResumeCheckpoint(ownCheckpoints, content, iceResumeScope);
+          if (picked) {
+            iceResumeCheckpoint = picked;
+            iceResumeBundle = api.buildIceResume(picked, {
+              contextWindow,
+              includeTaskPrefix: picked.turnId === turnId
+            });
+            return;
+          }
+          if (priorMessages.length > 0) return;
+          const external = (await api.listIceResumes(Date.now())).filter(
+            (checkpoint) => checkpoint.sessionId !== activeSession.id
+          );
+          picked = api.pickIceResumeCheckpoint(external, content, iceResumeScope);
+          if (picked) {
+            iceResumeCheckpoint = picked;
+            iceResumeBundle = api.buildIceResume(picked, {
+              contextWindow,
+              includeTaskPrefix: true,
+              fromOtherSession: true
+            });
+          }
+        } catch {
+          iceResumeCheckpoint = undefined;
+          iceResumeBundle = undefined;
+        }
+      })()
+    : Promise.resolve();
+
+  const [reader, pool, memorySelection, environmentPrompt, uploadedPrompt] = await Promise.all([
+    readerTask,
+    poolTask,
+    memoryTask,
+    environmentTask,
+    uploadedPromptTask,
+    iceResumeTask
+  ]);
+  const citations = reader?.citations ?? (pool ? await pool.search(content, 6) : []);
+  const usedMemories = memorySelection.memories;
+  const memories = memorySelection.text ? [memorySelection.text] : [];
+  const contextPrompt = deepDiveFocus + '\n' + environmentPrompt;
   const pageImagePage = urls.length > 0 && articleId && page !== undefined && params.sourceMode === 'material_assisted'
     ? page : undefined;
   const isIceTurn = Boolean(params.ice);
@@ -1632,8 +1714,6 @@ async function runChatTurn(
   ) + contextPrompt + (instruction ? '\n' + instruction : '');
   const systemPrompt = makePrompt();
 
-  const contextWindow = modelContextWindow(settings.model);
-  const compressAt = contextCompressThreshold(settings.model);
   const scopeKey = examScope ?? '';
   const summaryMatchesScope = Boolean(session.contextSummary?.trim()) &&
     (session.contextSummaryScope ?? '') === scopeKey;
@@ -1641,29 +1721,6 @@ async function runChatTurn(
   let contextSummaryUntil = summaryMatchesScope ? session.contextSummaryUntil : undefined;
   let summaryTokens = contextSummary ? estimateTokensFromText(contextSummary) + 24 : 0;
   let contextCompressed = false;
-  if (params.ice) {
-    try {
-      iceResumeApi = await import('./ice/resume');
-      const loaded = await iceResumeApi.readIceResume(session.id);
-      const lastPriorUser = [...priorMessages].reverse().find((m) => m.role === 'user');
-      if (loaded && (loaded.turnId === turnId || (lastPriorUser?.turnId && lastPriorUser.turnId === loaded.turnId))) {
-        iceResumeCheckpoint = loaded;
-        iceResumeBundle = iceResumeApi.buildIceResume(loaded, { contextWindow, includeTaskPrefix: loaded.turnId === turnId });
-      } else if (loaded) {
-        await iceResumeApi.clearIceResumeInTx(session.id);
-      } else if (priorMessages.length === 0 && /继续|接着|刚才|上次|之前|中断|没做完|未完成|恢复|接着来/.test(content)) {
-        const latest = await iceResumeApi.readLatestIceResume(Date.now(), session.id);
-        if (latest) {
-          iceResumeCheckpoint = latest;
-          iceResumeBundle = iceResumeApi.buildIceResume(latest, { contextWindow, includeTaskPrefix: true, fromOtherSession: true });
-        }
-      }
-    } catch {
-      iceResumeCheckpoint = undefined;
-      iceResumeBundle = undefined;
-    }
-  }
-  const uploadedPrompt = await uploadedFilePrompt(userMessage.attachments);
   const userPromptBase = messagePromptContent(userMessage) + uploadedPrompt;
   const userPromptContent = iceResumeBundle?.note ? `${userPromptBase}\n\n${iceResumeBundle.note}` : userPromptBase;
   const systemTokens = estimateTokensFromText(systemPrompt) + 4;
@@ -1697,6 +1754,12 @@ async function runChatTurn(
     }
     if (toCompress.length > 0) {
       let summary = '';
+      params.onTaskProgress?.('对话较长，正在压缩较早的上下文…');
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('lo:chat-context-compressing', {
+          detail: { sessionId: session.id, active: true }
+        }));
+      }
       try {
         summary = await requestContextSummary({
           settings,
@@ -1710,6 +1773,13 @@ async function runChatTurn(
         });
       } catch (error) {
         if (error instanceof AiError && error.code === 'aborted') throw error;
+      } finally {
+        params.onTaskProgress?.('');
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('lo:chat-context-compressing', {
+            detail: { sessionId: session.id, active: false }
+          }));
+        }
       }
       const nextSummary = (summary || localCompressedSummary(contextSummary, toCompress))
         .trim()
@@ -1883,7 +1953,8 @@ async function runChatTurn(
           task: content,
           steps: out.steps,
           previous: iceResumeCheckpoint,
-          draft
+          draft,
+          ...(iceResumeScope ? { scope: iceResumeScope } : {})
         });
       } catch {
         // Losing the resumable context must never mask the original interruption.
@@ -1892,15 +1963,16 @@ async function runChatTurn(
     abortIfNeeded(params.signal);
     const completed = out.steps.filter(step => step.result?.ok);
     iceActions = completed.map(step => step.name);
-    if (!out.ok && !completed.length && !out.content) {
-      const reason = out.error?.message ?? 'Ice 未完成本轮请求';
+    if (!out.ok) {
+      const reason = out.error?.message ?? (out.content || 'Ice 未完成本轮请求');
       if (urls.length && /image_url|image|vision|multimodal|视觉|图片|unsupported content/i.test(reason)) {
         throw new AiError('http', '模型未能处理图片，请检查图片格式或切换到支持视觉的模型。' + reason, 400);
       }
-      throw new Error(reason);
-    }
-    if (!out.ok && latestFull.trim() && !out.content.trim()) {
-      throw new Error(out.error?.message ?? 'Ice 未完成本轮请求');
+      if (out.error?.code === 'cancelled') throw new AiError('aborted', reason);
+      iceTurnFailed = true;
+      if (!out.content.trim() && (!completed.length || latestFull.trim())) {
+        throw new Error(reason);
+      }
     }
     reply = out.content || out.error?.message || '请核对已完成的操作，后续步骤未完成。';
     for (const step of completed) {
@@ -2097,7 +2169,7 @@ async function runChatTurn(
     sessionId: session.id,
     role: 'assistant',
     turnId,
-    status: 'complete',
+    status: iceTurnFailed ? 'failed' : 'complete',
     content: reply, thinkingMode,
     ...(examSheetId ? { examSheetId } : {}),
     ...(studyResults.length > 0 ? { studyResults } : {}),
@@ -2118,16 +2190,16 @@ async function runChatTurn(
   return Dexie.ignoreTransaction(async () => {
     const clearIceResume = params.ice ? (iceResumeApi ?? await import('./ice/resume')) : undefined;
     await db.transaction('rw', [db.chatSessions, db.chatMessages, db.timelineEvents, db.memories, db.metadata], async () => {
-      if (clearIceResume) {
-        await clearIceResume.clearIceResumeInTx(session!.id);
-        if (iceResumeCheckpoint && iceResumeCheckpoint.sessionId !== session!.id) {
-          await clearIceResume.clearIceResumeInTx(iceResumeCheckpoint.sessionId);
+      if (clearIceResume && !iceTurnFailed) {
+        await clearIceResume.clearIceResumeInTx(session!.id, turnId);
+        if (iceResumeCheckpoint) {
+          await clearIceResume.clearIceResumeInTx(iceResumeCheckpoint.sessionId, iceResumeCheckpoint.turnId);
         }
       }
       if (existingTurnAssistant || partialRowExists) await db.chatMessages.put(assistantMessage);
       else await db.chatMessages.add(assistantMessage);
       await db.chatSessions.update(session!.id, { updatedAt: assistantNow });
-      await markTurnCompletedInTx(session!.id, turnKey);
+      if (!iceTurnFailed) await markTurnCompletedInTx(session!.id, turnKey);
       if (nextClarification) {
         await writeClarificationInTx(session!.id, {
           ...nextClarification,
@@ -2141,18 +2213,20 @@ async function runChatTurn(
       }
       // W4: the memory page shows when each memory was last given to the AI.
       for (const m of usedMemories) await db.memories.update(m.id, { lastUsedAt: assistantNow });
-      const existingTimeline = (await db.timelineEvents.where('type').equals('chat_asked').toArray())
-        .find((event) => event.entityId === assistantMessage.id);
-      if (!existingTimeline) await db.timelineEvents.add({
-        id: crypto.randomUUID(),
-        type: 'chat_asked',
-        title: `伴读提问：${content.slice(0, 48)}`,
-        ...(spaceId ? { spaceId } : {}),
-        ...(articleId ? { articleId } : {}),
-        entityId: assistantMessage.id,
-        meta: { sourceMode: params.sourceMode, citations: citations.length },
-        createdAt: assistantNow
-      });
+      if (!iceTurnFailed) {
+        const existingTimeline = (await db.timelineEvents.where('type').equals('chat_asked').toArray())
+          .find((event) => event.entityId === assistantMessage.id);
+        if (!existingTimeline) await db.timelineEvents.add({
+          id: crypto.randomUUID(),
+          type: 'chat_asked',
+          title: `伴读提问：${content.slice(0, 48)}`,
+          ...(spaceId ? { spaceId } : {}),
+          ...(articleId ? { articleId } : {}),
+          entityId: assistantMessage.id,
+          meta: { sourceMode: params.sourceMode, citations: citations.length },
+          createdAt: assistantNow
+        });
+      }
     });
     assistantSaved = true;
 

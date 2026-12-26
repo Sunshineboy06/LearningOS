@@ -392,8 +392,9 @@ describe('English Coach (英语「练」) core', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const harnessBody = JSON.parse(String((fetchMock.mock.calls[0]?.[1] as RequestInit | undefined)?.body)) as {
       messages: { role: string; content: string }[];
+      tools?: { type?: string; function?: { name?: string } }[];
     };
-    expect(harnessBody.messages[0].content).toContain('generate_material');
+    expect(harnessBody.tools?.map((t) => t.function?.name)).toContain('coach__generate_material');
     const genBody = JSON.parse(String((fetchMock.mock.calls[1]?.[1] as RequestInit | undefined)?.body)) as {
       messages: { role: string; content: string }[];
     };

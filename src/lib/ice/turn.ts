@@ -1,4 +1,4 @@
-import type { AiSettings, IceToolCall, IceTurnInput, IceTurnResult, IceToolError, IceToolResult } from '../types';
+import type { AiSettings, IcePageContext, IceToolCall, IceTurnInput, IceTurnResult, IceToolError, IceToolResult } from '../types';
 import { streamComplete, type AiMessage, type StreamCompleteOptions } from '../ai';
 import { reviewGeneratedText, reviewRepairPrompt, type DiagramRequirement } from '../ai-review';
 import { resolveTierProvider } from '../model-tiers';
@@ -187,6 +187,31 @@ export function compactIceTranscript(messages: AiMessage[], contextWindow: numbe
   if (transcriptTokens(transcript) > budget) {
     for (const round of rounds) compactToolRound(transcript, round, 160);
   }
+}
+
+/**
+ * Compact page summary sent in every Ice turn to preserve prompt prefix cache and avoid
+ * serializing up to 200 DOM controls on non-UI turns. Full controls stay on opts.context
+ * and are returned on demand via `ice.current_context`.
+ */
+export function compactPageContext(ctx: IcePageContext): IcePageContext {
+  const summary: IcePageContext = {
+    page: ctx.page,
+    title: ctx.title,
+    route: ctx.route
+  };
+  if (ctx.tab !== undefined) summary.tab = ctx.tab;
+  if (ctx.spaceId !== undefined) summary.spaceId = ctx.spaceId;
+  if (ctx.lessonId !== undefined) summary.lessonId = ctx.lessonId;
+  if (ctx.articleId !== undefined) summary.articleId = ctx.articleId;
+  if (ctx.examPlanId !== undefined) summary.examPlanId = ctx.examPlanId;
+  if (ctx.wordbookId !== undefined) summary.wordbookId = ctx.wordbookId;
+  if (ctx.articleTitle !== undefined) summary.articleTitle = ctx.articleTitle;
+  if (ctx.pageNumber !== undefined) summary.pageNumber = ctx.pageNumber;
+  if (ctx.pageCount !== undefined) summary.pageCount = ctx.pageCount;
+  if (ctx.selection !== undefined) summary.selection = ctx.selection;
+  if (ctx.pending !== undefined) summary.pending = ctx.pending;
+  return summary;
 }
 
 export function runIceTurn(input: IceTurnInput): Promise<IceTurnResult> {
@@ -380,11 +405,36 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
     };
     const emitReviewed = async (text: string, round?: RoundStream, requireDiagram = false): Promise<string> => {
       if (!text.trim()) return text;
+      let checking = false;
+      let checkingStarted = 0;
+      const reviewStepId = 'ice-review';
       const reviewed = await reviewGeneratedText(text, {
         signal: input.signal,
         repair: repairReply,
-        ...(requireDiagram && requiredDiagram ? { requiredDiagram } : {})
+        ...(requireDiagram && requiredDiagram ? { requiredDiagram } : {}),
+        onRepair: () => {
+          if (checking) return;
+          checking = true;
+          checkingStarted = Date.now();
+          input.onEvent?.({
+            type: 'step',
+            step: {
+              id: reviewStepId, name: 'ice.review', title: '校验公式/图示', status: 'running',
+              progress: { label: '正在校验公式/图示' }
+            }
+          });
+        }
       });
+      if (checking) {
+        input.onEvent?.({
+          type: 'step',
+          step: {
+            id: reviewStepId, name: 'ice.review', title: '校验公式/图示', status: 'done',
+            durationMs: Date.now() - checkingStarted,
+            result: { ok: true, data: {}, summary: '公式/图示校验完成' }
+          }
+        });
+      }
       let final = reviewed.text;
       if (!reviewed.ok) {
         final = final.replace(/\uFFFD+/g, '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g, '');
@@ -428,13 +478,14 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
     const selectionGuide = selectionDirect
       ? '\n【选区直接回答】选中原文、页码和少量上下文已完整提供，直接围绕它回答，不要先检索文字、搜索资料或重复读取当前页面；本轮已关闭重复检索工具，只有明确需要保存、修改、打开、搜索其他资料或界面操作时才调用对应工具。'
       : '';
+    const compactPage = compactPageContext(opts.context);
     const messages: AiMessage[] = [{ role: 'system', content: system + documentGuide + capabilityGuide + selectionGuide },
     ...(input.history ?? []).slice(-16).map(({ role, content }) => ({ role, content })),
-    { role: 'user', content: JSON.stringify({ page: opts.context, memories, input: input.content }) }];
+    { role: 'user', content: JSON.stringify({ page: compactPage, memories, input: input.content }) }];
     if (bound) {
       messages[0].content += '\n' + bound.messages[0].content;
       messages.splice(1, messages.length - 1, ...bound.messages.slice(1, -1),
-        { role: 'user', content: JSON.stringify({ page: opts.context }) }, bound.messages[bound.messages.length - 1]);
+        { role: 'user', content: JSON.stringify({ page: compactPage }) }, bound.messages[bound.messages.length - 1]);
     }
     compactIceTranscript(messages, modelContextWindow(provider.model));
     const writes = new Set<string>();
@@ -470,6 +521,15 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
       return writeClaim.test(text) || (writeIntent.test(input.content) && completionClaim.test(text));
     };
     let roundStream = newRoundStream();
+    const emitProgressNote = (text: string, round: RoundStream) => {
+      const note = text.trim();
+      if (!note) return;
+      if (!round.streamed) {
+        if (round.leadingBreak && output.text && !output.text.endsWith('\n')) output.delta('\n\n');
+        output.delta(note);
+      }
+      progressPrefix += (progressPrefix ? '\n\n' : '') + note;
+    };
     const streamOptions: StreamCompleteOptions & { maxTokens: number } = {
       providerId: bound?.providerId ?? ('id' in provider ? String(provider.id) : undefined),
       feature: bound ? 'chat' : 'other',
@@ -559,7 +619,11 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
         if (claimsUnperformedWrite(reply) && !performedWrite) {
           if (corrections < 2) {
             corrections++;
-            if (roundStream.streamed) output.replace(roundStream.base);
+            // Keep text the user already read; nudge the model without erasing and replaying it.
+            if (roundStream.streamed) {
+              const visible = reply.trim();
+              if (visible) progressPrefix += (progressPrefix ? '\n\n' : '') + visible;
+            }
             messages.push(
               { role: 'assistant', content: reply },
               { role: 'user', content: '你刚才的回复声称已经完成修改，但本轮没有成功调用任何写入工具，实际数据没有改变。请立即调用合适的工具完成用户请求；如果缺少必要参数或无法完成，请如实说明，不要声称已经完成。' }
@@ -567,17 +631,21 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
             roundStream = newRoundStream(true);
             continue;
           }
-          return finish('', fail('execution_failed', '本轮没有实际调用写入工具，内容尚未修改，请重试。'));
+          if (roundStream.streamed) {
+            const visible = reply.trim();
+            if (visible) progressPrefix += (progressPrefix ? '\n\n' : '') + visible;
+          }
+          const notice = '本轮没有实际调用写入工具，内容尚未修改，请重试。';
+          return finish(progressPrefix ? `${progressPrefix}\n\n${notice}` : '', fail('execution_failed', notice));
         }
         const reviewed = await emitReviewed(reply, roundStream, true);
         if (!reviewed.trim()) return finish('', fail('model_error', '审核后的回答为空，请重试'));
         const prefix = continuationPrefix || (progressPrefix ? progressPrefix + '\n\n' : '');
         return finish(prefix + reviewed);
       }
-      // Staged progress notes stay visible in the final reply, and are reviewed before tools run.
+      // Staged progress notes stay visible in the final reply without a heavy proofreading pass.
       if (reply.trim() && (roundStream.streamed || !/^[\s]*[{`\[]/.test(reply))) {
-        const note = await emitReviewed(reply, roundStream);
-        if (note.trim()) progressPrefix += (progressPrefix ? '\n\n' : '') + note.trim();
+        emitProgressNote(reply, roundStream);
       }
       // The legacy protocol never chooses the plan. Bind it before normal gateway validation.
       const legacy = new Map<IceToolCall, IceToolCall>();
@@ -704,7 +772,7 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
       });
       if (sawRead && !sawProgress) stalledRounds++;
       else if (sawProgress) stalledRounds = 0;
-      runtime.feedback(messages, results, { toolResults: results, page: opts.context });
+      runtime.feedback(messages, results, { toolResults: results, page: compactPageContext(opts.context) });
       const allRepeatBlocked = results.length > 0 && results.every((result) =>
         !result.ok && result.code === 'denied' && result.message.startsWith(REPEAT_BLOCK_PREFIX));
       if (allRepeatBlocked) {

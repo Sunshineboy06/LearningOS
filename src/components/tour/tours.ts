@@ -570,7 +570,7 @@ export const TOURS = {
       },
       {
         title: '课程卡片',
-        body: '每张卡片显示课堂、资料、任务与到期复习数量；点进课程按「课堂 / 资料 / 知识与练习」推进，卡片上也能直接进入对应课程。',
+        body: '每张卡片显示课堂、资料、任务与到期复习数量；点进课程按「课堂 / 资料 / 知识 / 练习」推进，卡片上也能直接进入对应课程。',
         selector: '[data-tour="spaces-grid"]',
         selectors: ['.spaces-grid', '.empty-state'],
         placement: 'top'
@@ -604,15 +604,15 @@ export const TOURS = {
         placement: 'bottom'
       },
       {
-        title: '三个模块',
-        body: '「课堂」管理每一讲与课后整理；「资料」存放课件、PDF 和阅读材料；「知识与练习」集中知识点、错题和闪卡。',
+        title: '四个模块',
+        body: '「课堂」管理每一讲与课后整理；「资料」存放课件、PDF 和阅读材料；「知识」汇总知识点图谱与掌握度；「练习」集中题库与错题本。',
         selector: '[data-tour="space-detail-tabs"]',
         selectors: ['.tab-nav'],
         placement: 'bottom'
       },
       {
         title: '课程内容区',
-        body: '当前模块的内容在这里展开；课堂可以打开课件与伴学，资料可以打开学习浏览器，知识与练习可以创建错题整理与闪卡。',
+        body: '当前模块的内容在这里展开；课堂可以打开课件与伴学，资料可以打开学习浏览器，知识可管理图谱与闪卡，练习可出题与整理错题。',
         selector: '[data-tour="space-detail-body"]',
         selectors: ['.tab-body'],
         placement: 'top'
@@ -1620,8 +1620,8 @@ export const TOURS = {
   },
 
   spaceKnowledge: {
-    label: '课程 · 知识与练习',
-    kicker: '课程 / 知识与练习',
+    label: '课程 · 知识',
+    kicker: '课程 / 知识',
     steps: [
       {
         title: '知识掌握度概览',

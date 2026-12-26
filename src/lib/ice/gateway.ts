@@ -2,7 +2,7 @@ import type { IceExecutionOptions, IceToolCall, IceToolResult, IceUiEffect, Exam
 import { snapshot, getHandler, getIcePageContext, setIcePageContext } from './context';
 import { capability, fail, listIceCapabilities, navigation, searchIceCapabilities } from './manifest';
 import { chooseDocumentFormat, documentSkillFullPrompt, getDocumentSkill, listDocumentSkills } from './document-skills';
-import { IceRuntime } from './runtime';
+import { IceRuntime, toolProgressFor } from './runtime';
 import { runBrowserCapability } from './browser';
 
 export const success = (data: unknown): IceToolResult => data == null ? fail('not_found', '未找到目标') : { ok: true, data };
@@ -20,6 +20,21 @@ function normalizeRelativeDate(value: string): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 const identifier = (s: string) => /^[\p{L}\p{N}_.-]{1,160}$/u.test(s) && s !== '.' && s !== '..';
+const QUERY_CONCURRENCY = 4;
+
+/** Runs async work with bounded concurrency while preserving input order. */
+export async function mapLimited<T, R>(items: readonly T[], limit: number, worker: (item: T, index: number) => Promise<R>): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const run = async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await worker(items[index], index);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run));
+  return results;
+}
 
 export async function effectResult(effect: IceUiEffect, opts: IceExecutionOptions): Promise<IceToolResult> {
   const handler = opts.ui ?? getHandler();
@@ -61,7 +76,8 @@ export async function executeIceTool(call: IceToolCall, opts: IceExecutionOption
   return new IceRuntime(bound).dispatch(call, c => adapt(c, bound));
 }
 
-export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptions, input = '', legacyOutline?: (plan: ExamPlan) => Promise<IceToolResult>): Promise<IceToolResult> {
+export async function adapt(call: IceToolCall, opts: IceExecutionOptions, input = '', legacyOutline?: (plan: ExamPlan) => Promise<IceToolResult>): Promise<IceToolResult> {
+  const { name, args } = call;
   const a = args as Record<string, string>;
   if (args.markdown !== undefined || args.html !== undefined || args.content !== undefined) {
     const { diagramFenceIssues } = await import('../ai-review');
@@ -143,7 +159,10 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
     const saved = await lib.createNote({ layer: 'knowledge', title: excerpt.title, markdown, spaceId: excerpt.spaceId });
     return success({ id: saved.id, title: saved.title });
   }
-  if (name.startsWith('files.')) return (await import('./files')).fileTool(name, args, opts);
+  if (name.startsWith('files.')) {
+    const progress = toolProgressFor(call);
+    return (await import('./files')).fileTool(name, args, progress ? { ...opts, onProgress: progress } : opts);
+  }
   if (name === 'deps.install') return (await import('./deps')).dependencyTool(args, opts);
   const sid = a.spaceId;
   const restricted = opts.allowedSpaceIds !== undefined;
@@ -694,9 +713,8 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
     case 'plan.list_tasks': {
       if (sid) return success((await lib.listStudyTasks(sid)).map(taskSummary));
       const spaces = (await lib.listSpaces()).filter((space) => scoped(space.id));
-      const rows: ReturnType<typeof taskSummary>[] = [];
-      for (const space of spaces) for (const task of await lib.listStudyTasks(space.id)) rows.push(taskSummary(task));
-      return success(rows.slice(0, 100));
+      const taskLists = await mapLimited(spaces, QUERY_CONCURRENCY, (space) => lib.listStudyTasks(space.id));
+      return success(taskLists.flat().map(taskSummary).slice(0, 100));
     }
     case 'plan.create_task': {
       const target = await targetSpaceFor();
@@ -808,22 +826,26 @@ export async function adapt({ name, args }: IceToolCall, opts: IceExecutionOptio
       const limit = Math.min(50, Math.max(1, Number.isInteger(args.limit) ? args.limit as number : 10));
       const summaries = (await lib.listArticles(sid ? { spaceId: sid } : {})).filter((s) => scoped(s.spaceId ?? '') || !s.spaceId || scoped(s.spaceId));
       const hits: Array<{ id: string; title: string; spaceId?: string; kind: string; snippet: string; offset: number }> = [];
-      for (const summary of summaries) {
-        if (hits.length >= limit) break;
-        const article = await lib.getArticle(summary.id);
-        if (!article) continue;
-        const text = await articleText(article);
-        if (summary.title.toLowerCase().includes(query)) {
-          hits.push({ id: summary.id, title: summary.title, ...(summary.spaceId ? { spaceId: summary.spaceId } : {}), kind: summary.kind, snippet: text.slice(0, 120), offset: 0 });
-          continue;
-        }
-        const index = text.toLowerCase().indexOf(query);
-        if (index >= 0) {
+      for (let chunkStart = 0; chunkStart < summaries.length && hits.length < limit; chunkStart += QUERY_CONCURRENCY) {
+        const chunk = summaries.slice(chunkStart, chunkStart + QUERY_CONCURRENCY);
+        const batch = await mapLimited(chunk, QUERY_CONCURRENCY, async (summary) => {
+          const article = await lib.getArticle(summary.id);
+          if (!article) return undefined;
+          const text = await articleText(article);
+          if (summary.title.toLowerCase().includes(query)) {
+            return { id: summary.id, title: summary.title, ...(summary.spaceId ? { spaceId: summary.spaceId } : {}), kind: summary.kind, snippet: text.slice(0, 120), offset: 0 };
+          }
+          const index = text.toLowerCase().indexOf(query);
+          if (index < 0) return undefined;
           const start = Math.max(0, index - 60);
-          hits.push({
+          return {
             id: summary.id, title: summary.title, ...(summary.spaceId ? { spaceId: summary.spaceId } : {}), kind: summary.kind,
             snippet: text.slice(start, start + 220), offset: index
-          });
+          };
+        });
+        for (const hit of batch) {
+          if (!hit || hits.length >= limit) continue;
+          hits.push(hit);
         }
       }
       return success({ hits, total: hits.length });

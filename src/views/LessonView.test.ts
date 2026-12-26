@@ -1,10 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { flushSync, mount, unmount } from 'svelte';
 import * as lib from '../lib';
 import { db } from '../lib/db';
 import LessonView from './LessonView.svelte';
 
 let app: ReturnType<typeof mount> | null = null;
+const initialInnerWidth = window.innerWidth;
+
+function setViewportWidth(width: number) {
+  Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: width });
+}
 
 const body = () => document.body.textContent ?? '';
 
@@ -26,6 +32,7 @@ afterEach(() => {
   if (app) unmount(app);
   app = null;
   document.body.innerHTML = '';
+  setViewportWidth(initialInnerWidth);
 });
 
 describe('LessonView citations, material tabs and chat restoration', () => {
@@ -169,5 +176,93 @@ describe('LessonView citations, material tabs and chat restoration', () => {
     });
     await vi.waitFor(() => expect(body()).toContain('找不到这节课'));
     expect(button('返回课程')).toBeTruthy();
+  });
+});
+
+function mountLesson(lessonId: string) {
+  app = mount(LessonView, {
+    target: document.body,
+    props: {
+      lessonId,
+      onBack: vi.fn(),
+      onOpenArticle: vi.fn(),
+      onGoSettings: vi.fn(),
+      onNavigate: vi.fn()
+    }
+  });
+  flushSync();
+}
+
+describe('LessonView workspace rail, board split and after-class flow', () => {
+  it('shows the lesson rail by default on a 1440px laptop viewport', async () => {
+    setViewportWidth(1440);
+    const space = await lib.createSpace({ name: '布局课', category: 'math' });
+    const lesson = await lib.createLesson({ spaceId: space.id, title: '第 1 讲 布局', status: 'organized' });
+    mountLesson(lesson.id);
+    await vi.waitFor(() => expect(body()).toContain('第 1 讲 布局'));
+    expect(document.querySelector('[data-tour="lesson-rail"]')).not.toBeNull();
+  });
+
+  it('offers an explicit open-rail action when the rail is collapsed on narrow screens', async () => {
+    setViewportWidth(1024);
+    const space = await lib.createSpace({ name: '窄屏课', category: 'math' });
+    const material = await lib.createArticle({
+      title: '窄屏课件',
+      kind: 'text',
+      spaceId: space.id,
+      blocks: [{ type: 'p', text: '课件内容' }]
+    });
+    const lesson = await lib.createLesson({
+      spaceId: space.id,
+      title: '第 2 讲 窄屏',
+      status: 'organized',
+      articleIds: [material.id]
+    });
+    mountLesson(lesson.id);
+    await vi.waitFor(() => expect(body()).toContain('第 2 讲 窄屏'));
+    expect(document.querySelector('[data-tour="lesson-rail"]')).toBeNull();
+    expect(body()).toContain('本讲关联了 1 份课件');
+    button('打开资料栏').click();
+    flushSync();
+    expect(document.querySelector('[data-tour="lesson-rail"]')).not.toBeNull();
+  });
+
+  it('keeps the board comparison two-column with a sticky original inside side-by-side layout', () => {
+    const source = readFileSync('src/views/LessonView.svelte', 'utf8');
+    expect(source).not.toMatch(/\.duo\s+\.board-compare\s*\{/);
+    expect(source).not.toMatch(/\.duo\s+\.board-original\s*\{/);
+    expect(source).toMatch(/\.board-compare\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*1fr\)/);
+    expect(source).toMatch(/\.board-original\s*\{[^}]*position:\s*sticky/);
+  });
+
+  it('ties the four after-class tabs together with a light progress chain and next-step link', async () => {
+    setViewportWidth(1440);
+    const space = await lib.createSpace({ name: '流程课', category: 'math' });
+    const lesson = await lib.createLesson({ spaceId: space.id, title: '第 3 讲 流程', status: 'organized' });
+    await lib.createLessonMark({ lessonId: lesson.id, kind: 'revisit', text: '换元那步' });
+    await lib.updateLesson(lesson.id, { notesMarkdown: '## 课堂笔记\n已整理' });
+    mountLesson(lesson.id);
+    await vi.waitFor(() => expect(body()).toContain('第 3 讲 流程'));
+    expect(document.querySelector('.flow-strip')).not.toBeNull();
+    const steps = Array.from(document.querySelectorAll<HTMLButtonElement>('.flow-step'));
+    expect(steps.map((step) => step.querySelector('.flow-label')?.textContent)).toEqual([
+      '课中',
+      '课后素材',
+      '板书对照',
+      '课堂笔记'
+    ]);
+    expect(steps[0].classList.contains('is-done')).toBe(true);
+    expect(steps[1].classList.contains('is-done')).toBe(false);
+    expect(steps[2].classList.contains('is-done')).toBe(false);
+    expect(steps[3].classList.contains('is-done')).toBe(true);
+    expect(document.querySelector('.flow-step.is-current .flow-label')?.textContent).toBe('课堂笔记');
+
+    steps[0].click();
+    flushSync();
+    expect(document.querySelector('.flow-step.is-current .flow-label')?.textContent).toBe('课中');
+    button('下一步：课后素材').click();
+    flushSync();
+    expect(document.querySelector('.flow-step.is-current .flow-label')?.textContent).toBe('课后素材');
+    expect(body()).toContain('把板书照片、录音、转写文本');
   });
 });

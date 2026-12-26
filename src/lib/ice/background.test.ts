@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import * as lib from '../index';
 import { db } from '../db';
+import { internalPrefix } from '../storage/api';
+import * as turn from './turn';
 import {
   cancelBackgroundTask,
   listBackgroundTasks,
   runBackgroundCapability,
   scheduleBackgroundTask,
+  startIceBackgroundRunner,
   tickIceBackgroundTasks
 } from './background';
 
@@ -21,6 +24,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -89,4 +93,80 @@ it('cancels a running task without overwriting it with a failure', async () => {
   release();
   await ticking;
   expect((await listBackgroundTasks()).find((item) => item.id === task.id)?.status).toBe('cancelled');
+  expect(await db.notifications.get(`background:${task.id}`)).toBeUndefined();
+});
+
+const completed = { ok: true, content: '完成', steps: [], metrics: { durationMs: 1, requests: 1, toolCalls: 0 } };
+
+it('rejects navigation and authorization through a per-turn background handler', async () => {
+  const run = vi.spyOn(turn, 'runIceTurn').mockResolvedValue(completed);
+  await scheduleBackgroundTask({ prompt: '整理', runAt: Date.now() });
+  await tickIceBackgroundTasks();
+  const { ui } = run.mock.calls[0][0];
+  expect(await ui?.({ type: 'navigate', target: 'today' })).toMatchObject({ ok: false });
+  expect(await ui?.({ type: 'request_authorization' })).toMatchObject({ ok: false, approved: false });
+});
+
+it('fails and notifies after ten minutes even if the turn ignores abort', async () => {
+  const task = await scheduleBackgroundTask({ prompt: '耗时任务', runAt: Date.now() });
+  const run = vi.spyOn(turn, 'runIceTurn').mockImplementation(() => new Promise(() => {}));
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const tick = tickIceBackgroundTasks();
+  await vi.waitFor(() => expect(run).toHaveBeenCalledOnce());
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(run.mock.calls[0][0].signal?.aborted).toBe(true);
+  expect((await tick)[0]).toMatchObject({ status: 'failed', error: expect.stringContaining('超时') });
+  expect(await db.notifications.get(`background:${task.id}`)).toMatchObject({
+    level: 'warning', message: expect.stringContaining('超时')
+  });
+});
+
+it('recovers interrupted tasks on startup without replaying them', async () => {
+  const task = await scheduleBackgroundTask({ prompt: '中断任务', runAt: Date.now() });
+  await db.metadata.put({ key: internalPrefix + 'ice-background-tasks',
+    value: JSON.stringify([{ ...task, status: 'running', startedAt: Date.now() }]) });
+  const run = vi.spyOn(turn, 'runIceTurn').mockResolvedValue(completed);
+  const stop = startIceBackgroundRunner();
+  try {
+    await vi.waitFor(async () => expect((await listBackgroundTasks())[0]).toMatchObject({
+      status: 'failed', finishedAt: expect.any(Number), error: expect.stringContaining('中断')
+    }));
+    expect(run).not.toHaveBeenCalled();
+  } finally {
+    stop();
+  }
+});
+
+it('lets same-tick and later tasks finish while a live task stays in flight exactly once', async () => {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const run = vi.spyOn(turn, 'runIceTurn').mockImplementation(async input => {
+    if (input.content === '慢') await gate;
+    return completed;
+  });
+  const now = Date.now();
+  const slow = await scheduleBackgroundTask({ prompt: '慢', runAt: now - 1 });
+  const fast = await scheduleBackgroundTask({ prompt: '快', runAt: now });
+  const later = await scheduleBackgroundTask({ prompt: '稍后', runAt: now + 60_000 });
+  const tick = tickIceBackgroundTasks(now);
+  const status = async (id: string) => (await listBackgroundTasks()).find(t => t.id === id)?.status;
+  try {
+    await vi.waitFor(async () => expect(await status(fast.id)).toBe('done'));
+    const fresh = await scheduleBackgroundTask({ prompt: '启动时到期', runAt: Date.now() });
+    const stop = startIceBackgroundRunner();
+    try {
+      await vi.waitFor(async () => expect(await status(fresh.id)).toBe('done'));
+      expect(await status(slow.id)).toBe('running');
+    } finally {
+      stop();
+    }
+    await tickIceBackgroundTasks(later.runAt);
+    expect(await status(later.id)).toBe('done');
+    expect(await status(slow.id)).toBe('running');
+  } finally {
+    release();
+    await tick;
+  }
+  expect(run).toHaveBeenCalledTimes(4);
+  expect(await status(slow.id)).toBe('done');
 });

@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import HtmlReader from './HtmlReader.svelte';
+import HtmlReader, {
+  alignHtmlBlocks,
+  applyBlockHighlights,
+  cachedMathNodes,
+  cachedMathSegments
+} from './HtmlReader.svelte';
 import { htmlToPlainBlocks } from '../../lib/html-reader';
 import { DIAGRAM_FORMAT_EXAMPLE, SCENE3D_FORMAT_EXAMPLE } from '../../lib';
 
@@ -16,6 +21,90 @@ function render(source: string, props: Record<string, unknown> = {}) {
   app = mount(HtmlReader, { target: document.body, props: { source, ...props } });
   flushSync();
 }
+
+describe('HtmlReader performance helpers', () => {
+  it('aligns blocks with normalized lookups, duplicates and the 512-block lookahead window', () => {
+    expect(
+      alignHtmlBlocks(
+        [{ text: 'Heading' }, { text: 'a | b text' }, { text: 'orphan' }],
+        [{ text: 'Intro' }, { text: 'Heading' }, { text: 'a b text' }]
+      )
+    ).toEqual([1, 2, -1]);
+    expect(alignHtmlBlocks([{ text: 'one' }, { text: 'two' }], undefined)).toEqual([0, 1]);
+    expect(
+      alignHtmlBlocks(
+        [{ text: 'A' }, { text: 'A' }],
+        [{ text: 'A' }, { text: 'B' }, { text: 'A' }]
+      )
+    ).toEqual([0, 2]);
+
+    const blocks = Array.from({ length: 600 }, (_, index) => ({ text: `block ${index}` }));
+    expect(alignHtmlBlocks([{ text: 'block 511' }], blocks)).toEqual([511]);
+    expect(alignHtmlBlocks([{ text: 'block 512' }], blocks)).toEqual([-1]);
+    expect(alignHtmlBlocks([{ text: 'block 511' }, { text: 'block 0' }], blocks)).toEqual([
+      511, -1
+    ]);
+  });
+
+  it('caches split math segments and parsed MathML nodes for repeated text', () => {
+    const first = cachedMathSegments('速度 $v = dx/dt$ 恒定');
+    const second = cachedMathSegments('速度 $v = dx/dt$ 恒定');
+    expect(second).toBe(first);
+    expect(first.map((segment) => segment.type)).toEqual(['text', 'math', 'text']);
+    expect(first[1]).toMatchObject({ math: 'v = dx/dt', display: false });
+    const other = cachedMathSegments('另一段 $a^2$');
+    expect(other.some((segment) => segment.math === 'a^2')).toBe(true);
+    expect(other).not.toBe(first);
+
+    const nodesA = cachedMathNodes('\\frac{a}{b}');
+    const nodesB = cachedMathNodes('\\frac{a}{b}');
+    expect(nodesB).toBe(nodesA);
+    expect(nodesA[0]).toMatchObject({ kind: 'mfrac' });
+  });
+
+  it('toggles reading/focus classes incrementally when the reading block advances', () => {
+    const touched: string[] = [];
+    const element = (label: string) =>
+      ({
+        classList: {
+          add: (name: string) => touched.push(`+${label}:${name}`),
+          remove: (name: string) => touched.push(`-${label}:${name}`),
+          toggle: (name: string, force?: boolean) => {
+            touched.push(`${force ? '+' : '-'}${label}:${name}`);
+          }
+        }
+      }) as unknown as HTMLElement;
+    const elements = new Map<number, HTMLElement>([
+      [0, element('0')],
+      [1, element('1')],
+      [2, element('2')],
+      [3, element('3')]
+    ]);
+
+    const initial = applyBlockHighlights(elements, 0, new Set([0, 1]));
+    expect(touched).toEqual([
+      '+0:is-reading',
+      '+0:is-focus',
+      '-1:is-reading',
+      '+1:is-focus',
+      '-2:is-reading',
+      '-2:is-focus',
+      '-3:is-reading',
+      '-3:is-focus'
+    ]);
+
+    touched.length = 0;
+    applyBlockHighlights(elements, 1, new Set([1, 2]), initial);
+    expect(touched).toEqual(['-0:is-reading', '+1:is-reading', '-0:is-focus', '+2:is-focus']);
+
+    touched.length = 0;
+    applyBlockHighlights(elements, 1, new Set([1, 2]), {
+      reading: 1,
+      focus: new Set([1, 2])
+    });
+    expect(touched).toEqual([]);
+  });
+});
 
 describe('HtmlReader block indexing and safe rendering', () => {
   it('renders stable data-block-index attributes matching htmlToPlainBlocks', () => {

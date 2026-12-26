@@ -253,38 +253,77 @@ function inlineStyleHidden(el: Element): boolean {
   return false;
 }
 
-/** True when the element is attached and not hidden by ancestors or its own styles. */
-export function isElementRendered(el: Element | null | undefined): boolean {
-  if (!el || !(el instanceof Element) || !el.isConnected) return false;
-  let node: Element | null = el;
-  for (let depth = 0; depth < 32 && node; depth++, node = node.parentElement) {
-    if (node.hasAttribute('hidden')) return false;
-    if (node.getAttribute('aria-hidden') === 'true' && node !== el) return false;
-    if (inlineStyleHidden(node)) return false;
-    const style = safeStyleOf(node);
-    if (style) {
-      if (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse') {
-        return false;
+function isAncestorHidden(
+  start: Element | null,
+  cache?: WeakMap<Element, boolean>
+): boolean {
+  let node: Element | null = start;
+  const chain: Element[] = [];
+  let hidden = false;
+  for (let depth = 0; depth < 31 && node; depth++, node = node.parentElement) {
+    if (cache) {
+      const cached = cache.get(node);
+      if (cached !== undefined) {
+        hidden = cached;
+        break;
       }
+      chain.push(node);
+    }
+    if (
+      node.hasAttribute('hidden') ||
+      node.getAttribute('aria-hidden') === 'true' ||
+      inlineStyleHidden(node)
+    ) {
+      hidden = true;
+      break;
+    }
+    const style = safeStyleOf(node);
+    if (style && (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse')) {
+      hidden = true;
+      break;
     }
   }
-  const own = safeStyleOf(el);
-  if (own?.opacity === '0') return false;
+  if (cache && chain.length > 0) {
+    for (const item of chain) cache.set(item, hidden);
+  }
+  return hidden;
+}
+
+/** True when the element is attached and not hidden by ancestors or its own styles. */
+export function isElementRendered(
+  el: Element | null | undefined,
+  ancestorHiddenCache?: WeakMap<Element, boolean>
+): boolean {
+  if (!el || !(el instanceof Element) || !el.isConnected) return false;
+  if (el.hasAttribute('hidden') || inlineStyleHidden(el)) return false;
   if (/opacity\s*:\s*0(?:\.0+)?(?:\s*;|\s*$)/i.test(el.getAttribute('style') ?? '')) return false;
+  const parent = el.parentElement;
+  if (parent && ancestorHiddenCache?.get(parent) === true) return false;
+  const own = safeStyleOf(el);
+  if (own) {
+    if (
+      own.display === 'none' ||
+      own.visibility === 'hidden' ||
+      own.visibility === 'collapse' ||
+      own.opacity === '0'
+    ) {
+      return false;
+    }
+  }
+  if (parent && isAncestorHidden(parent, ancestorHiddenCache)) return false;
   return true;
 }
 
-/** True when the element is attached, not explicitly hidden and inside the viewport (when layout exists). */
-export function isElementVisible(el: Element | null | undefined): boolean {
-  if (!isElementRendered(el)) return false;
+/** True when a rendered element intersects the viewport (or when no layout box exists). */
+export function isElementInViewport(el: Element): boolean {
   let rect: DOMRect | null = null;
   try {
-    rect = typeof el!.getBoundingClientRect === 'function' ? el!.getBoundingClientRect() : null;
+    rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
   } catch {
     rect = null;
   }
   if (rect && (rect.width > 0 || rect.height > 0)) {
-    const view = el!.ownerDocument?.defaultView;
+    const view = el.ownerDocument?.defaultView;
     const vw = view?.innerWidth ?? 0;
     const vh = view?.innerHeight ?? 0;
     if (vw > 0 && vh > 0) {
@@ -293,6 +332,12 @@ export function isElementVisible(el: Element | null | undefined): boolean {
   }
   // No layout box measured (happy-dom / display:contents): rely on the computed-style checks above.
   return true;
+}
+
+/** True when the element is attached, not explicitly hidden and inside the viewport (when layout exists). */
+export function isElementVisible(el: Element | null | undefined): boolean {
+  if (!isElementRendered(el)) return false;
+  return isElementInViewport(el!);
 }
 
 const FORM_SELECTION_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'OPTION']);
@@ -368,10 +413,11 @@ export function readSelectionText(doc: Document | undefined = typeof document !=
 export function collectVisibleItems(root: ParentNode | null | undefined, max = MAX_VISIBLE_ITEMS): string[] {
   if (!root) return [];
   const out: string[] = [];
+  const ancestorHiddenCache = new WeakMap<Element, boolean>();
   const push = (node: Element) => {
     if (out.length >= max) return;
     try {
-      if (!isElementVisible(node)) return;
+      if (!isElementRendered(node, ancestorHiddenCache) || !isElementInViewport(node)) return;
       const text = compact(node.textContent ?? '', 90);
       if (!text || out.includes(text)) return;
       out.push(text);
@@ -571,6 +617,7 @@ export function collectInteractiveControls(
   }
   const out: CollectedControl[] = [];
   const seen = new Set<Element>();
+  const ancestorHiddenCache = new WeakMap<Element, boolean>();
   for (const el of nodes) {
     if (out.length >= max) break;
     if (seen.has(el)) continue;
@@ -579,7 +626,7 @@ export function collectInteractiveControls(
       if (el.closest('[data-ice-host], [data-ice-panel], [data-ice-pet], .companion, [data-ice-ignore]')) continue;
       const ancestor = el.parentElement?.closest(CONTROL_SELECTOR);
       if (ancestor && ancestor !== el) continue;
-      if (!isElementRendered(el)) continue;
+      if (!isElementRendered(el, ancestorHiddenCache)) continue;
       const role = controlRole(el);
       const label = controlLabel(el, role);
       const { state, disabled, options } = controlState(el, role);
@@ -589,7 +636,7 @@ export function collectInteractiveControls(
       const hint = [placeholder, tip, title]
         .map((value) => (value ? compact(value, 80) : ''))
         .find((value) => value && value !== label);
-      const offscreen = !isElementVisible(el);
+      const offscreen = !isElementInViewport(el);
       const fullState = [state, offscreen ? '在屏幕外，操作时会自动滚动' : ''].filter(Boolean).join('，');
       out.push({
         element: el,

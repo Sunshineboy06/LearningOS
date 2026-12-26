@@ -318,4 +318,79 @@ describe('English Coach Harness & C01–C09 compliance', () => {
     const persisted = await lib.getEnglishCoachSession(session.session.id);
     expect(persisted?.messages.some((m) => m.content === '迟到的旧回复')).toBe(false);
   });
+
+  it('A-06 & A-14: streams text deltas live, suppresses JSON tool payloads, omits duplicate tool descriptions, and continues truncated replies', async () => {
+    setupTestAi();
+    const sse = (chunks: Array<Record<string, unknown>>) =>
+      new Response(
+        chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).join('') + 'data: [DONE]\n\n',
+        { status: 200, headers: { 'Content-Type': 'text/event-stream' } }
+      );
+
+    const requests: Record<string, any>[] = [];
+    const fetchMock = vi.fn<typeof fetch>(async (_url, init) => {
+      const body = JSON.parse(String(init?.body ?? '{}'));
+      requests.push(body);
+      if (requests.length === 1) {
+        return sse([
+          { choices: [{ delta: { content: '第一部分：' } }] },
+          { choices: [{ delta: { content: 'Persevere 表示坚持不懈。' } }] },
+          { choices: [{ delta: {}, finish_reason: 'length' }] }
+        ]);
+      }
+      return sse([
+        { choices: [{ delta: { content: '例句：She persevered until she succeeded.' } }] },
+        { choices: [{ delta: {}, finish_reason: 'stop' }] }
+      ]);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const session = await lib.createEnglishCoachSession({ mode: 'translation' });
+    const deltas: string[] = [];
+    const fulls: string[] = [];
+    const iceEvents: lib.IceStreamEvent[] = [];
+
+    const res = await lib.sendEnglishCoachMessage(session.session.id, '用 persevere 造一个例句', {
+      taskId: session.activeTask!.id,
+      materialId: null,
+      entry: 'home',
+      onDelta: (delta, full) => {
+        deltas.push(delta);
+        fulls.push(full);
+      },
+      onIceEvent: (e) => iceEvents.push(e)
+    });
+
+    // A-14: System prompt no longer duplicates the 12 tool descriptions sent in native tools schema
+    const systemPrompt = String(requests[0].messages[0].content);
+    expect(systemPrompt).not.toContain('【可用学习工具】');
+    expect(systemPrompt).not.toContain('read_material_range(startBlock');
+    expect(requests[0].tools).toHaveLength(12);
+
+    // A-06 & A-14: Deltas arrived incrementally across continuation without duplication
+    expect(requests).toHaveLength(2);
+    expect(deltas.length).toBeGreaterThanOrEqual(3);
+    expect(fulls[0]).toBe('第一部分：');
+    expect(fulls[1]).toBe('第一部分：Persevere 表示坚持不懈。');
+    expect(res.reply).toBe('第一部分：Persevere 表示坚持不懈。例句：She persevered until she succeeded.');
+    expect(fulls.at(-1)).toBe(res.reply);
+    expect(iceEvents.filter((e) => e.type === 'delta').map((e) => e.delta).join('')).toBe(res.reply);
+
+    // JSON compatibility payload must never be streamed raw to the user
+    const jsonDeltas: string[] = [];
+    fetchMock.mockResolvedValueOnce(
+      sse([
+        { choices: [{ delta: { content: '{"reply":"这是结构化回复。"' } }] },
+        { choices: [{ delta: { content: '}' }, finish_reason: 'stop' }] }
+      ])
+    );
+    const jsonRes = await lib.sendEnglishCoachMessage(session.session.id, '继续讲解', {
+      taskId: session.activeTask!.id,
+      materialId: null,
+      onDelta: (_delta, full) => jsonDeltas.push(full)
+    });
+    expect(jsonRes.reply).toBe('这是结构化回复。');
+    expect(jsonDeltas.every((item) => !item.includes('{"reply"'))).toBe(true);
+    expect(jsonDeltas.at(-1)).toBe('这是结构化回复。');
+  });
 });

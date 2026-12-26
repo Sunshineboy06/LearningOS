@@ -182,18 +182,28 @@ it('lists only compact names and titles without loading all tools', async () => 
   expect(names).not.toContain('review__create_flashcard');
 });
 
-it('keeps the full schema list in the system prompt after compatibility fallback', async () => {
+it('serializes only enabled tools in the compatibility fallback system prompt', async () => {
   model(Response.json({ error: { message: 'unsupported tools' } }, { status: 400 }), message('已处理'));
-  const out = await lib.runIceTurn({ content: '定位', context });
+  const out = await lib.runIceTurn({ content: '你好', context });
   expect(out.ok).toBe(true);
   expect(requests[1].tools).toBeUndefined();
   const system = String(requests[1].messages[0].content);
-  expect(system).toContain('deps.install');
-  expect(system).toContain('files.request_permission');
-  expect(system).toContain('files__request_permission');
-  for (const schema of lib.getIceToolSchemas('ice')) {
-    expect(system).toContain(schema.function.name);
-  }
+  expect(system).toContain('使用兼容 JSON 工具调用');
+  expect(system).toContain('ice__current_context');
+  expect(system).toContain('library__search_articles');
+  expect(system).not.toContain('deps__install');
+  expect(system).not.toContain('files__request_permission');
+  const fullSize = JSON.stringify(lib.getIceToolSchemas('ice')).length;
+  const serialized = system.slice(system.lastIndexOf('可用接口：') + '可用接口：'.length);
+  expect(serialized.length).toBeLessThan(fullSize / 3);
+
+  requests.length = 0;
+  model(Response.json({ error: { message: 'unsupported tools' } }, { status: 400 }), message('已处理'));
+  const enabled = await lib.runIceTurn({ content: '帮我安装 npm 依赖', context });
+  expect(enabled.ok).toBe(true);
+  const enabledSystem = String(requests[1].messages[0].content);
+  expect(enabledSystem).toContain('deps__install');
+  expect(enabledSystem).not.toContain('files__request_permission');
 });
 
 it('compresses successful write arguments in later request history while preserving small fields and results', async () => {
@@ -218,4 +228,50 @@ it('compresses successful write arguments in later request history while preserv
   const tool = history.find(m => m.role === 'tool');
   expect(tool).toBeTruthy();
   expect(JSON.parse(tool!.content)).toMatchObject({ ok: true });
+});
+
+it('A-01: strips heavy page controls and visibleItems from default turn payload while keeping them via ice.current_context', async () => {
+  const heavyControls = Array.from({ length: 120 }, (_, i) => ({
+    target: `ctl${i}`,
+    label: `按钮 ${i}`,
+    role: 'button'
+  }));
+  const heavyContext: lib.IcePageContext = {
+    page: 'reader',
+    title: '沉浸阅读',
+    route: '#/read/article-1',
+    articleId: 'article-1',
+    articleTitle: '高等数学讲义',
+    pageNumber: 3,
+    pageCount: 24,
+    controls: heavyControls,
+    availablePageActions: heavyControls.map(c => c.target),
+    visibleItems: ['条目 A', '条目 B']
+  };
+  model(
+    message('', [native('ice__current_context', {})]),
+    message('已获取页面控件。')
+  );
+  const out = await lib.runIceTurn({ content: '帮我点一下页面里的按钮', context: heavyContext });
+  expect(out.ok).toBe(true);
+  // First request must only send compact summary without the 120 controls / visibleItems arrays.
+  const firstUser = JSON.parse(String(requests[0].messages.at(-1).content)) as { page: Record<string, unknown> };
+  expect(firstUser.page).toMatchObject({
+    page: 'reader',
+    route: '#/read/article-1',
+    articleId: 'article-1',
+    articleTitle: '高等数学讲义',
+    pageNumber: 3,
+    pageCount: 24
+  });
+  expect(firstUser.page).not.toHaveProperty('controls');
+  expect(firstUser.page).not.toHaveProperty('availablePageActions');
+  expect(firstUser.page).not.toHaveProperty('visibleItems');
+  // Calling ice.current_context on demand must still return full controls for UI operations.
+  const toolMsg = (requests[1].messages as { role: string; content: string }[]).find(m => m.role === 'tool');
+  expect(toolMsg).toBeTruthy();
+  const ctxRes = JSON.parse(toolMsg!.content) as { ok: boolean; data: lib.IcePageContext };
+  expect(ctxRes.ok).toBe(true);
+  expect(ctxRes.data.controls).toHaveLength(120);
+  expect(ctxRes.data.availablePageActions).toHaveLength(120);
 });

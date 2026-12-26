@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildIcePageContext,
   clonePageContext,
@@ -250,6 +250,24 @@ describe('DOM context helpers', () => {
     expect(byLabel.has('隐藏按钮')).toBe(false);
     expect(byLabel.has('Ice 内部')).toBe(false);
     expect(byLabel.has('伴学内部')).toBe(false);
+  });
+
+  it('memoizes ancestor visibility and avoids double getComputedStyle per control', () => {
+    const buttons = Array.from({ length: 20 }, (_, i) => `<button type="button">按钮 ${i}</button>`).join('');
+    document.body.innerHTML = `
+      <div class="main-area">
+        <div class="w1"><div class="w2"><div class="w3"><div class="w4"><div class="w5">${buttons}</div></div></div></div></div>
+      </div>
+    `;
+    const spy = vi.spyOn(window, 'getComputedStyle');
+    try {
+      const controls = collectInteractiveControls(document);
+      expect(controls).toHaveLength(20);
+      // 20 buttons + 7 shared ancestors (w5..w1, main-area, body, html) <= 32 calls (was ~280+ before C-01).
+      expect(spy.mock.calls.length).toBeLessThanOrEqual(32);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('reads a real DOM selection and ignores empty selections', () => {

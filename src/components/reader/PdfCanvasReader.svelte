@@ -1,3 +1,66 @@
+<script module lang="ts">
+  type PdfJsModule = typeof import('pdfjs-dist');
+  type PdfDocumentProxy = import('pdfjs-dist').PDFDocumentProxy;
+  type PdfBaseSize = { width: number; height: number };
+  type PdfFitMode = 'fit-width' | 'fit-page' | 'manual';
+
+  interface CachedPdfDocument {
+    key: string;
+    bytesLength: number;
+    pdfjsMod: PdfJsModule;
+    doc: PdfDocumentProxy;
+    numPages: number;
+    baseDims: Record<number, PdfBaseSize>;
+    defaultDims: PdfBaseSize | null;
+    fitMode: PdfFitMode;
+    manualScale: number;
+    rotation: number;
+    scrollTop: number;
+    visiblePage: number;
+  }
+
+  /** Recently opened PDF documents kept alive across reader tab switches (LRU). */
+  const PDF_DOCUMENT_CACHE_LIMIT = 3;
+  const pdfDocumentCache = new Map<string, CachedPdfDocument>();
+
+  function cacheGetPdfDocument(key: string | undefined, data: ArrayBuffer): CachedPdfDocument | null {
+    if (!key) return null;
+    const hit = pdfDocumentCache.get(key);
+    if (!hit) return null;
+    if (hit.bytesLength !== data.byteLength) {
+      pdfDocumentCache.delete(key);
+      void hit.doc.destroy().catch(() => {});
+      return null;
+    }
+    // Refresh LRU order.
+    pdfDocumentCache.delete(key);
+    pdfDocumentCache.set(key, hit);
+    return hit;
+  }
+
+  function cacheTouchPdfDocument(entry: CachedPdfDocument): void {
+    if (pdfDocumentCache.get(entry.key) !== entry) return;
+    pdfDocumentCache.delete(entry.key);
+    pdfDocumentCache.set(entry.key, entry);
+  }
+
+  function cachePutPdfDocument(entry: CachedPdfDocument): void {
+    const existing = pdfDocumentCache.get(entry.key);
+    if (existing) {
+      pdfDocumentCache.delete(entry.key);
+      if (existing.doc !== entry.doc) void existing.doc.destroy().catch(() => {});
+    }
+    pdfDocumentCache.set(entry.key, entry);
+    while (pdfDocumentCache.size > PDF_DOCUMENT_CACHE_LIMIT) {
+      const oldestKey = pdfDocumentCache.keys().next().value as string | undefined;
+      if (oldestKey === undefined) break;
+      const oldest = pdfDocumentCache.get(oldestKey);
+      pdfDocumentCache.delete(oldestKey);
+      void oldest?.doc.destroy().catch(() => {});
+    }
+  }
+</script>
+
 <script lang="ts">
   import { onDestroy, tick, untrack } from 'svelte';
   import PdfPageCanvas from './PdfPageCanvas.svelte';
@@ -57,6 +120,8 @@
     onToggleCollapsed?: () => void;
     /** In the reader, a collapsed zoom capsule is tucked away completely, not shown as a chip. */
     hideWhenCollapsed?: boolean;
+    /** Optional stable key (e.g. article id + blob version) enabling the recent-document LRU cache. */
+    cacheKey?: string;
   }
 
   let {
@@ -75,12 +140,9 @@
     jumpToken = 0,
     collapsed = $bindable(false),
     onToggleCollapsed,
-    hideWhenCollapsed = false
+    hideWhenCollapsed = false,
+    cacheKey
   }: Props = $props();
-
-  type PdfJsModule = typeof import('pdfjs-dist');
-  type PdfDocumentProxy = import('pdfjs-dist').PDFDocumentProxy;
-  type PdfBaseSize = { width: number; height: number };
 
   let viewportEl = $state<HTMLElement | null>(null);
   let vTrackEl = $state<HTMLElement | null>(null);
@@ -112,7 +174,7 @@
   let errorMsg = $state('');
   let numPages = $state(0);
 
-  let fitMode = $state<'fit-width' | 'fit-page' | 'manual'>('fit-width');
+  let fitMode = $state<PdfFitMode>('fit-width');
   let manualScale = $state(1.0);
   let rotation = $state(0);
   let containerWidth = $state(0);
@@ -134,6 +196,26 @@
   let pendingJump: number | null = null;
   let lastJumpToken = 0;
   let pendingAnchor: { page: number; fraction: number; viewportRatio: number } | null = null;
+  let boundEntry: CachedPdfDocument | null = null;
+  let pendingCachedRestore: { scrollTop: number; visiblePage: number } | null = null;
+
+  function snapshotIntoEntry(entry: CachedPdfDocument): void {
+    entry.baseDims = baseDims;
+    entry.defaultDims = defaultDims;
+    entry.fitMode = fitMode;
+    entry.manualScale = manualScale;
+    entry.rotation = rotation;
+    entry.visiblePage = visiblePage;
+    entry.scrollTop = viewportEl ? viewportEl.scrollTop : viewportScrollTop;
+  }
+
+  function syncBoundEntryStyle(): void {
+    const entry = boundEntry;
+    if (!entry) return;
+    entry.fitMode = fitMode;
+    entry.manualScale = manualScale;
+    entry.rotation = rotation;
+  }
 
   // Progress restore: page sizes are fetched around the progress target before the first scroll
   // so heterogeneous PDFs (covers, scans, landscape pages) do not restore to the wrong page.
@@ -342,6 +424,11 @@
   }
 
   function handleViewportScroll() {
+    const current = viewportEl;
+    if (current) {
+      viewportScrollTop = current.scrollTop;
+      if (boundEntry) boundEntry.scrollTop = current.scrollTop;
+    }
     if (restoringByProgress) {
       const el = viewportEl;
       if (el && expectedRestoreScrollTop >= 0 && Math.abs(el.scrollTop - expectedRestoreScrollTop) > 2) {
@@ -382,6 +469,10 @@
     }
     nextPage = clampPage(nextPage, Math.max(1, entries.length));
     if (nextPage !== visiblePage) visiblePage = nextPage;
+    if (boundEntry) {
+      boundEntry.scrollTop = el.scrollTop;
+      boundEntry.visiblePage = nextPage;
+    }
     if (nextPage !== lastReportedPage) {
       lastReportedPage = nextPage;
       onPageChange?.(nextPage);
@@ -486,6 +577,7 @@
     stopRestoringByProgress();
     captureAnchor();
     fitMode = mode;
+    syncBoundEntryStyle();
   }
 
   function zoomBy(delta: number, clientX?: number, clientY?: number) {
@@ -494,6 +586,7 @@
     const base = effectiveScale || manualScale || 1;
     manualScale = clampPdfScale(base + delta);
     fitMode = 'manual';
+    syncBoundEntryStyle();
     void clientX;
     void clientY;
   }
@@ -503,12 +596,14 @@
     captureAnchor();
     manualScale = 1.0;
     fitMode = 'fit-width';
+    syncBoundEntryStyle();
   }
 
   function rotateClockwise() {
     stopRestoringByProgress();
     captureAnchor();
     rotation = (rotation + 90) % 360;
+    syncBoundEntryStyle();
   }
 
   function toggleCollapsed() {
@@ -554,22 +649,19 @@
     };
   });
 
-  // Load PDF document whenever `data` changes.
+  // Load PDF document whenever `data` changes (reusing a recent cached document when keyed).
   $effect(() => {
     const rawBuffer = data;
+    const key = cacheKey;
     const cachedMod = untrack(() => pdfjsMod);
     let cancelled = false;
     let loadingTask: ReturnType<PdfJsModule['getDocument']> | null = null;
     let loadedDoc: PdfDocumentProxy | null = null;
+    let loadedIntoCache = false;
     const token = ++dimToken;
     dimInFlight.clear();
 
-    loadingDoc = true;
     errorMsg = '';
-    pdfDoc = null;
-    numPages = 0;
-    baseDims = {};
-    defaultDims = null;
     restored = false;
     restoreApplied = false;
     restoreConvergenceCount = 0;
@@ -583,10 +675,47 @@
     }
     pendingJump = null;
     pendingAnchor = null;
-    viewportScrollTop = 0;
-    visiblePage = 1;
+    pendingCachedRestore = null;
     lastReportedPage = 1;
     lastReportedProgress = -1;
+
+    const cached = cacheGetPdfDocument(key, rawBuffer);
+    if (cached) {
+      const restoredVisiblePage = clampPage(cached.visiblePage, Math.max(1, cached.numPages));
+      pdfjsMod = cached.pdfjsMod;
+      pdfDoc = cached.doc;
+      numPages = cached.numPages;
+      baseDims = cached.baseDims;
+      defaultDims = cached.defaultDims;
+      fitMode = cached.fitMode;
+      manualScale = cached.manualScale;
+      rotation = cached.rotation;
+      viewportScrollTop = cached.scrollTop;
+      visiblePage = restoredVisiblePage;
+      pendingCachedRestore = { scrollTop: cached.scrollTop, visiblePage: restoredVisiblePage };
+      loadingDoc = false;
+      boundEntry = cached;
+      onNumPages?.(cached.numPages);
+      return () => {
+        cancelled = true;
+        if (boundEntry === cached) {
+          snapshotIntoEntry(cached);
+          cacheTouchPdfDocument(cached);
+          boundEntry = null;
+        }
+      };
+    }
+
+    loadingDoc = true;
+    pdfDoc = null;
+    numPages = 0;
+    baseDims = {};
+    defaultDims = null;
+    fitMode = 'fit-width';
+    manualScale = 1.0;
+    rotation = 0;
+    viewportScrollTop = 0;
+    visiblePage = 1;
 
     void (async () => {
       try {
@@ -640,6 +769,25 @@
         pdfDoc = doc;
         numPages = doc.numPages;
         onNumPages?.(doc.numPages);
+        if (key) {
+          const entry: CachedPdfDocument = {
+            key,
+            bytesLength: rawBuffer.byteLength,
+            pdfjsMod: mod,
+            doc,
+            numPages: doc.numPages,
+            baseDims,
+            defaultDims,
+            fitMode,
+            manualScale,
+            rotation,
+            scrollTop: 0,
+            visiblePage: 1
+          };
+          cachePutPdfDocument(entry);
+          loadedIntoCache = true;
+          boundEntry = entry;
+        }
       } catch (err) {
         if (cancelled) return;
         errorMsg = err instanceof Error ? `无法加载 PDF：${err.message}` : '无法加载原版 PDF 文件';
@@ -654,6 +802,13 @@
       cancelled = true;
       if (token === dimToken) dimToken += 1;
       dimInFlight.clear();
+      const entry = boundEntry;
+      if (entry) {
+        snapshotIntoEntry(entry);
+        cacheTouchPdfDocument(entry);
+        boundEntry = null;
+      }
+      if (loadedIntoCache) return;
       if (loadedDoc) {
         void loadedDoc.destroy().catch(() => {});
       } else if (loadingTask) {
@@ -763,12 +918,56 @@
     if (options.progressOnly) scheduleRestoreSettle();
   }
 
+  function applyCachedRestore(
+    el: HTMLElement,
+    entries: typeof layout.entries,
+    restore: { scrollTop: number; visiblePage: number }
+  ) {
+    if (entries.length === 0) return;
+    const vh = el.clientHeight || containerHeight || 600;
+    const lastEntry = entries[entries.length - 1];
+    const totalHeight = lastEntry ? lastEntry.top + lastEntry.height : layout.totalHeight;
+    const totalWithPadding = totalHeight + layoutPadding.top + layoutPadding.bottom;
+    const scrollHeight = el.scrollHeight > 0 ? Math.max(el.scrollHeight, totalWithPadding) : totalWithPadding;
+    const maxY = Math.max(0, scrollHeight - vh);
+    onProgrammaticScroll?.();
+    el.scrollTop = Math.max(0, Math.min(maxY, restore.scrollTop));
+    viewportScrollTop = el.scrollTop;
+    const resolvedPage = clampPage(
+      restore.visiblePage || pageAtReadingLine(entries, el.scrollTop, vh, layoutPadding.top, 0.35),
+      Math.max(1, entries.length)
+    );
+    visiblePage = resolvedPage;
+    lastReportedPage = resolvedPage;
+    if (resolvedPage !== untrack(() => page)) onPageChange?.(resolvedPage);
+    updateScrollMetrics();
+    expectedRestoreScrollTop = el.scrollTop;
+    lastRestoreLayoutKey = layoutSignature(entries, totalHeight);
+    restoreApplied = true;
+  }
+
   async function applyInitialRestore() {
     const el = viewportEl;
     if (!el) return;
     await tick();
     let entries = layout.entries;
     if (entries.length === 0) return;
+    const cachedRestore = pendingCachedRestore;
+    if (cachedRestore) {
+      pendingCachedRestore = null;
+      restoringByProgress = false;
+      restoreTargetProgress = 0;
+      applyCachedRestore(el, entries, cachedRestore);
+      requestAnimationFrame(() => {
+        syncFromScroll();
+        if (pendingJump !== null) {
+          const target = pendingJump;
+          pendingJump = null;
+          jumpToPage(target);
+        }
+      });
+      return;
+    }
     const progress = untrack(() => initialProgress);
     const wantsProgress = Number.isFinite(progress) && progress > 0.001;
     const doc = untrack(() => pdfDoc);
@@ -1031,6 +1230,10 @@
   }
 
   onDestroy(() => {
+    if (boundEntry) {
+      snapshotIntoEntry(boundEntry);
+      cacheTouchPdfDocument(boundEntry);
+    }
     if (scrollHideTimer) clearTimeout(scrollHideTimer);
     if (hintTimer) clearTimeout(hintTimer);
     if (wheelResetTimer) clearTimeout(wheelResetTimer);

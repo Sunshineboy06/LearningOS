@@ -1,7 +1,9 @@
 <script lang="ts">
   import Icon from '../../Icon.svelte';
   import { AnimatedList } from '../../motion';
-  import type { IceToolStep } from '../../../lib';
+  import StudyToolTrail from '../../agent/StudyToolTrail.svelte';
+  import { mergeToolEvents, runningLabel } from '../../agent/toolEvents';
+  import type { IceToolStep, StudyToolEvent } from '../../../lib';
   import {
     formatIceDuration,
     iceDetailText,
@@ -18,6 +20,8 @@
 
   interface Props {
     steps: IceToolStep[];
+    /** Optional legacy study-agent tool events unified into the same collapsible trail. */
+    toolEvents?: StudyToolEvent[];
     /** Thinking/reasoning text captured from reasoning models for this turn. */
     reasoning?: string;
     /** True while the surrounding turn is still running. */
@@ -27,18 +31,34 @@
     onPreviewFile?: (path: string) => void;
   }
 
-  let { steps, reasoning = '', running = false, defaultOpen = false, class: className = '', onPreviewFile }: Props = $props();
+  let {
+    steps,
+    toolEvents = [],
+    reasoning = '',
+    running = false,
+    defaultOpen = false,
+    class: className = '',
+    onPreviewFile
+  }: Props = $props();
 
   let userOpen = $state<boolean | null>(null);
   let counts = $derived(iceStepCounts(steps));
-  let hasProblem = $derived(counts.error > 0 || counts.cancelled > 0);
+  let mergedToolEvents = $derived(mergeToolEvents(toolEvents));
+  let toolRunningItem = $derived(mergedToolEvents.find((item) => item.state === 'running'));
+  let toolDoneCount = $derived(mergedToolEvents.filter((item) => item.state === 'done').length);
+  let toolFailedCount = $derived(
+    mergedToolEvents.filter((item) => item.state === 'failed' || item.state === 'cancelled').length
+  );
+  let hasProblem = $derived(counts.error > 0 || counts.cancelled > 0 || toolFailedCount > 0);
   let autoOpen = $derived(defaultOpen || running || hasProblem);
   let open = $derived(userOpen ?? autoOpen);
   let reasoningText = $derived.by(() => {
     const raw = reasoning ?? '';
     return raw.trim() ? iceDetailText(raw, 24000) : '';
   });
-  let hasContent = $derived(steps.length > 0 || reasoningText.length > 0 || running);
+  let hasContent = $derived(
+    steps.length > 0 || mergedToolEvents.length > 0 || reasoningText.length > 0 || running
+  );
   let currentStep = $derived(steps.find((s) => s.status === 'running') ?? [...steps].reverse().find((s) => s.status === 'running' || s.status === 'error'));
   let reasoningEl = $state<HTMLElement | null>(null);
   let now = $state(Date.now());
@@ -105,6 +125,12 @@
         const activity = activeVisible && currentStep?.status === 'running' ? iceStepActivity(currentStep) : '';
         return `正在调用能力 · 已完成 ${counts.done}/${counts.total} 步${activity ? ' · ' + activity : ''}`;
       }
+      if (toolRunningItem) {
+        return `${runningLabel(toolRunningItem)}${mergedToolEvents.length > 1 ? ` · 共 ${mergedToolEvents.length} 步` : ''}`;
+      }
+      if (mergedToolEvents.length > 0) {
+        return `正在处理 · 已完成 ${toolDoneCount}/${mergedToolEvents.length} 步`;
+      }
       return '正在思考…';
     }
     if (counts.total > 0) {
@@ -112,6 +138,12 @@
         return `执行步骤 · ${counts.done}/${counts.total} 完成${counts.error > 0 ? ` · ${counts.error} 步未完成` : ''}${counts.cancelled > 0 ? ` · ${counts.cancelled} 步已取消` : ''}`;
       }
       return `已完成 ${counts.done} 步${elapsedMs > 0 ? ' · 工具耗时 ' + formatIceDuration(elapsedMs) : ''}`;
+    }
+    if (mergedToolEvents.length > 0) {
+      if (toolFailedCount > 0) {
+        return `执行步骤 · ${toolDoneCount}/${mergedToolEvents.length} 完成 · ${toolFailedCount} 项未完成`;
+      }
+      return `已完成 ${toolDoneCount} 步`;
     }
     return reasoningText ? '思考过程' : '正在思考…';
   });
@@ -127,7 +159,7 @@
   >
     <summary class="ice-step-summary">
       <span class="step-summary-icon" aria-hidden="true">
-        {#if running || counts.running > 0}
+        {#if running || counts.running > 0 || Boolean(toolRunningItem)}
           <span class="step-spin"></span>
         {:else if hasProblem}
           <Icon name="question" size={12} />
@@ -177,6 +209,10 @@
             {#snippet children(step, _index)}
               {@const progressText = iceStepProgressText(step)}
               {@const filePath = filePathOf(step)}
+              {@const primaryLabel = step.status === 'running' ? iceStepAction(step) : step.status === 'done' ? iceStepDoneLabel(step) : step.title || step.name || 'Ice 步骤'}
+              {@const showSecondaryTitle = Boolean(step.title && step.title !== primaryLabel && step.title.length <= 32)}
+              {@const argsText = iceStepArgsText(step)}
+              {@const resultText = iceStepResultText(step)}
               <div class="ice-step-row is-{step.status}" data-step-status={step.status}>
                 <div class="ice-step-head">
                   <span class="step-icon" aria-hidden="true">
@@ -190,8 +226,8 @@
                       <Icon name="close" size={12} />
                     {/if}
                   </span>
-                  <span class="step-title">{step.status === 'running' ? iceStepAction(step) : step.status === 'done' ? iceStepDoneLabel(step) : step.title || step.name || 'Ice 步骤'}</span>
-                  {#if step.title && step.title !== (step.status === 'running' ? iceStepAction(step) : step.status === 'done' ? iceStepDoneLabel(step) : step.title)}
+                  <span class="step-title">{primaryLabel}</span>
+                  {#if showSecondaryTitle}
                     <span class="step-name">{step.title}</span>
                   {/if}
                   {#if step.status === 'error' || step.status === 'cancelled'}
@@ -217,37 +253,30 @@
                 {#if iceStepSummary(step) && step.status !== 'running'}
                   <span class="step-detail">{iceStepSummary(step)}</span>
                 {/if}
-                {#if step.status === 'running' || step.status === 'error'}
-                  {#if iceStepArgsText(step) || iceStepResultText(step)}
-                    <div class="step-block">
-                      {#if iceStepArgsText(step)}
-                        <span class="step-block-label">调用参数</span>
-                        <pre class="step-pre">{iceStepArgsText(step)}</pre>
-                      {/if}
-                      {#if iceStepResultText(step)}
-                        <span class="step-block-label">返回结果</span>
-                        <pre class="step-pre">{iceStepResultText(step)}</pre>
-                      {/if}
-                    </div>
-                  {/if}
-                {:else if iceStepArgsText(step) || iceStepResultText(step)}
+                {#if argsText || resultText}
                   <details class="step-raw">
                     <summary>查看调用详情</summary>
                     <div class="step-block">
-                    {#if iceStepArgsText(step)}
-                      <span class="step-block-label">调用参数</span>
-                      <pre class="step-pre">{iceStepArgsText(step)}</pre>
-                    {/if}
-                    {#if iceStepResultText(step)}
-                      <span class="step-block-label">返回结果</span>
-                      <pre class="step-pre">{iceStepResultText(step)}</pre>
-                    {/if}
+                      {#if argsText}
+                        <span class="step-block-label">调用参数</span>
+                        <pre class="step-pre">{argsText}</pre>
+                      {/if}
+                      {#if resultText}
+                        <span class="step-block-label">返回结果</span>
+                        <pre class="step-pre">{resultText}</pre>
+                      {/if}
                     </div>
                   </details>
                 {/if}
               </div>
             {/snippet}
           </AnimatedList>
+        </section>
+      {/if}
+
+      {#if mergedToolEvents.length > 0}
+        <section class="ice-process-section ice-study-tools" data-process-section="study-tools" aria-label="学习动作过程">
+          <StudyToolTrail events={toolEvents} />
         </section>
       {/if}
     </div>
@@ -349,6 +378,7 @@
     animation: process-fade-in 180ms ease-out;
   }
   .ice-step-row.is-running { border-color: color-mix(in srgb, var(--green-700) 26%, var(--rule)); }
+  .ice-step-row.is-error { border-color: color-mix(in srgb, var(--warn, #b45309) 26%, var(--rule)); background: color-mix(in srgb, var(--warn-wash, #fff4e5) 35%, var(--paper)); }
   @keyframes process-fade-in {
     from { opacity: 0; transform: translateY(3px); }
     to { opacity: 1; transform: translateY(0); }
@@ -358,9 +388,15 @@
   .step-icon { flex: none; width: 15px; height: 15px; display: inline-grid; place-items: center; color: var(--green-700); }
   .ice-step-row.is-error .step-icon, .ice-step-row.is-cancelled .step-icon { color: var(--ink-3); }
   .step-title { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+  .step-name { font-size: 10.5px; color: var(--ink-3); padding: 0 6px; border-radius: 99px; background: var(--paper-2); }
   .step-duration { flex: none; color: var(--ink-3); font-variant-numeric: tabular-nums; }
-  .step-status { flex: none; font-size: 10.5px; font-weight: 600; color: var(--danger, #b42318); }
-  .ice-step-row.is-cancelled .step-status { color: var(--ink-3); }
+  .step-status {
+    flex: none; padding: 0 6px; border-radius: 99px;
+    background: color-mix(in srgb, var(--warn, #b45309) 12%, var(--paper-2));
+    font-size: 10.5px; font-weight: 600; line-height: 1.55; color: var(--warn, #9a4a17);
+  }
+  .ice-step-row.is-cancelled .step-status { background: var(--paper-2); color: var(--ink-3); }
+  .ice-study-tools :global(.tool-trail) { margin: 0; border: 0; background: transparent; padding: 2px 0 0; }
   .step-preview-btn {
     margin-left: auto; display: inline-flex; align-items: center; gap: 3px;
     padding: 1px 7px; border: 1px solid color-mix(in srgb, var(--green-700) 28%, var(--rule));

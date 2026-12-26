@@ -19,7 +19,7 @@ beforeEach(() => {
   lib.setAiSettings(settings);
   model();
 });
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); lib.setIcePageContext(context); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); lib.setIcePageContext(context); lib.setIceFileBackend(); });
 
 it('streams native function fragments and returns a correlated receipt with usage', async () => {
   const chunks = [
@@ -34,7 +34,41 @@ it('streams native function fragments and returns a correlated receipt with usag
   expect(requests[0].tools.some((t: any) => t.function.name === 'ice__current_context')).toBe(true);
   expect(requests[1].messages.at(-1)).toMatchObject({ role: 'tool', tool_call_id: 'tc' });
   expect(JSON.parse(requests[1].messages.at(-1).content)).toMatchObject({ ok: true, data: context });
-  expect(events.map(e => e.type)).toEqual(['thinking', 'step', 'step', 'thinking', 'delta', 'done']);
+  expect(events.map(e => e.type)).toEqual(['thinking', 'step', 'step', 'step', 'thinking', 'delta', 'done']);
+});
+
+it('emits a preparing step when a tool name appears and throttles argument progress', async () => {
+  const args = JSON.stringify({ path: '讲义.md', content: '讲义正文内容'.repeat(300) });
+  const head = args.slice(0, 40);
+  const rest = args.slice(head.length);
+  const chunkSize = Math.ceil(rest.length / 24);
+  const chunks = [
+    'data: ' + JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'call_prep', function: { name: 'files__write', arguments: head } }] } }] }) + '\n\n',
+    ...Array.from({ length: Math.ceil(rest.length / chunkSize) }, (_, i) =>
+      'data: ' + JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: rest.slice(i * chunkSize, (i + 1) * chunkSize) } }] } }] }) + '\n\n'
+    ),
+    'data: ' + JSON.stringify({ choices: [{ delta: {}, finish_reason: 'tool_calls' }] }) + '\n\n',
+    'data: [DONE]\n\n'
+  ].join('');
+  model(new Response(chunks, { headers: { 'content-type': 'text/event-stream' } }), message('完成'));
+  const events: lib.IceStreamEvent[] = [];
+  const out = await lib.runIceTurn({
+    content: '写讲义', context, sessionId: 'prep-progress', onEvent: e => events.push(e),
+    ui: async () => ({ ok: true, approved: false })
+  });
+  expect(out.steps).toHaveLength(1);
+  const prepIndex = events.findIndex(e => e.type === 'step' && e.step.status === 'running' && e.step.name === 'files.write' && Boolean(e.step.progress?.label));
+  expect(prepIndex).toBeGreaterThan(0);
+  const prep = events[prepIndex];
+  if (prep.type !== 'step') throw new Error('expected preparing step');
+  expect(prep.step.id).toBe('call_prep');
+  expect(prep.step.progress?.label).toMatch(/正在撰写讲义.*已生成 \d+ 字/);
+  const dispatchIndex = events.findIndex((e, i) => i > prepIndex && e.type === 'step' && e.step.id === 'call_prep' && Boolean(e.step.args));
+  const preparingEvents = dispatchIndex > 0 ? events.slice(prepIndex, dispatchIndex) : events.slice(prepIndex);
+  const progress = preparingEvents.flatMap(e => e.type === 'step_progress' && e.id === 'call_prep' ? [e.progress.label ?? ''] : []);
+  expect(progress.length).toBeGreaterThan(0);
+  expect(progress.length).toBeLessThan(24);
+  expect(progress.at(-1)).toContain(`已生成 ${args.length} 字`);
 });
 
 it('keeps staged progress notes in the final reply and separates stages', async () => {
@@ -154,7 +188,9 @@ it('streams the raw answer live, then replaces it if review repairs math or garb
   const out = await lib.runIceTurn({ content: '讲讲公式', context, onEvent: e => events.push(e) });
   expect(out.ok).toBe(true);
   expect(out.content).toBe('结论：公式 $\\frac{1}{2}$，还有正常文字。');
-  expect(events.map(e => e.type)).toEqual(['thinking', 'delta', 'replace', 'done']);
+  expect(events.map(e => e.type)).toEqual(['thinking', 'delta', 'step', 'step', 'replace', 'done']);
+  const reviewStatus = events.find(e => e.type === 'step' && e.step.progress?.label === '正在校验公式/图示');
+  expect(reviewStatus).toBeTruthy();
   const delta = events.find(e => e.type === 'delta');
   expect(delta && delta.type === 'delta' ? delta.delta : '').toBe('结论：公式写成了 \\frac{1}{2}，还有 \uFFFD 乱码。');
   const replaced = events.find(e => e.type === 'replace');
@@ -162,6 +198,42 @@ it('streams the raw answer live, then replaces it if review repairs math or garb
   expect(out.content).not.toContain('\uFFFD');
   expect(requests).toHaveLength(2);
   expect(requests[1].messages[0].content).toContain('审核');
+});
+
+it('skips heavy review on staged progress notes before tool calls', async () => {
+  model(
+    message('我先检查公式 $\\badcmd{x}$，然后读取页面。', [native('ice__current_context', {})]),
+    message('读取完成。')
+  );
+  const out = await lib.runIceTurn({ content: '读取页面', context });
+  expect(out.ok).toBe(true);
+  expect(requests).toHaveLength(2);
+  expect(out.content).toBe('我先检查公式 $\\badcmd{x}$，然后读取页面。\n\n读取完成。');
+});
+
+it('keeps a streamed answer visible instead of erasing it when a write claim needs retry', async () => {
+  const space = await lib.createSpace({ name: '旧名字', category: 'math' });
+  const longReply = '## 课程说明\n\n' + '这是一段完整的课程介绍正文。'.repeat(40) + '\n\n已为你改好课程名称。';
+  const pieces = longReply.match(/.{1,40}/gs) ?? [longReply];
+  const body = pieces.map(piece => 'data: ' + JSON.stringify({ choices: [{ delta: { content: piece } }] }) + '\n\n').join('') + 'data: [DONE]\n\n';
+  model(
+    new Response(body, { headers: { 'content-type': 'text/event-stream' } }),
+    message('', [native('courses__update', { spaceId: space.id, name: '新名字' })]),
+    message('已修改为「新名字」。')
+  );
+  const events: lib.IceStreamEvent[] = [];
+  const out = await lib.runIceTurn({ content: '把课程名字改成新名字', context, onEvent: e => events.push(e) });
+  expect(out.ok).toBe(true);
+  expect(await lib.getSpace(space.id)).toMatchObject({ name: '新名字' });
+  expect(out.content).toContain('这是一段完整的课程介绍正文。');
+  expect(out.content).toContain('已修改为「新名字」。');
+  let visible = '';
+  for (const event of events) {
+    if (event.type === 'delta') visible += event.delta;
+    else if (event.type === 'replace') visible = event.text;
+  }
+  expect(visible).toContain('这是一段完整的课程介绍正文。');
+  expect(visible).toContain('已修改为「新名字」。');
 });
 
 it('falls back on unsupported tools, preserving context and serial UI receipts', async () => {
@@ -843,6 +915,81 @@ it('runs consecutive read-only calls in parallel even when mixed with a trailing
   expect(maxConcurrentReads).toBe(2);
   expect(order.indexOf('start:courses.create')).toBeGreaterThan(order.indexOf('end:courses.list'));
   expect(order.indexOf('start:courses.create')).toBeGreaterThan(order.indexOf('end:exam.list_plans'));
+});
+
+it('isolates progress callbacks across concurrent dispatches', async () => {
+  const events: lib.IceStreamEvent[] = [];
+  const runtime = new lib.IceRuntime({ onEvent: (event) => events.push(event) });
+  let active = 0;
+  let maxActive = 0;
+  await runtime.batch([
+    { id: 'p1', name: 'courses.list', args: {} },
+    { id: 'p2', name: 'exam.list_plans', args: {} }
+  ], async (call, onProgress) => {
+    active++;
+    maxActive = Math.max(maxActive, active);
+    await new Promise((resolve) => setTimeout(resolve, call.id === 'p1' ? 15 : 1));
+    onProgress({ label: `进度:${call.name}` });
+    active--;
+    return { ok: true, data: {} };
+  });
+  expect(maxActive).toBe(2);
+  const progress = events.filter((event): event is Extract<lib.IceStreamEvent, { type: 'step_progress' }> => event.type === 'step_progress');
+  expect(progress.map((event) => [event.id, event.progress.label]).sort()).toEqual([
+    ['p1', '进度:courses.list'],
+    ['p2', '进度:exam.list_plans']
+  ]);
+  expect(runtime.steps.map((step) => [step.id, step.progress?.label]).sort()).toEqual([
+    ['p1', '进度:courses.list'],
+    ['p2', '进度:exam.list_plans']
+  ]);
+});
+
+it('keeps file tool progress attached to its own step when reads run in parallel', async () => {
+  const files = new Map([['a.md', '甲文件内容'], ['b.md', '乙文件内容']]);
+  lib.setIceFileBackend({
+    read: async (path) => {
+      await new Promise((resolve) => setTimeout(resolve, path === 'a.md' ? 20 : 1));
+      return files.get(path) ?? null;
+    },
+    compareAndWrite: async () => false
+  });
+  const events: lib.IceStreamEvent[] = [];
+  const opts: lib.IceExecutionOptions = { sessionId: 'progress-session', onEvent: (event) => events.push(event) };
+  const runtime = new lib.IceRuntime(opts);
+  const { adapt } = await import('./gateway');
+  const results = await runtime.batch([
+    { id: 'a', name: 'files.read', args: { path: 'a.md' } },
+    { id: 'b', name: 'files.read', args: { path: 'b.md' } }
+  ], (call) => adapt(call, opts));
+  expect(results.every((result) => result.ok)).toBe(true);
+  const progress = events.filter((event): event is Extract<lib.IceStreamEvent, { type: 'step_progress' }> => event.type === 'step_progress');
+  expect(progress.find((event) => event.id === 'a')?.progress.label).toContain('a.md');
+  expect(progress.find((event) => event.id === 'b')?.progress.label).toContain('b.md');
+  expect(progress.find((event) => event.id === 'a')?.progress.label).not.toContain('b.md');
+  expect(Object.hasOwn(opts, 'onProgress')).toBe(false);
+});
+
+it('does not parallelize browser page actions or opening the study browser', async () => {
+  const runtime = new lib.IceRuntime();
+  const order: string[] = [];
+  let active = 0;
+  let maxActive = 0;
+  await runtime.batch([
+    { id: 'c1', name: 'browser.click', args: { ref: 'e1' } },
+    { id: 'c2', name: 'browser.click', args: { ref: 'e2' } },
+    { id: 'o1', name: 'library.open_in_browser', args: { url: 'https://example.com' } }
+  ], async (call) => {
+    active++;
+    maxActive = Math.max(maxActive, active);
+    order.push(`start:${call.id}`);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    order.push(`end:${call.id}`);
+    active--;
+    return { ok: true, data: {} };
+  });
+  expect(maxActive).toBe(1);
+  expect(order).toEqual(['start:c1', 'end:c1', 'start:c2', 'end:c2', 'start:o1', 'end:o1']);
 });
 
 it('does not falsely trigger write-claim retry on pure how-to questions', async () => {

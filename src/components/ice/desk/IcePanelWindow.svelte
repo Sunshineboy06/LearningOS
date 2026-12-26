@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import Icon from '../../Icon.svelte';
   import IceAvatar from '../avatar/IceAvatar.svelte';
   import type { IceAvatarState } from '../avatar/iceAvatarMachine';
@@ -78,6 +78,7 @@
   let input = $state('');
   let inputEl = $state<HTMLTextAreaElement | null>(null);
   let logEl = $state<HTMLElement | null>(null);
+  let followFrame: number | null = null;
   let submitting = $state(false);
   let stopRequested = $state(false);
   let copied = $state(false);
@@ -472,6 +473,22 @@
     if (el) el.scrollTop = el.scrollHeight;
   }
 
+  function scheduleFollowLatest() {
+    if (followFrame !== null) return;
+    followFrame = requestAnimationFrame(() => {
+      followFrame = null;
+      if (!stickToBottom) return;
+      const el = logEl;
+      if (el) el.scrollTop = el.scrollHeight;
+    });
+  }
+
+  function cancelFollowLatest() {
+    if (followFrame === null) return;
+    cancelAnimationFrame(followFrame);
+    followFrame = null;
+  }
+
   $effect(() => {
     void turn?.assistantText;
     void turn?.phase;
@@ -479,10 +496,11 @@
     void snapshot?.sessionId;
     void snapshot?.messages?.length;
     if (!stickToBottom) return;
-    void tick().then(() => {
-      const el = logEl;
-      if (el) el.scrollTop = el.scrollHeight;
-    });
+    scheduleFollowLatest();
+  });
+
+  onDestroy(() => {
+    cancelFollowLatest();
   });
 
   $effect(() => {

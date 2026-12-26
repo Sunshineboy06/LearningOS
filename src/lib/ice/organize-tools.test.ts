@@ -258,7 +258,8 @@ describe('Ice organize tools (library / notes / wrongs / files)', () => {
     const search2 = await run('files.search', { query: '连续' });
     expect(search2.ok).toBe(true);
     if (search2.ok) expect((search2.data as { total: number }).total).toBeGreaterThan(0);
-    expect(approvals).toBe(1);
+    // One session write approval, plus one explicit confirmation per files.undo call.
+    expect(approvals).toBe(4);
   });
 
   it('rejects path traversal and unauthorized writes', async () => {

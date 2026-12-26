@@ -36,6 +36,25 @@ const MAX_ARTICLES = 12;
 const MAX_LESSONS = 400;
 const PER_DOC = 2;
 const CHUNK_CHARS = 600;
+const MATERIAL_READ_CONCURRENCY = 4;
+
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<R>
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (true) {
+      const index = next++;
+      if (index >= items.length) return;
+      results[index] = await worker(items[index], index);
+    }
+  });
+  await Promise.all(runners);
+  return results;
+}
 
 /** Splits Markdown / plain text into paragraph-sized pieces; long paragraphs become windows. */
 export function splitParagraphs(text: string): string[] {
@@ -163,8 +182,9 @@ export async function openEvidence(ctx: EvidenceContext, includeCourseMaterials 
       chunks.push(...lessonChunks(lesson, byLesson.get(lesson.id) ?? [], prefix, lesson.id === currentLesson ? 1.3 : 1));
     }
   }
-  for (const article of articles) {
-    for (const c of await loadRetrievalChunks(article.id)) {
+  const articleChunks = await mapWithConcurrency(articles, MATERIAL_READ_CONCURRENCY, (article) => loadRetrievalChunks(article.id));
+  articles.forEach((article, index) => {
+    for (const c of articleChunks[index]) {
       const isOpen = article.id === ctx.articleId;
       const onPage = isOpen && ctx.page !== undefined && c.page === ctx.page;
       chunks.push({
@@ -176,7 +196,7 @@ export async function openEvidence(ctx: EvidenceContext, includeCourseMaterials 
         ...(c.blockIndex !== undefined ? { blockIndex: c.blockIndex } : {})
       });
     }
-  }
+  });
   return {
     titles: [...articles.map(a => a.title), ...lessons.map(l => l.title)],
     search: (query: string, topK: number) => rank(chunks, ctx, query, topK)
@@ -236,8 +256,9 @@ export async function openCourseEvidence(spaceId: string) {
       chunks.push(...lessonChunks(lesson, byLesson.get(lesson.id) ?? [], prefix, 1));
     }
   }
-  for (const article of courseMaterials) {
-    for (const c of await loadRetrievalChunks(article.id)) {
+  const materialChunks = await mapWithConcurrency(courseMaterials, MATERIAL_READ_CONCURRENCY, (article) => loadRetrievalChunks(article.id));
+  courseMaterials.forEach((article, index) => {
+    for (const c of materialChunks[index]) {
       chunks.push({
         source: 'material',
         text: c.text,
@@ -249,7 +270,7 @@ export async function openCourseEvidence(spaceId: string) {
         ...(c.blockIndex !== undefined ? { blockIndex: c.blockIndex } : {})
       });
     }
-  }
+  });
   return {
     space,
     search: (query: string, topK: number) => rank(chunks, {}, query, topK)

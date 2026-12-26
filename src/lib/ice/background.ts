@@ -32,7 +32,6 @@ const MAX_AHEAD_MS = 366 * 24 * 60 * 60 * 1000;
 
 const ok = (data: unknown): IceToolResult => ({ ok: true, data });
 const runningControllers = new Map<string, AbortController>();
-let ticking = false;
 let runnerTimer: ReturnType<typeof setInterval> | undefined;
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
@@ -86,13 +85,23 @@ async function updateTasks(mutator: (tasks: IceBackgroundTask[]) => IceBackgroun
   return next;
 }
 
-async function putTask(task: IceBackgroundTask): Promise<void> {
-  await updateTasks((tasks) => {
-    const index = tasks.findIndex((item) => item.id === task.id);
-    if (index >= 0) tasks[index] = task;
-    else tasks.push(task);
-    return tasks;
+async function recoverInterruptedTasks(): Promise<void> {
+  const interrupted: IceBackgroundTask[] = [];
+  const now = Date.now();
+  const message = '上次运行中断，请核对任务进度后再决定是否重新安排。';
+  await db.transaction('rw', db.metadata, async () => {
+    const tasks = await readTasks();
+    for (const task of tasks) {
+      // A previous run may already have performed writes. Never replay it automatically.
+      if (task.status !== 'running' || runningControllers.has(task.id)) continue;
+      task.status = 'failed';
+      task.updatedAt = task.finishedAt = now;
+      task.error = message;
+      interrupted.push(task);
+    }
+    if (interrupted.length) await writeTasks(tasks);
   });
+  await Promise.all(interrupted.map(task => addTaskNotification(task, false, message)));
 }
 
 export async function listBackgroundTasks(): Promise<IceBackgroundTask[]> {
@@ -161,10 +170,23 @@ async function addTaskNotification(task: IceBackgroundTask, success: boolean, de
 }
 
 async function runBackgroundTask(task: IceBackgroundTask): Promise<void> {
+  if (runningControllers.has(task.id)) return;
+  const controller = new AbortController();
+  runningControllers.set(task.id, controller);
+  try {
+    await claimAndRunTask(task, controller);
+  } finally {
+    runningControllers.delete(task.id);
+  }
+}
+
+async function claimAndRunTask(task: IceBackgroundTask, controller: AbortController): Promise<void> {
   const startedAt = Date.now();
-  const marked = await updateTasks((tasks) => {
+  let claimed = false;
+  await updateTasks((tasks) => {
     const current = tasks.find((item) => item.id === task.id);
     if (!current || current.status !== 'scheduled') return tasks;
+    claimed = true;
     current.status = 'running';
     current.startedAt = startedAt;
     current.updatedAt = startedAt;
@@ -173,43 +195,48 @@ async function runBackgroundTask(task: IceBackgroundTask): Promise<void> {
     delete current.finishedAt;
     return tasks;
   });
-  const running = marked.find((item) => item.id === task.id);
-  if (!running || running.status !== 'running') return;
+  if (!claimed) return;
 
-  const controller = new AbortController();
-  runningControllers.set(task.id, controller);
-  const timer = setTimeout(() => controller.abort(), MAX_RUN_MS);
+  const { signal } = controller;
+  const timeout = new Error('后台任务执行超时（10 分钟）');
+  const timer = setTimeout(() => controller.abort(timeout), MAX_RUN_MS);
   let resultText = '';
   let errorText = '';
   try {
-    const { runIceTurn } = await import('./turn');
-    const out = await runIceTurn({
-      content: task.prompt,
-      context: { page: 'ice', route: '#/ice', title: 'Ice' },
-      sessionId: task.id,
-      signal: controller.signal
+    signal.throwIfAborted();
+    const stopped = new Promise<never>((_, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
     });
+    const turn = import('./turn').then(({ runIceTurn }) => {
+      signal.throwIfAborted();
+      return runIceTurn({
+        content: task.prompt,
+        context: { page: 'ice', route: '#/ice', title: 'Ice' },
+        sessionId: task.id,
+        ui: async () => ({ ok: false, approved: false }),
+        signal
+      });
+    });
+    const out = await Promise.race([turn, stopped]);
     if (out.ok) resultText = out.content.trim();
     else errorText = out.error?.message || out.content.trim() || '后台任务未完成';
   } catch (error) {
     errorText = error instanceof Error && error.message ? error.message : '后台任务执行失败';
   } finally {
     clearTimeout(timer);
-    runningControllers.delete(task.id);
   }
 
   const finishedAt = Date.now();
-  const cancelled = controller.signal.aborted;
+  const timedOut = signal.reason === timeout;
+  if (timedOut) errorText = timeout.message;
   let finished: IceBackgroundTask | undefined;
   await updateTasks((tasks) => {
     const current = tasks.find((item) => item.id === task.id);
-    if (!current) return tasks;
-    if (current.status === 'cancelled' || cancelled) {
+    if (current?.status !== 'running') return tasks;
+    if (signal.aborted && !timedOut) {
       current.status = 'cancelled';
       current.updatedAt = finishedAt;
       current.finishedAt = finishedAt;
-      if (resultText) current.result = resultText.slice(0, MAX_RESULT_CHARS);
-      finished = { ...current };
       return tasks;
     }
     const success = !errorText && Boolean(resultText);
@@ -226,27 +253,18 @@ async function runBackgroundTask(task: IceBackgroundTask): Promise<void> {
     finished = { ...current };
     return tasks;
   });
-  if (finished && finished.status !== 'cancelled') {
+  if (finished) {
     await addTaskNotification(finished, finished.status === 'done', finished.result ?? finished.error ?? '');
   }
 }
 
-/** Runs every scheduled task whose time has arrived. Safe to call repeatedly (single-flight). */
+/** Single-flight per task, so a slow turn cannot block the next tick. */
 export async function tickIceBackgroundTasks(now = Date.now()): Promise<IceBackgroundTask[]> {
-  if (ticking) return readTasks();
-  ticking = true;
-  try {
-    const tasks = await readTasks();
-    const due = tasks
-      .filter((task) => task.status === 'scheduled' && task.runAt <= now)
-      .sort((a, b) => a.runAt - b.runAt);
-    for (const task of due) {
-      await runBackgroundTask(task);
-    }
-    return readTasks();
-  } finally {
-    ticking = false;
-  }
+  const due = (await readTasks())
+    .filter((task) => task.status === 'scheduled' && task.runAt <= now)
+    .sort((a, b) => a.runAt - b.runAt);
+  await Promise.all(due.map(runBackgroundTask));
+  return readTasks();
 }
 
 export async function cancelBackgroundTask(id: string): Promise<IceBackgroundTask | undefined> {
@@ -271,7 +289,7 @@ export function startIceBackgroundRunner(): () => void {
     clearInterval(runnerTimer);
     runnerTimer = undefined;
   }
-  void tickIceBackgroundTasks().catch(() => {});
+  void recoverInterruptedTasks().catch(() => {}).then(() => tickIceBackgroundTasks()).catch(() => {});
   runnerTimer = setInterval(() => {
     void tickIceBackgroundTasks().catch(() => {});
   }, TICK_MS);

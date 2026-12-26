@@ -88,7 +88,7 @@ describe('ExamPrepView new-user exam prep', () => {
     expect(body()).toContain('添加第一道题');
     expect(body()).toContain('导入往年卷');
     expect(body()).not.toContain('开始诊断测试');
-    expect(document.querySelector('.stages')).toBeNull();
+    expect(document.querySelector('.stages')).not.toBeNull();
     // No AI configured: companion collapsed by default, manual Ice entry remains.
     expect(document.querySelector('.companion')).toBeNull();
     expect(hasButton('问 Ice')).toBe(true);
@@ -139,6 +139,35 @@ describe('ExamPrepView new-user exam prep', () => {
     expect(body()).toContain('只做了 1 道题');
     expect(body()).not.toContain('薄弱知识点');
     expect(props.onGoSettings).not.toHaveBeenCalled();
+  });
+
+  it('keeps the five stage entries for an empty question bank and lets note-only students open 考前冲刺', async () => {
+    const space = await lib.createSpace({ name: '笔记冲刺课', category: 'math' });
+    await lib.createArticle({
+      title: '课堂笔记',
+      kind: 'text',
+      spaceId: space.id,
+      blocks: [{ type: 'p', text: '极限的定义与性质，连续与可导的关系。' }],
+      sourceType: 'notes'
+    });
+    const plan = await lib.createExamPlan({
+      title: '笔记期末',
+      date: '2099-01-08',
+      spaceIds: [space.id],
+      scopeText: '第一章'
+    });
+    mountPlan(plan.id);
+    await wait(() => expect(body()).toContain('这场考试还没有可用的题'));
+    expect(document.querySelectorAll('.stages .stage')).toHaveLength(5);
+    const finalStage = Array.from(document.querySelectorAll<HTMLButtonElement>('.stages .stage')).find(
+      (b) => b.textContent?.includes('考前冲刺')
+    );
+    expect(finalStage).toBeTruthy();
+    finalStage!.click();
+    await wait(() => expect(body()).toContain('考前一晚复习清单'));
+    expect(document.querySelector('[data-tour="exam-precap"]')).not.toBeNull();
+    expect(body()).toContain('没有题库也能按课堂笔记与资料整理考前清单');
+    expect((await lib.getExamPlan(plan.id))?.stage).toBe('final');
   });
 
   it('auto-includes unassigned manual questions in a lesson-limited exam and keeps the question in the course bank', async () => {

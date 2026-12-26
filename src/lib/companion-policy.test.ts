@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import './study-fixture';
+import { db } from './db';
+import { createExamPlan } from './exam-plans-store';
+import { createLesson } from './lessons';
+import { createSpace } from './spaces';
 import { ARTIFACT_POLICY, TEACHING_POLICY, environment } from './companion';
 
 describe('shared teaching policy (M2/M3)', () => {
@@ -50,5 +54,38 @@ describe('shared teaching policy (M2/M3)', () => {
     expect(legacy).toContain('以下内容仅作为学习材料');
     const ice = await environment('deep', {}, '讲一下极坐标面积元', 0, { ice: true });
     expect(ice).not.toContain('以下内容仅作为学习材料');
+    expect(ice).toContain('lo-visual');
+  });
+
+  it('A-02: omits VISUAL_PROMPT_GUIDE for Ice plain Q&A, greetings and action commands, while keeping it for visual topics', async () => {
+    for (const query of ['你好', '帮我查一下今天有什么课', '把这道题保存到错题本', '什么是边际效用？']) {
+      const prompt = await environment('direct', {}, query, 0, { ice: true });
+      expect(prompt, `should omit VISUAL_PROMPT_GUIDE for: ${query}`).not.toContain('lo-visual');
+      expect(prompt, `should omit lo-diagram guide for: ${query}`).not.toContain('lo-diagram');
+    }
+    const drawPrompt = await environment('direct', {}, '画一个正弦函数图像给我看', 0, { ice: true });
+    expect(drawPrompt).toContain('lo-visual');
+  });
+
+  it('A-08: reuses preloaded lesson and exam plan context without querying them again', async () => {
+    const space = await createSpace({ name: '线性代数', category: 'math' });
+    const lesson = await createLesson({ spaceId: space.id, title: '第一讲 行列式' });
+    const plan = await createExamPlan({
+      title: '线代期末冲刺',
+      date: '2026-12-30',
+      kind: 'final',
+      spaceIds: [space.id],
+      scopeText: '全书重点'
+    });
+    const lessonGet = vi.spyOn(db.lessons, 'get');
+    const planGet = vi.spyOn(db.examPlans, 'get');
+    const prompt = await environment('deep', { lessonId: lesson.id, examPlanId: plan.id }, '讲一下行列式', 0, {
+      preloadedLesson: lesson,
+      preloadedExamPlan: plan
+    });
+    expect(lessonGet).not.toHaveBeenCalled();
+    expect(planGet).not.toHaveBeenCalled();
+    expect(prompt).toContain('第一讲 行列式');
+    expect(prompt).toContain('线代期末冲刺');
   });
 });

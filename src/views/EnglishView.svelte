@@ -63,6 +63,7 @@
     type EnglishCoachTask,
     type EnglishCoachTurnContext,
     type EnglishCoachTurnResult,
+    type IceStreamEvent,
     type NewEnglishCoachMaterialInput,
     type PronunciationResult
   } from '../lib';
@@ -79,6 +80,10 @@
     readEnglishCoachHandoff,
     type EnglishCoachHandoff
   } from '../components/english/coach/handoff';
+  import {
+    ENGLISH_COACH_HANDOFF_EVENT,
+    type EnglishCoachHandoffEventDetail
+  } from '../components/navigation';
   import { shouldSuppressInvalidAction } from '../components/english/coach/pendingGrade';
 
   interface GradeRetryBinding {
@@ -216,7 +221,12 @@
   let coachNotice = $state('');
   let clarifyOptions = $state<string[]>([]);
   let coachCollapsed = $state(false);
+  let workbenchOpen = $state(true);
   let feedEl = $state<HTMLElement | null>(null);
+  let stickToBottom = $state(true);
+  let showScrollJump = $state(false);
+  let activeStepLabel = $state('');
+  let scrollRaf = 0;
   let composerFocusToken = $state(0);
   let draftNonce = $state(0);
   let pendingUserText = $state('');
@@ -349,11 +359,47 @@
       : historySessions.filter((session) => session.mode === historyFilter)
   );
 
+  function scheduleScrollToBottom(instant = false) {
+    if (!feedEl) return;
+    if (instant) {
+      if (scrollRaf) {
+        cancelAnimationFrame(scrollRaf);
+        scrollRaf = 0;
+      }
+      feedEl.scrollTop = feedEl.scrollHeight;
+      return;
+    }
+    if (scrollRaf) return;
+    scrollRaf = requestAnimationFrame(() => {
+      scrollRaf = 0;
+      if (feedEl && stickToBottom) feedEl.scrollTop = feedEl.scrollHeight;
+    });
+  }
+
+  function handleFeedScroll() {
+    if (!feedEl) return;
+    const distance = feedEl.scrollHeight - feedEl.scrollTop - feedEl.clientHeight;
+    stickToBottom = distance <= 80;
+    showScrollJump = distance > 120;
+  }
+
+  function handleFeedWheel(event: WheelEvent) {
+    if (event.deltaY < 0) {
+      stickToBottom = false;
+    }
+  }
+
+  function jumpToFeedBottom() {
+    stickToBottom = true;
+    showScrollJump = false;
+    scheduleScrollToBottom(true);
+  }
+
   $effect(() => {
     void feedKey;
-    if (view !== 'workspace') return;
+    if (view !== 'workspace' || !stickToBottom) return;
     void tick().then(() => {
-      if (feedEl) feedEl.scrollTop = feedEl.scrollHeight;
+      if (stickToBottom) scheduleScrollToBottom();
     });
   });
 
@@ -372,12 +418,30 @@
 
   onMount(() => {
     void boot();
+    if (typeof window === 'undefined') return;
+    const handleSameRouteHandoff = (event: Event) => {
+      const custom = event as CustomEvent<EnglishCoachHandoffEventDetail>;
+      const sessionId = custom.detail?.sessionId;
+      if (!sessionId) return;
+      const pending = readEnglishCoachHandoff();
+      if (!pending) return;
+      custom.detail.acknowledge();
+      void applySameRouteHandoff(pending);
+    };
+    window.addEventListener(ENGLISH_COACH_HANDOFF_EVENT, handleSameRouteHandoff);
+    return () => {
+      window.removeEventListener(ENGLISH_COACH_HANDOFF_EVENT, handleSameRouteHandoff);
+    };
   });
 
   onDestroy(() => {
     turnSeq += 1;
     activeTurnController?.abort();
     activeTurnController = null;
+    if (scrollRaf) {
+      cancelAnimationFrame(scrollRaf);
+      scrollRaf = 0;
+    }
     stopAllPlayback(false);
     stopSpeaking();
     void draftRef?.flush();
@@ -431,59 +495,73 @@
     }
   }
 
+  async function consumeHandoff(handoff: EnglishCoachHandoff): Promise<void> {
+    clearEnglishCoachHandoff();
+    try {
+      let opened: EnglishCoachSessionDetail | null = null;
+      if (handoff.sessionId) {
+        const existing = await getEnglishCoachSession(handoff.sessionId).catch(() => null);
+        if (existing) {
+          let targetTaskId = handoff.taskId;
+          if (!targetTaskId && handoff.materialId) {
+            targetTaskId = existing.tasks.find((task) => task.materialId === handoff.materialId)?.id;
+          }
+          if (targetTaskId && targetTaskId !== existing.activeTask?.id) {
+            const resumed = await resumeEnglishCoachTask(existing.session.id, targetTaskId).catch(() => null);
+            opened = resumed ?? existing;
+          } else {
+            opened = existing;
+          }
+          if (
+            handoff.materialId &&
+            opened.material?.id !== handoff.materialId &&
+            opened.materials.some((material) => material.id === handoff.materialId)
+          ) {
+            const switched = await setEnglishCoachMaterial(opened.session.id, handoff.materialId).catch(() => null);
+            if (switched) opened = switched;
+          }
+        }
+      }
+      if (!opened) {
+        opened = await createEnglishCoachSession({
+          mode: handoff.mode ?? 'translation',
+          material: handoffMaterial(handoff)
+        });
+      }
+      openDetail(opened, handoff.returnTo ?? null);
+      if (handoff.prompt) {
+        const prompt = handoff.prompt;
+        const sessionId = opened.session.id;
+        void (async () => {
+          await tick();
+          if (!detail || detail.session.id !== sessionId || view !== 'workspace') return;
+          await submitWorkspaceMessage(prompt);
+        })();
+      }
+    } catch (error) {
+      bootError = errorText(error, '从阅读选段建立练习失败，请重试。');
+    }
+    void refreshHome();
+    void refreshProfile();
+  }
+
+  async function applySameRouteHandoff(handoff: EnglishCoachHandoff): Promise<void> {
+    bootError = '';
+    activeTurnController?.abort();
+    activeTurnController = null;
+    stopAllPlayback(false);
+    stopSpeaking();
+    await draftRef?.flush();
+    await consumeHandoff(handoff);
+  }
+
   async function boot() {
     booting = true;
     bootError = '';
     try {
       const handoff = readEnglishCoachHandoff();
       if (handoff) {
-        try {
-          clearEnglishCoachHandoff();
-          let opened: EnglishCoachSessionDetail | null = null;
-          if (handoff.sessionId) {
-            const existing = await getEnglishCoachSession(handoff.sessionId).catch(() => null);
-            if (existing) {
-              let targetTaskId = handoff.taskId;
-              if (!targetTaskId && handoff.materialId) {
-                targetTaskId = existing.tasks.find((task) => task.materialId === handoff.materialId)?.id;
-              }
-              if (targetTaskId && targetTaskId !== existing.activeTask?.id) {
-                const resumed = await resumeEnglishCoachTask(existing.session.id, targetTaskId).catch(() => null);
-                opened = resumed ?? existing;
-              } else {
-                opened = existing;
-              }
-              if (
-                handoff.materialId &&
-                opened.material?.id !== handoff.materialId &&
-                opened.materials.some((material) => material.id === handoff.materialId)
-              ) {
-                const switched = await setEnglishCoachMaterial(opened.session.id, handoff.materialId).catch(() => null);
-                if (switched) opened = switched;
-              }
-            }
-          }
-          if (!opened) {
-            opened = await createEnglishCoachSession({
-              mode: handoff.mode ?? 'translation',
-              material: handoffMaterial(handoff)
-            });
-          }
-          openDetail(opened, handoff.returnTo ?? null);
-          if (handoff.prompt) {
-            const prompt = handoff.prompt;
-            const sessionId = opened.session.id;
-            void (async () => {
-              await tick();
-              if (!detail || detail.session.id !== sessionId || view !== 'workspace') return;
-              await submitWorkspaceMessage(prompt);
-            })();
-          }
-        } catch (error) {
-          bootError = errorText(error, '从阅读选段建立练习失败，请重试。');
-        }
-        void refreshHome();
-        void refreshProfile();
+        await consumeHandoff(handoff);
         return;
       }
 
@@ -517,10 +595,15 @@
 
   function openDetail(
     next: EnglishCoachSessionDetail,
-    handoffReturn: { hash: string; label: string } | null = null
+    handoffReturn: { hash: string; label: string } | null = null,
+    options?: { openWorkbench?: boolean }
   ) {
     detail = next;
     view = 'workspace';
+    workbenchOpen = options?.openWorkbench ?? true;
+    stickToBottom = true;
+    showScrollJump = false;
+    activeStepLabel = '';
     liveQuiz = next.activeTask?.quiz ?? null;
     homeInput = '';
     coachInput = '';
@@ -592,6 +675,63 @@
     degraded = { reason, message: DEGRADED_TEXT[reason] };
   }
 
+  const QUICK_QA_CUE_RE =
+    /(?:造(?:一个|个|几?个)?(?:.*?)(?:例句|句子)|例句|什么意思|怎么用|用法|区别|辨析|词义|释义|中文翻译|翻译成中文|译成中文|英译中|怎么读|读音|音标|搭配是什么)/;
+  const EXPLICIT_WORKBENCH_RE =
+    /(?:^|[，。！？、\s])(?:练(?:一段|一篇|一下)?(?:翻译|写作|作文|听力|口语|跟读)|写一篇(?:作文|短文|文章)|做(?:一道|一套|几道)?(?:翻译|听力|阅读)题|开始(?:翻译|写作|听力|精听|口语|跟读)练习|精听(?:一段|一篇)?|口语跟读|用刚读的文章|复习表达|打开表达库|批改(?:我的)?(?:作文|译文|草稿)|生成(?:一段|一篇).{0,12}(?:素材|材料|文章|短文|听力|对话|练习))/;
+
+  function shouldAutoOpenWorkbenchForInput(text: string): boolean {
+    const clean = text.trim();
+    if (!clean) return false;
+    if (EXPLICIT_WORKBENCH_RE.test(clean)) return true;
+    if (QUICK_QA_CUE_RE.test(clean)) return false;
+    return false;
+  }
+
+  const WORKBENCH_TOOL_NAMES = new Set([
+    'switch_or_resume_task',
+    'generate_material',
+    'select_recent_article',
+    'manage_quiz',
+    'grade_draft',
+    'analyze_pronunciation'
+  ]);
+
+  function shouldAutoOpenWorkbenchForResult(result: EnglishCoachTurnResult): boolean {
+    if (result.detail.material) return true;
+    if (result.detail.activeTask?.quiz) return true;
+    if (result.detail.draft?.content?.trim()) return true;
+    if (result.effect === 'read' || result.effect === 'record') return true;
+    if (result.toolCalls?.some((trace) => trace.ok && WORKBENCH_TOOL_NAMES.has(trace.tool))) return true;
+    return false;
+  }
+
+  function handleCoachIceEvent(event: IceStreamEvent, controller: AbortController) {
+    if (activeTurnController !== controller) return;
+    if (event.type === 'step') {
+      activeStepLabel =
+        event.step.status === 'running'
+          ? event.step.progress?.label || event.step.title || '处理中'
+          : '';
+    } else if (event.type === 'step_progress') {
+      if (event.progress?.label) activeStepLabel = event.progress.label;
+    } else if (event.type === 'done' || event.type === 'error' || event.type === 'cancelled') {
+      activeStepLabel = '';
+    }
+  }
+
+  function stopCoachTurn() {
+    if (!activeTurnController) return;
+    turnSeq += 1;
+    activeTurnController.abort();
+    activeTurnController = null;
+    sending = false;
+    homeBusy = false;
+    activeStepLabel = '';
+    pendingUserText = '';
+    streamingText = '';
+  }
+
   async function sendFromComposer(textOverride?: string, presetMode?: EnglishCoachMode) {
     const text = (textOverride ?? homeInput).trim();
     if (homeBusy || !text) return;
@@ -606,29 +746,64 @@
       homeBusy = false;
       return;
     }
+    const openWorkbench = Boolean(presetMode || shouldAutoOpenWorkbenchForInput(text));
+    homeInput = '';
+    openDetail(created, null, { openWorkbench });
+    const sessionId = created.session.id;
+    const myTurn = ++turnSeq;
+    const controller = new AbortController();
+    activeTurnController = controller;
+    sending = true;
+    pendingUserText = text;
+    streamingText = '';
+    activeStepLabel = '';
+    stickToBottom = true;
+    showScrollJump = false;
     try {
-      const result = await sendEnglishCoachMessage(created.session.id, text, {
+      const result = await sendEnglishCoachMessage(sessionId, text, {
         taskId: created.activeTask?.id ?? '',
         materialId: created.material?.id ?? null,
-        entry: 'home'
+        entry: 'home',
+        signal: controller.signal,
+        onDelta: (_delta, full) => {
+          if (activeTurnController === controller) streamingText = full;
+        },
+        onIceEvent: (event) => handleCoachIceEvent(event, controller)
       });
+      if (myTurn !== turnSeq || !detail || detail.session.id !== sessionId) return;
       if (result.stale) {
-        homeError = '这次发送已过期，请重试。';
-        if (!homeInput.trim()) homeInput = text;
+        coachError = '这次发送已过期，请重试。';
         return;
       }
-      homeInput = '';
-      openDetail(result.detail);
+      detail = result.detail;
+      if (!workbenchOpen && shouldAutoOpenWorkbenchForResult(result)) {
+        workbenchOpen = true;
+      }
+      pendingUserText = '';
+      streamingText = '';
+      activeStepLabel = '';
       clarifyOptions = result.clarify ?? [];
       setDegraded(result.degradedReason, result);
       await handleTurnResult(result);
       void refreshHome();
       void refreshProfile();
     } catch (error) {
-      homeError = errorText(error, '发送失败，请重试。');
-      if (!homeInput.trim()) homeInput = text;
+      if (isAbortError(error)) return;
+      if (detail && detail.session.id === sessionId) {
+        coachError = errorText(error, '发送失败，请重试。');
+      } else {
+        homeError = errorText(error, '发送失败，请重试。');
+        if (!homeInput.trim()) homeInput = text;
+      }
     } finally {
       homeBusy = false;
+      if (myTurn === turnSeq) {
+        sending = false;
+        pendingUserText = '';
+        streamingText = '';
+        activeStepLabel = '';
+        if (activeTurnController === controller) activeTurnController = null;
+      }
     }
   }
 
@@ -781,7 +956,8 @@
       entry,
       onDelta: (_delta, full) => {
         if (activeTurnController === controller) streamingText = full;
-      }
+      },
+      onIceEvent: (event) => handleCoachIceEvent(event, controller)
     };
 
     if ((mode === 'writing' || mode === 'translation') && draftRef) {
@@ -849,6 +1025,9 @@
     clarifyOptions = [];
     pendingUserText = trimmed;
     streamingText = '';
+    activeStepLabel = '';
+    stickToBottom = true;
+    showScrollJump = false;
     const stopNow = isImmediateStopCommand(trimmed);
     if (stopNow) stopAllPlayback(false);
     try {
@@ -860,8 +1039,12 @@
         return false;
       }
       detail = result.detail;
+      if (!workbenchOpen && shouldAutoOpenWorkbenchForResult(result)) {
+        workbenchOpen = true;
+      }
       pendingUserText = '';
       streamingText = '';
+      activeStepLabel = '';
       clarifyOptions = result.clarify ?? [];
       setDegraded(result.degradedReason, result);
       await handleTurnResult(result);
@@ -877,6 +1060,7 @@
         sending = false;
         pendingUserText = '';
         streamingText = '';
+        activeStepLabel = '';
         if (activeTurnController === controller) activeTurnController = null;
       }
     }
@@ -990,7 +1174,10 @@
 
   async function switchMode(mode: EnglishCoachMode) {
     if (!detail || modeSwitching) return;
-    if (workMode === mode) return;
+    if (workMode === mode) {
+      if (!workbenchOpen) workbenchOpen = true;
+      return;
+    }
     const sessionId = detail.session.id;
     modeSwitching = true;
     coachError = '';
@@ -1005,6 +1192,7 @@
       const switched = await switchEnglishCoachMode(sessionId, mode);
       if (!detail || detail.session.id !== sessionId) return;
       detail = switched;
+      workbenchOpen = true;
       liveQuiz = switched.activeTask?.quiz ?? null;
       draftNonce += 1;
       quizError = '';
@@ -1251,6 +1439,7 @@
         const updated = await setEnglishCoachMaterial(sessionId, material.id);
         if (detail && detail.session.id === sessionId) {
           detail = updated;
+          workbenchOpen = true;
           liveQuiz = updated.activeTask?.quiz ?? null;
           draftNonce += 1;
         }
@@ -1343,6 +1532,7 @@
         const updated = await setEnglishCoachMaterial(sessionId, material.id);
         if (detail && detail.session.id === sessionId) {
           detail = updated;
+          workbenchOpen = true;
           liveQuiz = null;
           draftNonce += 1;
         }
@@ -1353,18 +1543,8 @@
         const created = await createEnglishCoachSession({
           material: { title, text, sourceType: 'text' }
         });
-        detail = created;
-        view = 'workspace';
-        liveQuiz = created.activeTask?.quiz ?? null;
+        openDetail(created);
         materialOpen = false;
-        homeInput = '';
-        coachInput = '';
-        coachError = '';
-        coachNotice = '';
-        degraded = null;
-        clarifyOptions = [];
-        coachCollapsed = false;
-        draftNonce += 1;
         await tick();
       }
       pasteTitle = '';
@@ -1768,6 +1948,11 @@
     return MODE_LABELS[mode] ?? '练习';
   }
 
+  function closeCoachMore(event: Event) {
+    const details = (event.currentTarget as HTMLElement | null)?.closest('details');
+    if (details) details.open = false;
+  }
+
   function taskMaterialTitle(task: EnglishCoachTask): string {
     if (!task.materialId) return '';
     return detail?.materials.find((item) => item.id === task.materialId)?.title ?? '';
@@ -1792,7 +1977,7 @@
     <p class="coach-loading" role="status">正在准备英语练…</p>
   </div>
 {:else if view === 'home' || !detail}
-  <div class="v-page english-coach-page">
+  <div class="v-page english-coach-page english-home">
     <CoachHome
       bind:input={homeInput}
       {homeState}
@@ -1818,73 +2003,102 @@
 {:else}
   <div class="v-page english-coach-page">
     <div class="coach-workspace">
-      <div class="workspace-grid">
+      <div class="workspace-grid" class:is-chat-only={!workbenchOpen}>
         <aside class="coach-panel tile-card" class:is-collapsed={coachCollapsed} aria-label="Coach 对话" data-tour="english-coach">
           <div class="coach-panel-head">
             <div class="coach-head-brand">
               <span class="coach-dot" aria-hidden="true"><Icon name="sparkles" size={16} /></span>
               <div class="coach-head-text">
                 <strong>Coach</strong>
-                <small>当前 · {MODE_LABELS[workMode]}</small>
+                <small>{workbenchOpen ? `当前 · ${MODE_LABELS[workMode]}` : '英语伴学对话'}</small>
                 <span class="coach-session-title">{sessionLabel(detail.session)}</span>
               </div>
             </div>
             <div class="coach-nav-buttons" data-tour="english-nav">
               <Guide id="englishWorkspace" />
-              <a class="btn btn-sm" href="#/reading?tab=shelf&folder=english">
-                <Icon name="library" size={14} />英语阅读
-              </a>
-              <button type="button" class="btn btn-sm" onclick={() => void goHome()}>← 主页</button>
               <button
                 type="button"
                 class="btn btn-sm"
-                disabled={sending || modeSwitching}
-                onclick={() => void newConversation()}
-              >新对话</button>
-              <button type="button" class="btn btn-sm" onclick={() => void openHistory()}>历史</button>
-              <button type="button" class="btn btn-sm" onclick={openPreferences}>偏好</button>
-              <button
-                type="button"
-                class="btn btn-sm coach-collapse-btn"
-                aria-expanded={!coachCollapsed}
-                onclick={() => (coachCollapsed = !coachCollapsed)}
-              >{coachCollapsed ? '展开 Coach' : '收起 Coach'}</button>
+                onclick={() => (workbenchOpen = !workbenchOpen)}
+              >{workbenchOpen ? '仅看对话' : '练习工作台'}</button>
+              <button type="button" class="btn btn-sm" onclick={() => void goHome()}>← 主页</button>
+              <details class="coach-more">
+                <summary class="btn btn-sm" aria-label="更多操作">更多</summary>
+                <div class="coach-more-menu">
+                  <a class="coach-more-item" href="#/reading?tab=shelf&folder=english" onclick={closeCoachMore}>
+                    <Icon name="library" size={14} />英语阅读
+                  </a>
+                  <button
+                    type="button"
+                    class="coach-more-item"
+                    disabled={sending || modeSwitching}
+                    onclick={(event) => {
+                      closeCoachMore(event);
+                      void newConversation();
+                    }}
+                  >新对话</button>
+                  <button
+                    type="button"
+                    class="coach-more-item"
+                    onclick={(event) => {
+                      closeCoachMore(event);
+                      void openHistory();
+                    }}
+                  >历史</button>
+                  <button
+                    type="button"
+                    class="coach-more-item"
+                    onclick={(event) => {
+                      closeCoachMore(event);
+                      openPreferences();
+                    }}
+                  >偏好</button>
+                  <button
+                    type="button"
+                    class="coach-more-item coach-collapse-btn"
+                    aria-expanded={!coachCollapsed}
+                    onclick={() => (coachCollapsed = !coachCollapsed)}
+                  >{coachCollapsed ? '展开 Coach' : '收起 Coach'}</button>
+                </div>
+              </details>
             </div>
           </div>
 
           <div class="coach-body">
-            <div class="material-bar" aria-label="当前素材" data-tour="english-material">
-              <div class="material-bar-main">
-                <span class="material-label">当前素材</span>
-                {#if detail.material}
-                  <strong class="material-bar-title">{detail.material.title}</strong>
-                  <span class="material-source">
-                    {#if detail.material.sourceTitle && detail.material.sourceTitle !== detail.material.title}
-                      来自 {detail.material.sourceTitle}
-                    {:else}
-                      {materialLabel(detail.material)}
+            {#if detail.material || workbenchOpen}
+              <div class="material-bar" class:is-empty={!detail.material} aria-label="当前素材" data-tour="english-material">
+                <div class="material-bar-main">
+                  {#if detail.material}
+                    <span class="material-label">当前素材</span>
+                    <strong class="material-bar-title">{detail.material.title}</strong>
+                    <span class="material-source">
+                      {#if detail.material.sourceTitle && detail.material.sourceTitle !== detail.material.title}
+                        来自 {detail.material.sourceTitle}
+                      {:else}
+                        {materialLabel(detail.material)}
+                      {/if}
+                      {#if detail.material.sourceBlockIndex !== undefined}
+                        · 第 {detail.material.sourceBlockIndex + 1} 段
+                      {/if}
+                      {#if detail.material.versionLabel} · {detail.material.versionLabel}{/if}
+                    </span>
+                    {#if detail.material.selection}
+                      <span class="material-selection">{detail.material.selection}</span>
                     {/if}
-                    {#if detail.material.sourceBlockIndex !== undefined}
-                      · 第 {detail.material.sourceBlockIndex + 1} 段
-                    {/if}
-                    {#if detail.material.versionLabel} · {detail.material.versionLabel}{/if}
-                  </span>
-                  {#if detail.material.selection}
-                    <span class="material-selection">{detail.material.selection}</span>
+                  {:else}
+                    <span class="material-empty">当前素材：尚未选择</span>
                   {/if}
-                {:else}
-                  <span class="material-empty">尚未选择素材</span>
-                {/if}
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  disabled={sending || modeSwitching}
+                  onclick={() => openMaterialDialog('articles')}
+                >
+                  <Icon name="library" size={14} />换素材
+                </button>
               </div>
-              <button
-                type="button"
-                class="btn btn-sm"
-                disabled={sending || modeSwitching}
-                onclick={() => openMaterialDialog('articles')}
-              >
-                <Icon name="library" size={14} />换素材
-              </button>
-            </div>
+            {/if}
 
             {#if degraded}
               <div class="degraded-bar" role="status">
@@ -1937,41 +2151,59 @@
               <p class="alert alert-error" role="alert">{coachError}</p>
             {/if}
 
-            <div class="coach-feed" bind:this={feedEl} aria-live="polite" aria-label="对话记录">
-              {#if detail.messages.length === 0 && !pendingUserText}
-                <p class="coach-empty-hint">
-                  可以直接对 Coach 说需求，例如「这句话怎么理解」「最后两段放听力，先别给题」「看看我的第二段」「先不要告诉我答案」。切换工具前会自动保存草稿；朗读与录音都只在你点击时开始。
-                </p>
-              {/if}
-              {#each detail.messages as message (message.id)}
-                <CoachMessage
-                  {message}
-                  {detail}
-                  liveQuiz={activeQuiz}
-                  pendingGrades={quizPending}
-                  quizInWorkbench={workMode === 'listening' && Boolean(workbenchQuiz) && message.card?.kind === 'quiz' && message.card.quiz.id === activeQuiz?.id}
-                  onHint={hintQuiz}
-                  onSubmit={submitQuizAnswer}
-                  onRetryGrade={retryQuizGrade}
-                  onReplayEvidence={handleReplayEvidence}
-                  onStartMode={(mode) => void switchMode(mode)}
-                  onPracticePronunciation={(analysis) => void handlePracticePronunciation(analysis)}
-                  onPrefillComposer={prefillComposer}
-                  onOpenArticle={onOpenArticle}
-                />
-              {/each}
-              {#if pendingUserText}
-                <div class="coach-msg is-user">{pendingUserText}</div>
-                <div class="coach-msg is-coach is-pending">
-                  <span class="coach-msg-name">Coach</span>
-                  {#if streamingText}
-                    <div class="stream-text font-talk">
-                      <StreamingMarkdown source={streamingText} compact={true} diagrams={true} />
+            <div class="coach-feed-wrap">
+              <div
+                class="coach-feed"
+                bind:this={feedEl}
+                onscroll={handleFeedScroll}
+                onwheel={handleFeedWheel}
+                aria-live="polite"
+                aria-label="对话记录"
+              >
+                {#if detail.messages.length === 0 && !pendingUserText}
+                  <p class="coach-empty-hint">
+                    可以直接对 Coach 说需求，例如「这句话怎么理解」「最后两段放听力，先别给题」「看看我的第二段」「先不要告诉我答案」。切换工具前会自动保存草稿；朗读与录音都只在你点击时开始。
+                  </p>
+                {/if}
+                {#each detail.messages as message (message.id)}
+                  <CoachMessage
+                    {message}
+                    {detail}
+                    liveQuiz={activeQuiz}
+                    pendingGrades={quizPending}
+                    quizInWorkbench={workMode === 'listening' && Boolean(workbenchQuiz) && message.card?.kind === 'quiz' && message.card.quiz.id === activeQuiz?.id}
+                    onHint={hintQuiz}
+                    onSubmit={submitQuizAnswer}
+                    onRetryGrade={retryQuizGrade}
+                    onReplayEvidence={handleReplayEvidence}
+                    onStartMode={(mode) => void switchMode(mode)}
+                    onPracticePronunciation={(analysis) => void handlePracticePronunciation(analysis)}
+                    onPrefillComposer={prefillComposer}
+                    onOpenArticle={onOpenArticle}
+                  />
+                {/each}
+                {#if pendingUserText}
+                  <div class="coach-msg is-user">{pendingUserText}</div>
+                  <div class="coach-msg is-coach is-pending">
+                    <div class="coach-pending-head">
+                      <span class="coach-msg-name">Coach</span>
+                      {#if activeStepLabel}
+                        <span class="coach-step-pill">{activeStepLabel}…</span>
+                      {/if}
+                      <button type="button" class="coach-stop-btn" onclick={stopCoachTurn}>停止</button>
                     </div>
-                  {:else}
-                    <p class="stream-text">正在思考…</p>
-                  {/if}
-                </div>
+                    {#if streamingText}
+                      <div class="stream-text font-talk">
+                        <StreamingMarkdown source={streamingText} compact={true} diagrams={true} />
+                      </div>
+                    {:else}
+                      <p class="stream-text">{activeStepLabel ? `正在${activeStepLabel}…` : '正在思考…'}</p>
+                    {/if}
+                  </div>
+                {/if}
+              </div>
+              {#if showScrollJump && !stickToBottom}
+                <button type="button" class="feed-jump-btn" onclick={jumpToFeedBottom}>回到底部</button>
               {/if}
             </div>
 
@@ -1997,8 +2229,8 @@
                   <button
                     type="button"
                     class="mode-pill"
-                    class:is-active={workMode === mode}
-                    aria-pressed={workMode === mode}
+                    class:is-active={workbenchOpen && workMode === mode}
+                    aria-pressed={workbenchOpen && workMode === mode}
                     disabled={modeSwitching || sending}
                     onclick={() => void switchMode(mode)}
                   >{MODE_LABELS[mode]}</button>
@@ -2058,6 +2290,7 @@
           </div>
         </aside>
 
+        {#if workbenchOpen}
         <section class="work-panel tile-card" aria-label="练习工作区" data-tour="english-work">
           <header class="work-head">
             <div class="work-head-text">
@@ -2153,6 +2386,7 @@
             {/if}
           </div>
         </section>
+        {/if}
       </div>
     </div>
   </div>
@@ -2563,6 +2797,11 @@
     padding: var(--page-top-pad, 20px) var(--page-gutter, 32px) 40px;
   }
 
+  /* The five home tool cards are self-explanatory; drop the repeated "开始 →" footer. */
+  .english-home :global(.coach-home .mode-cta) {
+    display: none;
+  }
+
   .coach-loading {
     margin: 0;
     padding: 48px 0;
@@ -2577,11 +2816,16 @@
 
   .workspace-grid {
     display: grid;
-    grid-template-columns: minmax(320px, 35fr) 65fr;
+    grid-template-columns: minmax(340px, 37fr) 63fr;
     gap: 16px;
-    height: calc(100dvh - 176px);
+    height: calc(100dvh - 156px);
     min-height: 600px;
     align-items: stretch;
+  }
+
+  .workspace-grid.is-chat-only {
+    grid-template-columns: minmax(0, 820px);
+    justify-content: center;
   }
 
   .coach-panel {
@@ -2663,6 +2907,74 @@
     font-size: 12px;
   }
 
+  .coach-more {
+    position: relative;
+  }
+
+  .coach-more > summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    list-style: none;
+    cursor: pointer;
+  }
+
+  .coach-more > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .coach-more > summary::after {
+    content: '▾';
+    font-size: 10px;
+    color: var(--ink-3);
+  }
+
+  .coach-more[open] > summary {
+    background: var(--green-wash);
+    color: var(--green-800);
+  }
+
+  .coach-more-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 40;
+    min-width: 150px;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    background: var(--card);
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    box-shadow: var(--shadow-card);
+  }
+
+  .coach-more-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding: 7px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-size: 12.5px;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  .coach-more-item:hover {
+    background: var(--green-wash);
+    color: var(--green-800);
+  }
+
+  .coach-more-item:disabled {
+    opacity: 0.55;
+  }
+
   .coach-collapse-btn {
     display: none;
   }
@@ -2686,6 +2998,11 @@
     border-radius: 10px;
     background: var(--paper-2);
     flex: none;
+  }
+
+  .material-bar.is-empty {
+    align-items: center;
+    padding: 5px 10px;
   }
 
   .material-bar-main {
@@ -2824,14 +3141,78 @@
     flex: none;
   }
 
+  .coach-feed-wrap {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 180px;
+  }
+
   .coach-feed {
     flex: 1;
-    min-height: 100px;
+    min-height: 180px;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
     gap: 9px;
     padding: 2px 2px 4px;
+  }
+
+  .coach-pending-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 2px;
+  }
+
+  .coach-pending-head .coach-msg-name {
+    margin-bottom: 0;
+  }
+
+  .coach-step-pill {
+    padding: 1px 7px;
+    border-radius: 99px;
+    background: var(--green-wash);
+    color: var(--green-800);
+    font-size: 10.5px;
+    font-weight: 600;
+  }
+
+  .coach-stop-btn {
+    margin-left: auto;
+    border: 1px solid var(--rule);
+    border-radius: 99px;
+    background: var(--paper-2);
+    color: var(--ink-2);
+    padding: 1px 8px;
+    font-size: 10.5px;
+    cursor: pointer;
+  }
+
+  .coach-stop-btn:hover {
+    border-color: color-mix(in srgb, var(--danger) 40%, var(--rule));
+    color: var(--danger);
+  }
+
+  .feed-jump-btn {
+    position: absolute;
+    right: 10px;
+    bottom: 8px;
+    padding: 4px 10px;
+    border: 1px solid var(--rule);
+    border-radius: 99px;
+    background: color-mix(in srgb, var(--card) 92%, transparent);
+    color: var(--ink-2);
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--ink) 8%, transparent);
+  }
+
+  .feed-jump-btn:hover {
+    color: var(--green-800);
+    border-color: color-mix(in srgb, var(--green-700) 35%, var(--rule));
   }
 
   .coach-empty-hint {

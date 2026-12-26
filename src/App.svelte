@@ -104,11 +104,18 @@
   import { formatRelativeTime } from './components/format';
   import {
     canReturnToSource,
+    currentNavEntry,
     currentSourceHash,
+    hasSavedCurrentScroll,
     initNavigation,
     isFlashcardReturnSource,
     normalizeHashTarget,
+    readCurrentScroll,
+    readRouteScroll,
+    rememberRouteScroll,
     replaceCurrentHash,
+    requestEnglishCoachHandoff,
+    saveCurrentScroll,
     syncNavigation,
     type FootprintsTab,
     type SettingsFocus
@@ -164,6 +171,9 @@
 
   let route = $state<AppRoute>(initialRoute);
   let navFromHash = $state<string | null>(initialNavEntry.from ?? null);
+  // Only the history entry whose route is actually on screen may persist window scroll; during a
+  // lazy view load the URL entry already changed while the previous view is still visible.
+  let displayedEntryKey: string | null = initialNavEntry.key;
 
   function readerSource(source: AppRoute) {
     const label = readerSourceLabel(source);
@@ -564,7 +574,7 @@
   let lastRecordedVisitKey = '';
   let viewLoadFailure = $state<{ key: string; label: string } | null>(null);
   let routeCommitSeq = $state(0);
-  let englishCoachViewKey = $state(0);
+  let englishViewMounted = $state(true);
 
   function routeViewKey(target: AppRoute): string {
     return `${target.name}:${appRouteToHash(target)}`;
@@ -762,6 +772,56 @@
     });
   }
 
+  const CORE_SPACE_SCROLL_ROUTES = new Set<AppRoute['name']>([
+    'today', 'spaces', 'space-detail', 'lesson',
+    'reading', 'library', 'english', 'words', 'review', 'exam', 'footprints'
+  ]);
+  let scrollRestoreToken = 0;
+  let scrollRestoreFrame: number | null = null;
+
+  function cancelWindowScrollRestore(): void {
+    scrollRestoreToken += 1;
+    if (scrollRestoreFrame !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(scrollRestoreFrame);
+    }
+    scrollRestoreFrame = null;
+  }
+
+  function restoreWindowScroll(target: number): void {
+    cancelWindowScrollRestore();
+    if (typeof window === 'undefined') return;
+    const token = scrollRestoreToken;
+    const safeTarget = Number.isFinite(target) ? Math.max(0, Math.round(target)) : 0;
+    if (safeTarget <= 0 || typeof requestAnimationFrame !== 'function') {
+      window.scrollTo({ top: safeTarget, behavior: 'instant' });
+      return;
+    }
+    let attempts = 0;
+    const apply = () => {
+      scrollRestoreFrame = null;
+      if (token !== scrollRestoreToken) return;
+      const max = Math.max(0, (document.documentElement?.scrollHeight ?? 0) - window.innerHeight);
+      const top = Math.min(safeTarget, max);
+      window.scrollTo({ top, behavior: 'instant' });
+      attempts += 1;
+      if (top < safeTarget && attempts < 12 && token === scrollRestoreToken) {
+        scrollRestoreFrame = requestAnimationFrame(apply);
+      }
+    };
+    scrollRestoreFrame = requestAnimationFrame(apply);
+  }
+
+  function rememberScrollForEntry(entryHash: string | undefined, y: number): void {
+    if (!entryHash) return;
+    try {
+      if (CORE_SPACE_SCROLL_ROUTES.has(parseAppHash(entryHash).name)) {
+        rememberRouteScroll(entryHash, y);
+      }
+    } catch {
+      // Ignore malformed/canonicalising hashes; the history entry scroll still applies.
+    }
+  }
+
   function pageEnter(node: HTMLElement, key: number) {
     let anim: Animation | null = null;
     const play = () => {
@@ -786,7 +846,7 @@
     };
   }
 
-  function commitRoute(next: AppRoute) {
+  function commitRoute(next: AppRoute, scrollPolicy: 'restore' | 'top' = 'restore') {
     moreDialog?.close();
     aiSetupOpen = false;
     navFromHash = currentSourceHash();
@@ -821,18 +881,29 @@
       settingsFocus = next.focus ?? null;
     }
 
+    const targetHash = `#${appRouteToHash(next)}`;
+    const targetScroll =
+      scrollPolicy === 'top'
+        ? 0
+        : hasSavedCurrentScroll()
+          ? readCurrentScroll()
+          : CORE_SPACE_SCROLL_ROUTES.has(next.name)
+            ? readRouteScroll(targetHash)
+            : 0;
+
     flushSync(() => {
       // ReadingHomeView receives the new initialTab prop (and listens to hashchange/popstate),
       // so every route commit must propagate the parsed tab as well as the route itself.
       route = next;
       routeCommitSeq += 1;
     });
-    window.scrollTo({ top: 0, behavior: 'instant' });
+    displayedEntryKey = currentNavEntry()?.key ?? null;
+    restoreWindowScroll(targetScroll);
 
     trackRouteVisit(next);
   }
 
-  async function applyRoute(next: AppRoute) {
+  async function applyRoute(next: AppRoute, scrollPolicy: 'restore' | 'top' = 'restore') {
     const seq = ++routeSeq;
     viewLoadFailure = null;
     if (next.name !== 'today' && !isViewLoaded(next.name, next)) {
@@ -841,20 +912,20 @@
       if (!ok) {
         // Keep the URL/route committed and render a retry panel instead of an infinite placeholder.
         rememberViewLoadFailure(next);
-        commitRoute(next);
+        commitRoute(next, scrollPolicy);
         return;
       }
     }
     if (seq !== routeSeq) return;
     const failure = currentViewLoadFailure();
     if (failure?.key === routeViewKey(next)) viewLoadFailure = null;
-    commitRoute(next);
+    commitRoute(next, scrollPolicy);
   }
 
   function retryViewLoad() {
     viewLoadFailure = null;
     const retryTarget = parseAppHash(`#${appRouteToHash(route)}`);
-    void applyRoute(retryTarget);
+    void applyRoute(retryTarget, 'top');
   }
 
   interface IceRouteWaiter {
@@ -916,6 +987,16 @@
     });
   }
 
+  function remountEnglishViewForHandoff(): void {
+    if (route.name !== 'english') return;
+    flushSync(() => {
+      englishViewMounted = false;
+    });
+    flushSync(() => {
+      englishViewMounted = true;
+    });
+  }
+
   async function navigateForIce(
     hashPath: string,
     navigation?: ResolvedIceNavigation,
@@ -930,9 +1011,11 @@
         clearEnglishCoachHandoff();
         return;
       }
-      // EnglishView only consumes the sessionStorage handoff on mount; remount it for same-route
-      // handoffs as well so the requested session actually opens.
-      englishCoachViewKey += 1;
+      // EnglishView can consume the handoff through this event without rebuilding the whole
+      // page. Older views that do not acknowledge it still need a one-shot remount.
+      if (route.name === 'english' && !requestEnglishCoachHandoff(coachSessionId)) {
+        remountEnglishViewForHandoff();
+      }
     }
     const ready = waitForIceRoute();
     if (window.location.hash === targetHash) {
@@ -964,8 +1047,9 @@
   }
 
   // Opening an existing Coach session (nav.open_english_coach with sessionId) goes through the
-  // reader → Coach handoff channel; EnglishView consumes it once on boot. navigateForIce remounts
-  // the view for same-route handoffs, cleans up on failure and verifies the workspace opened.
+  // reader → Coach handoff channel; EnglishView consumes it once on boot. A same-route handoff
+  // first asks the mounted view to consume it via event, then cleans up on failure and verifies
+  // the workspace opened.
   function prepareIceNavigation(navigation: ResolvedIceNavigation) {
     if (navigation.target !== 'english_coach') return;
     const sessionId = navigation.params.sessionId;
@@ -990,7 +1074,7 @@
     const normalized = normalizeHashTarget(fallbackHash);
     replaceCurrentHash(normalized, { clearSource: true });
     navFromHash = null;
-    void applyRoute(parseAppHash(normalized));
+    void applyRoute(parseAppHash(normalized), 'top');
   }
 
   function globalBackFallback(): string {
@@ -1115,7 +1199,7 @@
   function navigate(hashPath: string) {
     const targetHash = normalizeHashTarget(hashPath);
     if (window.location.hash === targetHash) {
-      void applyRoute(parseAppHash(targetHash));
+      void applyRoute(parseAppHash(targetHash), 'top');
     } else {
       window.location.hash = targetHash;
     }
@@ -1137,7 +1221,7 @@
     const base = `/read/${encodeURIComponent(id)}`;
     const normalized = normalizeHashTarget(tab.page && tab.page > 1 ? `${base}?page=${tab.page}` : base);
     replaceCurrentHash(normalized);
-    void applyRoute(parseAppHash(normalized));
+    void applyRoute(parseAppHash(normalized), 'top');
   }
 
   function handleReaderArticleInfo(info: { id: string; title: string }) {
@@ -1356,6 +1440,31 @@
     }
 
     let alive = true;
+    let scrollSaveFrame: number | null = null;
+    const persistScroll = () => {
+      if (!alive) return;
+      const entry = currentNavEntry();
+      if (!entry || entry.key !== displayedEntryKey) return;
+      const y = window.scrollY;
+      saveCurrentScroll(y);
+      rememberScrollForEntry(entry.hash, y);
+    };
+    const onWindowScroll = () => {
+      if (scrollSaveFrame !== null) return;
+      if (typeof requestAnimationFrame !== 'function') {
+        persistScroll();
+        return;
+      }
+      const scheduledKey = currentNavEntry()?.key;
+      scrollSaveFrame = requestAnimationFrame(() => {
+        scrollSaveFrame = null;
+        if (!alive) return;
+        // Drop stale frames scheduled for the history entry we just left.
+        if (scheduledKey !== displayedEntryKey || currentNavEntry()?.key !== scheduledKey) return;
+        persistScroll();
+      });
+    };
+    window.addEventListener('scroll', onWindowScroll, { passive: true });
     void ensureSampleArticle()
       .then(() => Promise.all([refreshNavCounts(), refreshAlerts(true)]))
       .catch(() => {
@@ -1441,6 +1550,15 @@
     }, 30_000);
 
     const onHashChange = () => {
+      cancelWindowScrollRestore();
+      if (scrollSaveFrame !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(scrollSaveFrame);
+      }
+      scrollSaveFrame = null;
+      const leavingHash = currentNavEntry()?.hash;
+      const leavingY = window.scrollY;
+      saveCurrentScroll(leavingY);
+      rememberScrollForEntry(leavingHash, leavingY);
       const entry = syncNavigation(window.location.hash);
       navFromHash = entry.from ?? null;
       let hash = window.location.hash || '#/';
@@ -1527,6 +1645,12 @@
 
     return () => {
       alive = false;
+      if (scrollSaveFrame !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(scrollSaveFrame);
+      }
+      scrollSaveFrame = null;
+      cancelWindowScrollRestore();
+      window.removeEventListener('scroll', onWindowScroll);
       unsubWords();
       unsubFlashcards();
       unsubStats();
@@ -1565,8 +1689,12 @@
   {/snippet}
   {#snippet sideNavTrailing(item: { key: string | number })}
     {@const meta = navMetaFor(item.key)}
-    {#if meta?.name === 'spaces' && cardsDueBadgeText}<b>{cardsDueBadgeText}</b>{/if}
-    {#if meta?.name === 'english' && wordsDueBadgeText}<b>{wordsDueBadgeText}</b>{/if}
+    {#if meta?.name === 'spaces' && cardsDueBadgeText}
+      <b class="nav-badge is-due" title={`${cardsDueTotal} 张知识闪卡待复习`} aria-label={`${cardsDueTotal} 张知识闪卡待复习`}>{cardsDueBadgeText}</b>
+    {/if}
+    {#if meta?.name === 'english' && wordsDueBadgeText}
+      <b class="nav-badge is-due" title={`${wordsDueTotal} 个英语生词待复习`} aria-label={`${wordsDueTotal} 个英语生词待复习`}>{wordsDueBadgeText}</b>
+    {/if}
   {/snippet}
   {#if desktopShell}
     <DesktopTitlebar focusHidden={isReader && readerFocusMode} />
@@ -1635,7 +1763,7 @@
         </button>
         <a class="tool" href="#/notifications" title="消息提醒" aria-label="消息提醒" data-tour="global-notifications" aria-current={route.name === 'notifications' ? 'page' : undefined}>
           <Icon name="bell" size={17} />
-          {#if alertBadgeText}<b>{alertBadgeText}</b>{/if}
+          {#if alertBadgeText}<b class="nav-badge is-due" title={`${unreadAlerts} 条未读提醒`} aria-label={`${unreadAlerts} 条未读提醒`}>{alertBadgeText}</b>{/if}
         </a>
         <a class="tool" href="#/settings" title="设置" aria-label="设置" data-tour="global-settings" aria-current={currentSection === 'settings' ? 'page' : undefined}>
           <Icon name="settings" size={17} />
@@ -1717,7 +1845,7 @@
         {/if}
         <a class="destination" href="#/notifications" aria-label="消息提醒" data-tour="global-notifications" aria-current={route.name === 'notifications' ? 'page' : undefined}>
           <Icon name="bell" size={18} /><span>消息提醒</span>
-          {#if alertBadgeText}<b>{alertBadgeText}</b>{/if}
+          {#if alertBadgeText}<b class="nav-badge is-due" title={`${unreadAlerts} 条未读提醒`} aria-label={`${unreadAlerts} 条未读提醒`}>{alertBadgeText}</b>{/if}
         </a>
         <a class="destination" href="#/settings" aria-label="设置" data-tour="global-settings" aria-current={currentSection === 'settings' ? 'page' : undefined}>
           <Icon name="settings" size={18} /><span>设置</span>
@@ -1897,14 +2025,14 @@
         />
       {/key}
     {:else if route.name === 'english' && LoadedEnglish}
-      {#key englishCoachViewKey}
+      {#if englishViewMounted}
         <LoadedEnglish
           tab={route.tab}
           onTabChange={(tab: string) => navigate(`/english?tab=${tab}`)}
           onOpenArticle={openArticle}
           onGoSettings={goToSettings}
         />
-      {/key}
+      {/if}
     {:else if route.name === 'exam' && LoadedExam}
       <LoadedExam
         planId={route.id}
@@ -2162,7 +2290,7 @@
     <div class="group-label">个人</div>
     <div class="sheet-links">
       <a class="destination" href="#/notifications" onclick={() => moreDialog.close()}>
-        <Icon name="bell" />消息提醒{#if alertBadgeText}<b>{alertBadgeText}</b>{/if}
+        <Icon name="bell" />消息提醒{#if alertBadgeText}<b class="nav-badge is-due" title={`${unreadAlerts} 条未读提醒`} aria-label={`${unreadAlerts} 条未读提醒`}>{alertBadgeText}</b>{/if}
       </a>
       <a class="destination" href="#/settings" onclick={() => moreDialog.close()}><Icon name="settings" />设置</a>
     </div>
@@ -2183,9 +2311,9 @@
         <span class="tab-icon-wrap">
           <Icon name={item.icon} size={19} />
           {#if item.name === 'spaces' && cardsDueBadgeText}
-            <span class="tab-badge is-due">{cardsDueBadgeText}</span>
+            <span class="tab-badge is-due" title={`${cardsDueTotal} 张知识闪卡待复习`} aria-label={`${cardsDueTotal} 张知识闪卡待复习`}>{cardsDueBadgeText}</span>
           {:else if item.name === 'english' && wordsDueBadgeText}
-            <span class="tab-badge is-due">{wordsDueBadgeText}</span>
+            <span class="tab-badge is-due" title={`${wordsDueTotal} 个英语生词待复习`} aria-label={`${wordsDueTotal} 个英语生词待复习`}>{wordsDueBadgeText}</span>
           {/if}
         </span>
         <span class="tab-label">{item.label}</span>
@@ -2305,6 +2433,9 @@
   .destination:hover, .jump:hover { background: var(--nav-hover); color: var(--ink); }
   .destination[aria-current] { background: var(--primary-wash); color: var(--green-700); font-weight: 650; }
   .destination b { margin-left: auto; padding: 0 7px; color: var(--btn-fg); background: var(--btn-bg); font-size: 11px; border-radius: 20px; }
+  /* Numeric badges are reserved for due/unread queues (待复习/未读); totals stay plain text. */
+  .destination b.nav-badge:not(.is-due), .tool b.nav-badge:not(.is-due) { color: var(--ink-2); background: var(--glass-fill); }
+  .side-nav :global(.motion-nav-item b.nav-badge:not(.is-due)) { color: var(--ink-2); background: var(--glass-fill); }
   .utilities { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--glass-edge); }
   .utilities-item { display: flex; }
   .page-band {

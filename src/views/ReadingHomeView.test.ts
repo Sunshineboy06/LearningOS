@@ -728,6 +728,33 @@ describe('ReadingHomeView', () => {
     expect(readShelfFolderState().assignments[article!.id]).toBe(created.folder!.id);
   });
 
+  it('offers inline read-only browsing from the same learning browser dialog', async () => {
+    app = mount(ReadingHomeView, {
+      target: document.body,
+      props: { initialTab: 'shelf', onOpenArticle: vi.fn() }
+    });
+    flushSync();
+
+    (document.querySelector('.rh-browser-btn') as HTMLButtonElement).click();
+    flushSync();
+    const dialog = document.querySelector('.rh-browser-dialog') as HTMLElement;
+    const input = dialog.querySelector<HTMLInputElement>('input')!;
+    input.value = 'https://example.org/notes';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    const inlineBtn = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('页内只读浏览')
+    )!;
+    inlineBtn.click();
+    flushSync();
+
+    expect(document.querySelector('.rh-browser-dialog')).toBeNull();
+    const inline = document.querySelector('.rh-browser-inline');
+    expect(inline).toBeTruthy();
+    expect(inline?.querySelector('.study-browser')).toBeTruthy();
+    expect(inline?.textContent).toContain('学习浏览器');
+  });
+
   it('opens the persistent study browser proactively from the reading header dialog', async () => {
     const open = vi.fn();
     vi.stubGlobal('open', open);

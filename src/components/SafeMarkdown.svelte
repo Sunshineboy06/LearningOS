@@ -1,15 +1,54 @@
+<script module lang="ts">
+  import { parseMarkdown, repairGarbledText, type MdBlock } from '../lib';
+
+  const MAX_CACHE_ENTRIES = 64;
+  const MAX_CACHE_CHARS = 300_000;
+  type GarbleResult = ReturnType<typeof repairGarbledText>;
+  const garbleCache = new Map<string, GarbleResult>();
+  const parseCache = new Map<string, MdBlock[]>();
+
+  function remember<T>(cache: Map<string, T>, key: string, value: T): T {
+    if (key.length <= MAX_CACHE_CHARS) {
+      if (cache.size >= MAX_CACHE_ENTRIES) {
+        const oldest = cache.keys().next().value;
+        if (oldest !== undefined) cache.delete(oldest);
+      }
+      cache.set(key, value);
+    }
+    return value;
+  }
+
+  function cachedRepairGarbledText(source: string): GarbleResult {
+    const hit = garbleCache.get(source);
+    if (hit) {
+      // Refresh recency so the active streaming chunks stay cached.
+      garbleCache.delete(source);
+      garbleCache.set(source, hit);
+      return hit;
+    }
+    return remember(garbleCache, source, repairGarbledText(source));
+  }
+
+  function cachedParseMarkdown(source: string): MdBlock[] {
+    const hit = parseCache.get(source);
+    if (hit) {
+      parseCache.delete(source);
+      parseCache.set(source, hit);
+      return hit;
+    }
+    return remember(parseCache, source, parseMarkdown(source));
+  }
+</script>
+
 <script lang="ts">
   import DiagramBlock from './DiagramBlock.svelte';
   import Scene3DLoader from './Scene3DLoader.svelte';
   import VisualWidgetBlock from './VisualWidgetBlock.svelte';
   import {
     parseDiagramSpec,
-    parseMarkdown,
     parseScene3DSpec,
     parseVisualSpec,
-    repairGarbledText,
     type MathNode,
-    type MdBlock,
     type MdInline
   } from '../lib';
 
@@ -24,12 +63,14 @@
     diagramLabelsHidden?: boolean;
     /** Markdown files (读材料 / 考点梳理): pause display when unrepairable garbled text remains. */
     strict?: boolean;
+    /** One settled slice of a larger streaming message: keep outer child margins so chunks space naturally. */
+    chunk?: boolean;
   }
 
-  let { source, compact = false, diagrams = false, streaming = false, diagramLabelsHidden = false, strict = false }: Props = $props();
+  let { source, compact = false, diagrams = false, streaming = false, diagramLabelsHidden = false, strict = false, chunk = false }: Props = $props();
 
-  let garble = $derived(repairGarbledText(source || ''));
-  let blocks = $derived(parseMarkdown(garble.text || ''));
+  let garble = $derived(cachedRepairGarbledText(source || ''));
+  let blocks = $derived(cachedParseMarkdown(garble.text || ''));
   let showUnrepaired = $state(false);
   let lastSource = $state('');
   $effect(() => {
@@ -419,7 +460,7 @@
   {/each}
 {/snippet}
 
-<div class="safe-md" class:is-compact={compact}>
+<div class="safe-md" class:is-compact={compact} class:is-chunk={chunk}>
   {#if garble.repaired && !garble.remaining && !compact}
     <p class="md-garble-note" role="status">检测到乱码，已自动修复后再显示。</p>
   {:else if garble.repaired && garble.remaining && !compact}
@@ -524,11 +565,11 @@
     background: color-mix(in srgb, var(--accent) 6%, var(--surface-subtle));
   }
 
-  .safe-md :global(*:first-child) {
+  .safe-md:not(.is-chunk) :global(*:first-child) {
     margin-top: 0;
   }
 
-  .safe-md :global(*:last-child) {
+  .safe-md:not(.is-chunk) :global(*:last-child) {
     margin-bottom: 0;
   }
 

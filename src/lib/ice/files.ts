@@ -1,5 +1,6 @@
 import type { IceExecutionOptions, IceFileBackend, IceFileGrant, IceFileListItem, IceToolResult } from '../types';
-import { effectResult, success } from './gateway';
+import { db } from '../db';
+import { effectResult, mapLimited, success } from './gateway';
 import { capability, fail } from './manifest';
 import {
   deleteIceWorkspaceFile,
@@ -16,13 +17,10 @@ import {
 type Grant = IceFileGrant & { content: string; before: string | null; };
 type UndoRecord = {
   sessionId: string; path: string; afterPath?: string; before: string | null; after: string | null;
-  kind: 'write' | 'move' | 'delete'; createdAt: number; expiresAt: number; direct: boolean;
+  kind: 'write' | 'move' | 'delete'; createdAt: number; expiresAt: number;
   binary?: { bytes: Uint8Array; mime: string } | null;
 };
 let undoSeq = 0;
-function rememberUndo(token: string, record: Omit<UndoRecord, 'createdAt' | 'expiresAt'>) {
-  undoRecords.set(token, { ...record, createdAt: Date.now() + (++undoSeq) * 0.001, expiresAt: Number.POSITIVE_INFINITY });
-}
 const grants = new Map<string, Grant>();
 const undoRecords = new Map<string, UndoRecord>();
 const sessionWrites = new Set<string>();
@@ -31,6 +29,166 @@ let backend: IceFileBackend | undefined;
 const busy = new Set<string>();
 const pending = new Set<{ sessionId: string; }>();
 const audit: Array<{ sessionId: string; path: string; action: string; at: number; ok: boolean; }> = [];
+
+const PERSIST_GRANTS_KEY = 'ice-file-grants-v1';
+const PERSIST_UNDO_KEY = 'ice-file-undo-v1';
+let stateEpoch = 0;
+let hydratedEpoch = -1;
+let hydration: { epoch: number; promise: Promise<void>; } | null = null;
+let persistenceGate: Promise<void> = Promise.resolve();
+
+function queuePersistence(task: () => Promise<void>): Promise<void> {
+  persistenceGate = persistenceGate.catch(() => undefined).then(task).catch(() => undefined);
+  return persistenceGate;
+}
+
+function encodeBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, Math.min(bytes.length, i + chunk)));
+  }
+  return btoa(binary);
+}
+
+function decodeBase64(text: string): Uint8Array {
+  const binary = atob(text);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function parsePersistedGrants(raw?: string): Grant[] {
+  if (!raw) return [];
+  try {
+    const list = JSON.parse(raw) as unknown;
+    if (!Array.isArray(list)) return [];
+    const out: Grant[] = [];
+    for (const item of list) {
+      if (!isPlainRecord(item)) continue;
+      const { grantId, operation, purpose, preview, scope, path, sessionId, expiresAt, content, before } = item;
+      if (typeof grantId !== 'string' || (operation !== 'create' && operation !== 'edit') ||
+        typeof path !== 'string' || typeof sessionId !== 'string' ||
+        (scope !== 'once' && scope !== 'session') || typeof expiresAt !== 'number' ||
+        typeof content !== 'string') continue;
+      out.push({
+        grantId, operation, purpose: typeof purpose === 'string' ? purpose : '',
+        preview: typeof preview === 'string' ? preview : content, scope, path, sessionId,
+        expiresAt, before: typeof before === 'string' ? before : null, content
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function serializeUndoRecord(record: UndoRecord): Record<string, unknown> {
+  return {
+    sessionId: record.sessionId,
+    path: record.path,
+    ...(record.afterPath !== undefined ? { afterPath: record.afterPath } : {}),
+    before: record.before,
+    after: record.after,
+    kind: record.kind,
+    createdAt: record.createdAt,
+    expiresAt: Number.isFinite(record.expiresAt) ? record.expiresAt : null,
+    ...(record.binary ? { binary: { base64: encodeBase64(record.binary.bytes), mime: record.binary.mime } } : {})
+  };
+}
+
+function parsePersistedUndos(raw?: string): Array<[string, UndoRecord]> {
+  if (!raw) return [];
+  try {
+    const list = JSON.parse(raw) as unknown;
+    if (!Array.isArray(list)) return [];
+    const out: Array<[string, UndoRecord]> = [];
+    for (const entry of list) {
+      if (!Array.isArray(entry) || entry.length !== 2) continue;
+      const [token, item] = entry;
+      if (typeof token !== 'string' || !isPlainRecord(item)) continue;
+      const { sessionId, path, afterPath, before, after, kind, createdAt, expiresAt, binary } = item;
+      if (typeof sessionId !== 'string' || typeof path !== 'string' ||
+        (kind !== 'write' && kind !== 'move' && kind !== 'delete') ||
+        typeof createdAt !== 'number') continue;
+      const record: UndoRecord = {
+        sessionId, path,
+        ...(typeof afterPath === 'string' ? { afterPath } : {}),
+        before: typeof before === 'string' ? before : null,
+        after: typeof after === 'string' ? after : null,
+        kind, createdAt,
+        expiresAt: typeof expiresAt === 'number' && Number.isFinite(expiresAt) ? expiresAt : Number.POSITIVE_INFINITY
+      };
+      if (isPlainRecord(binary) && typeof binary.base64 === 'string' && typeof binary.mime === 'string') {
+        try {
+          record.binary = { bytes: decodeBase64(binary.base64), mime: binary.mime };
+        } catch {
+          continue;
+        }
+      }
+      out.push([token, record]);
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/** Persist active grants/undo records for the default workspace backend so refresh keeps them. */
+function persistFileState(): Promise<void> {
+  if (backend) return Promise.resolve();
+  const now = Date.now();
+  const grantsSnapshot = JSON.stringify([...grants.values()].filter((grant) => grant.expiresAt > now));
+  const undoSnapshot = JSON.stringify([...undoRecords.entries()].map(([token, record]) => [token, serializeUndoRecord(record)]));
+  return queuePersistence(async () => {
+    await db.metadata.put({ key: PERSIST_GRANTS_KEY, value: grantsSnapshot });
+    await db.metadata.put({ key: PERSIST_UNDO_KEY, value: undoSnapshot });
+  });
+}
+
+async function ensureFileStateLoaded(): Promise<void> {
+  if (backend) {
+    hydratedEpoch = stateEpoch;
+    return;
+  }
+  if (hydratedEpoch === stateEpoch) return;
+  if (hydration?.epoch === stateEpoch) return hydration.promise;
+  const epoch = stateEpoch;
+  const promise = (async () => {
+    await persistenceGate;
+    if (hydratedEpoch === epoch) return;
+    try {
+      const [grantRow, undoRow] = await Promise.all([
+        db.metadata.get(PERSIST_GRANTS_KEY),
+        db.metadata.get(PERSIST_UNDO_KEY)
+      ]);
+      if (epoch !== stateEpoch) return;
+      const now = Date.now();
+      for (const grant of parsePersistedGrants(grantRow?.value)) {
+        if (grant.expiresAt > now && !grants.has(grant.grantId)) grants.set(grant.grantId, grant);
+      }
+      for (const [token, record] of parsePersistedUndos(undoRow?.value)) {
+        if ((!Number.isFinite(record.expiresAt) || record.expiresAt > now) && !undoRecords.has(token)) {
+          undoRecords.set(token, record);
+        }
+      }
+    } catch {
+      // Corrupt or unavailable metadata must not block file tools.
+    }
+    if (epoch === stateEpoch) hydratedEpoch = epoch;
+  })();
+  hydration = { epoch, promise };
+  return promise;
+}
+
+async function rememberUndo(token: string, record: Omit<UndoRecord, 'createdAt' | 'expiresAt'>) {
+  undoRecords.set(token, { ...record, createdAt: Date.now() + (++undoSeq) * 0.001, expiresAt: Number.POSITIVE_INFINITY });
+  await persistFileState();
+}
 
 export function createIceDirectoryBackend(directory: FileSystemDirectoryHandle): IceFileBackend {
   async function read(path: string) {
@@ -93,18 +251,38 @@ export function createIceDirectoryBackend(directory: FileSystemDirectoryHandle):
 
 export function setIceFileBackend(next?: IceFileBackend) {
   backend = next;
+  stateEpoch++;
+  hydratedEpoch = -1;
+  hydration = null;
   pending.clear();
   grants.clear();
   undoRecords.clear();
   sessionWrites.clear();
   sessionDeletes.clear();
   audit.length = 0;
+  void queuePersistence(async () => {
+    try {
+      await db.metadata.delete(PERSIST_GRANTS_KEY);
+      await db.metadata.delete(PERSIST_UNDO_KEY);
+    } catch {
+      // Storage may be unavailable in isolated tests.
+    }
+  });
 }
 export function revokeIceFileSession(id: string) {
   for (const p of pending) if (p.sessionId === id) pending.delete(p);
   sessionWrites.delete(id);
   sessionDeletes.delete(id);
-  for (const store of [grants, undoRecords]) for (const [key, g] of store) if (g.sessionId === id) store.delete(key);
+  let changed = false;
+  for (const store of [grants, undoRecords]) {
+    for (const [key, g] of store) {
+      if (g.sessionId === id) {
+        store.delete(key);
+        changed = true;
+      }
+    }
+  }
+  if (changed) void persistFileState();
 }
 
 // Only leaf names inside a directory explicitly selected by the host are accepted.
@@ -115,6 +293,7 @@ function safeDirectoryPath(path: string) {
 
 const DEFAULT_READ_LIMIT = 80_000;
 const MAX_READ_LIMIT = 300_000;
+const FILE_CONCURRENCY = 4;
 
 function lineStarts(text: string): number[] {
   const starts = [0];
@@ -178,6 +357,7 @@ export async function fileTool(name: string, args: Record<string, unknown>, opts
   const sessionId = opts.sessionId;
   if (!sessionId) return fail('denied', '需要当前会话');
   if (name === 'files.list_operations') return success(audit.filter(e => e.sessionId === sessionId));
+  await ensureFileStateLoaded();
   const directoryMode = backend !== undefined;
   const fs = backend ?? iceWorkspaceBackend;
   const allowedPath = (path: string) => directoryMode ? safeDirectoryPath(path) : safeIceWorkspacePath(path);
@@ -231,22 +411,18 @@ export async function fileTool(name: string, args: Record<string, unknown>, opts
   if (name === 'files.read_many') {
     const paths = Array.isArray(args.paths) ? (args.paths as string[]).slice(0, 16) : [];
     if (!paths.length) return fail('invalid_input', '请提供 paths', ['paths']);
-    const results = [];
-    let index = 0;
-    for (const rawPath of paths) {
-      index++;
-      opts.onProgress?.({ label: `正在读取 ${normalize(rawPath)}`, current: index, total: paths.length });
+    const results = await mapLimited(paths, FILE_CONCURRENCY, async (rawPath, index) => {
       const p = normalize(rawPath);
-      if (!p || !allowedPath(p)) { results.push({ path: rawPath, ok: false, error: '文件名不允许' }); continue; }
+      opts.onProgress?.({ label: `正在读取 ${p}`, current: index + 1, total: paths.length });
+      if (!p || !allowedPath(p)) return { path: rawPath, ok: false, error: '文件名不允许' };
       let content = await fs.read(p).catch(() => null);
       if (content === null && !directoryMode && isIceWorkspaceBinaryPath(p)) content = await readIceWorkspaceBinaryText(p);
       if (content === null) {
         const exists = Boolean((await fs.list?.().catch(() => []))?.find((f) => f.path === p));
-        results.push({ path: p, ok: false, error: exists ? '二进制文档未能提取文字' : '文件不存在' });
-        continue;
+        return { path: p, ok: false, error: exists ? '二进制文档未能提取文字' : '文件不存在' };
       }
-      results.push({ path: p, ok: true, ...readChunk(content, args) });
-    }
+      return { path: p, ok: true, ...readChunk(content, args) };
+    });
     return success({ files: results });
   }
 
@@ -283,24 +459,30 @@ export async function fileTool(name: string, args: Record<string, unknown>, opts
     const hits: Array<{ path: string; line: number; text: string; context: string }> = [];
     let total = 0;
     let scanned = 0;
-    for (const file of list) {
-      scanned++;
-      if (scanned % 3 === 0 || scanned === list.length) opts.onProgress?.({ label: `正在搜索 ${query}`, current: scanned, total: list.length });
-      if (hits.length >= limit) break;
-      if (!allowedPath(file.path)) continue;
-      if (file.path.toLowerCase().endsWith('.pdf')) continue;
-      const content = await fs.read(file.path).catch(() => null);
-      if (content === null) continue;
-      const lines = content.split('\n');
-      for (let i = 0; i < lines.length; i++) {
-        if (!matcher(lines[i])) continue;
-        if (total < offset) { total++; continue; }
-        total++;
-        if (hits.length >= limit) continue;
-        hits.push({
-          path: file.path, line: i + 1, text: lines[i].slice(0, 240),
-          context: lines.slice(Math.max(0, i - 1), Math.min(lines.length, i + 2)).join('\n').slice(0, 600)
-        });
+    let exhausted = false;
+    for (let chunkStart = 0; chunkStart < list.length && !exhausted; chunkStart += FILE_CONCURRENCY) {
+      const chunk = list.slice(chunkStart, chunkStart + FILE_CONCURRENCY);
+      const contents = await mapLimited(chunk, FILE_CONCURRENCY, async (file) => {
+        if (!allowedPath(file.path) || file.path.toLowerCase().endsWith('.pdf')) return undefined;
+        return fs.read(file.path).catch(() => null);
+      });
+      for (let k = 0; k < chunk.length; k++) {
+        scanned++;
+        if (scanned % 3 === 0 || scanned === list.length) opts.onProgress?.({ label: `正在搜索 ${query}`, current: scanned, total: list.length });
+        const content = contents[k];
+        if (content === undefined || content === null) continue;
+        const lines = content.split('\n');
+        for (let i = 0; i < lines.length; i++) {
+          if (!matcher(lines[i])) continue;
+          if (total < offset) { total++; continue; }
+          total++;
+          if (hits.length >= limit) continue;
+          hits.push({
+            path: chunk[k].path, line: i + 1, text: lines[i].slice(0, 240),
+            context: lines.slice(Math.max(0, i - 1), Math.min(lines.length, i + 2)).join('\n').slice(0, 600)
+          });
+        }
+        if (hits.length >= limit) { exhausted = true; break; }
       }
     }
     return success({
@@ -318,8 +500,48 @@ export async function fileTool(name: string, args: Record<string, unknown>, opts
 
   const undo = name === 'files.undo';
   const permission = name === 'files.request_permission';
-  let undoEntry: [string, UndoRecord] | undefined;
+  const pushAudit = (entry: { sessionId: string; path: string; action: string; at: number; ok: boolean; }) => {
+    if (fs === (backend ?? iceWorkspaceBackend)) audit.push(entry);
+    if (audit.length > 100) audit.shift();
+    for (const cache of [grants, undoRecords]) {
+      for (const [id, g] of cache) if (Number.isFinite(g.expiresAt) && g.expiresAt <= Date.now()) cache.delete(id);
+    }
+  };
+
+  if (permission) {
+    if (!pathArg || !allowedPath(pathArg)) return fail('denied', '文件名不允许');
+    if (a.operation === 'edit' && !a.diff?.trim()) return fail('invalid_input', '编辑前需要提供差异说明', ['diff']);
+    const entry = { sessionId, path: pathArg, action: name, at: Date.now(), ok: false };
+    const ticket = { sessionId };
+    pending.add(ticket);
+    try {
+      const reply = await effectResult({ type: 'request_authorization', target: name, params: { ...args, preview: a.content }, stepLabel: '确认文件操作' }, opts);
+      if (!reply.ok) return reply;
+      if (!pending.has(ticket)) return fail('expired', '会话已结束');
+      const approved = reply.data as { scope?: string; };
+      const scope = approved.scope === 'session' && a.scope === 'session' ? 'session' : 'once';
+      // The path lock is acquired only after the card resolves, so waiting for the user
+      // never blocks other operations on the same file.
+      const locked = await runWithPathLocks([pathArg], async () => {
+        const before = await fs.read(pathArg).catch(() => null);
+        if ((a.operation === 'create') !== (before === null)) return fail('conflict', '文件存在状态与操作不匹配');
+        if (fs !== (backend ?? iceWorkspaceBackend) || !pending.has(ticket) || opts.signal?.aborted) return fail('cancelled', '已停止');
+        const grantId = crypto.randomUUID();
+        const expiresAt = Date.now() + (scope === 'once' ? 15 * 60_000 : 60 * 60_000);
+        grants.set(grantId, { operation: a.operation as Grant['operation'], purpose: a.purpose, preview: a.content, scope, path: pathArg, sessionId, grantId, expiresAt, before, content: a.content });
+        entry.ok = true;
+        await persistFileState();
+        return success({ grantId, scope, expiresAt });
+      });
+      return locked;
+    } finally {
+      pending.delete(ticket);
+      pushAudit(entry);
+    }
+  }
+
   if (undo) {
+    let undoEntry: [string, UndoRecord] | undefined;
     if (a.undoToken) {
       const found = undoRecords.get(a.undoToken);
       if (found) undoEntry = [a.undoToken, found];
@@ -328,85 +550,108 @@ export async function fileTool(name: string, args: Record<string, unknown>, opts
         .filter(([, item]) => item.sessionId === sessionId && (!Number.isFinite(item.expiresAt) || item.expiresAt > Date.now()))
         .sort((x, y) => y[1].createdAt - x[1].createdAt)[0];
     }
-  }
-  const key = undo ? undoEntry?.[0] ?? '' : a.grantId;
-  const record = undo ? undoEntry?.[1] : grants.get(a.grantId);
-  const grant = undo ? undefined : record as Grant | undefined;
-  const path = undo ? (record as UndoRecord | undefined)?.path : pathArg;
-  if (!path || !allowedPath(path) || busy.has(path)) return fail('denied', '文件名不允许或正在操作');
-  const entry = { sessionId, path, action: name, at: Date.now(), ok: false };
-  const ticket = { sessionId };
-  pending.add(ticket);
-  busy.add(path);
-  try {
-    if (permission) {
-      if (a.operation === 'edit' && !a.diff?.trim()) return fail('invalid_input', '编辑前需要提供差异说明', ['diff']);
-      const reply = await effectResult({ type: 'request_authorization', target: name, params: { ...args, preview: a.content }, stepLabel: '确认文件操作' }, opts);
+    const key = undoEntry?.[0] ?? '';
+    const u = undoEntry?.[1];
+    if (!u) return fail('denied', '文件名不允许或正在操作');
+    if (!allowedPath(u.path)) return fail('denied', '文件名不允许');
+    if (u.sessionId !== sessionId) return fail('denied', '授权不匹配');
+    const entry = { sessionId, path: u.path, action: name, at: Date.now(), ok: false };
+    const ticket = { sessionId };
+    pending.add(ticket);
+    try {
+      if (Number.isFinite(u.expiresAt) && u.expiresAt <= Date.now()) {
+        undoRecords.delete(key);
+        await persistFileState();
+        return fail('expired', '撤销凭证已过期');
+      }
+      const reply = await effectResult({ type: 'request_authorization', target: name, params: { path: u.path, operation: 'undo' }, stepLabel: '撤销文件修改' }, opts);
       if (!reply.ok) return reply;
       if (!pending.has(ticket)) return fail('expired', '会话已结束');
-      const approved = reply.data as { scope?: string; };
-      const scope = approved.scope === 'session' && a.scope === 'session' ? 'session' : 'once';
-      const before = await fs.read(path).catch(() => null);
-      if ((a.operation === 'create') !== (before === null)) return fail('conflict', '文件存在状态与操作不匹配');
-      if (fs !== (backend ?? iceWorkspaceBackend) || !pending.has(ticket) || opts.signal?.aborted) return fail('cancelled', '已停止');
-      const grantId = crypto.randomUUID();
-      const expiresAt = Date.now() + (scope === 'once' ? 15 * 60_000 : 60 * 60_000);
-      grants.set(grantId, { operation: a.operation as Grant['operation'], purpose: a.purpose, preview: a.content, scope, path, sessionId, grantId, expiresAt, before, content: a.content });
-      entry.ok = true;
-      return success({ grantId, scope, expiresAt });
-    }
-    if (undo) {
-      const u = record as UndoRecord | undefined;
-      if (!u || u.sessionId !== sessionId) return fail('denied', '授权不匹配');
-      if (Number.isFinite(u.expiresAt) && u.expiresAt <= Date.now()) { undoRecords.delete(key); return fail('expired', '撤销凭证已过期'); }
-      if (!u.direct) {
-        const reply = await effectResult({ type: 'request_authorization', target: name, params: { path: u.path, operation: 'undo' }, stepLabel: '撤销文件修改' }, opts);
-        if (!reply.ok) return reply;
-      }
       opts.signal?.throwIfAborted();
-      if (u.binary) {
-        if (fs !== iceWorkspaceBackend) return fail('not_supported', '当前文件来源不支持撤销二进制文件');
-        if (u.kind === 'move' && u.afterPath) {
-          const moved = await readIceWorkspaceBinary(u.afterPath);
-          if (!moved) return fail('conflict', '文件已变化，无法撤销');
-          await writeIceWorkspaceBinary(u.path, moved.bytes, moved.mime);
-          await deleteIceWorkspaceFile(u.afterPath);
+      const locked = await runWithPathLocks([u.path], async () => {
+        if (undoRecords.get(key) !== u) return fail('expired', '撤销凭证已失效');
+        if (u.binary) {
+          if (fs !== iceWorkspaceBackend) return fail('not_supported', '当前文件来源不支持撤销二进制文件');
+          if (u.kind === 'move' && u.afterPath) {
+            const moved = await readIceWorkspaceBinary(u.afterPath);
+            if (!moved) return fail('conflict', '文件已变化，无法撤销');
+            await writeIceWorkspaceBinary(u.path, moved.bytes, moved.mime);
+            await deleteIceWorkspaceFile(u.afterPath);
+          } else {
+            await writeIceWorkspaceBinary(u.path, u.binary.bytes, u.binary.mime);
+          }
+        } else if (u.kind === 'move' && u.afterPath) {
+          const moved = await fs.read(u.afterPath).catch(() => null);
+          if (moved === null || !await fs.compareAndWrite(u.path, u.before, moved)) return fail('conflict', '文件已变化，无法撤销');
+          await fs.compareAndWrite(u.afterPath, moved, null);
         } else {
-          await writeIceWorkspaceBinary(u.path, u.binary.bytes, u.binary.mime);
+          if (!await fs.compareAndWrite(u.path, u.after, u.before)) return fail('conflict', '文件已变化，无法撤销');
         }
-      } else if (u.kind === 'move' && u.afterPath) {
-        const moved = await fs.read(u.afterPath).catch(() => null);
-        if (moved === null || !await fs.compareAndWrite(u.path, u.before, moved)) return fail('conflict', '文件已变化，无法撤销');
-        await fs.compareAndWrite(u.afterPath, moved, null);
-      } else {
-        if (!await fs.compareAndWrite(u.path, u.after, u.before)) return fail('conflict', '文件已变化，无法撤销');
-      }
-      undoRecords.delete(key);
-      entry.ok = true;
-      return { ok: true, data: { path: u.path, undone: true, undoToken: key }, summary: `已撤销 ${u.path}` };
+        undoRecords.delete(key);
+        entry.ok = true;
+        await persistFileState();
+        return { ok: true, data: { path: u.path, undone: true, undoToken: key }, summary: `已撤销 ${u.path}` };
+      });
+      return locked;
+    } finally {
+      pending.delete(ticket);
+      pushAudit(entry);
     }
-    if (!grant || grant.sessionId !== sessionId || grant.path !== path ||
-      (name !== 'files.' + grant.operation || grant.content !== a.content)) return fail('denied', '授权不匹配');
-    if (grant.expiresAt <= Date.now()) { grants.delete(key); return fail('expired', '授权已过期'); }
-    if (fs !== (backend ?? iceWorkspaceBackend) || grants.get(key) !== grant || grant.expiresAt <= Date.now()) return fail('expired', '授权已失效');
+  }
+
+  // Two-step execution: files.create / files.edit consume a short-lived grant.
+  const grant = grants.get(a.grantId);
+  if (!pathArg || !allowedPath(pathArg)) return fail('denied', '文件名不允许');
+  if (!grant || grant.sessionId !== sessionId || grant.path !== pathArg || name !== 'files.' + grant.operation) {
+    return fail('denied', '授权不匹配');
+  }
+  const key = a.grantId;
+  const entry = { sessionId, path: pathArg, action: name, at: Date.now(), ok: false };
+  try {
+    if (grant.expiresAt <= Date.now()) {
+      grants.delete(key);
+      await persistFileState();
+      return fail('expired', '授权已过期');
+    }
+    if (fs !== (backend ?? iceWorkspaceBackend) || grants.get(key) !== grant || grant.expiresAt <= Date.now()) {
+      return fail('expired', '授权已失效');
+    }
     opts.signal?.throwIfAborted();
-    if (grant.scope === 'once') grants.delete(key);
-    if (!await fs.compareAndWrite(path, grant.before, grant.content)) return fail('conflict', '文件已变化，请重新确认');
-    entry.ok = true;
-    const undoToken = crypto.randomUUID();
-    if (fs === (backend ?? iceWorkspaceBackend) && pending.has(ticket)) {
-      rememberUndo(undoToken, { sessionId, path, before: grant.before, after: grant.content, kind: 'write', direct: false });
-    }
-    return {
-      ok: true, data: { path, ...(directoryMode ? {} : { workspace: true }) },
-      summary: `${name === 'files.create' ? '已生成' : '已保存'} ${path}`, undoToken
-    };
+    const locked = await runWithPathLocks([pathArg], async () => {
+      const content = typeof a.content === 'string' ? a.content : grant.content;
+      const before = grant.before;
+      if (grant.scope === 'once') grants.delete(key);
+      if (!await fs.compareAndWrite(pathArg, before, content)) {
+        if (grant.scope === 'once') await persistFileState();
+        return fail('conflict', '文件已变化，请重新确认');
+      }
+      if (grant.scope === 'session') {
+        // Session grants stay reusable for this path/operation until they expire.
+        grant.before = content;
+        grant.content = content;
+        grants.set(key, grant);
+      }
+      const undoToken = crypto.randomUUID();
+      await rememberUndo(undoToken, { sessionId, path: pathArg, before, after: content, kind: 'write' });
+      entry.ok = true;
+      return {
+        ok: true, data: { path: pathArg, ...(directoryMode ? {} : { workspace: true }) },
+        summary: `${name === 'files.create' ? '已生成' : '已保存'} ${pathArg}`, undoToken
+      };
+    });
+    return locked;
   } finally {
-    pending.delete(ticket);
-    busy.delete(path);
-    if (fs === (backend ?? iceWorkspaceBackend)) audit.push(entry);
-    if (audit.length > 100) audit.shift();
-    for (const cache of [grants, undoRecords]) for (const [id, g] of cache) if (Number.isFinite(g.expiresAt) && g.expiresAt <= Date.now()) cache.delete(id);
+    pushAudit(entry);
+  }
+}
+
+async function runWithPathLocks(paths: string[], run: () => Promise<IceToolResult>): Promise<IceToolResult> {
+  if (paths.some((path) => busy.has(path))) return fail('denied', '文件正在操作中，请稍后重试');
+  for (const path of paths) busy.add(path);
+  try {
+    return await run();
+  } finally {
+    for (const path of paths) busy.delete(path);
   }
 }
 
@@ -416,13 +661,31 @@ function prefixFilter(pathPrefix: string) {
   return (file: IceFileListItem) => !file.path.startsWith(prefix) && file.path !== pathPrefix;
 }
 
-async function ensureSessionWrite(sessionId: string, opts: IceExecutionOptions, params: Record<string, unknown>): Promise<IceToolResult | null> {
-  if (sessionWrites.has(sessionId)) return null;
-  const reply = await effectResult({ type: 'request_authorization', target: 'files.write', params, stepLabel: '确认写入工作区文件' }, opts);
+/**
+ * Shared one-step approval flow for direct file mutations. Mirrors the two-step permission
+ * payload (operation/path/preview/diff or destination) and caches a session choice per kind.
+ */
+async function ensureSessionApproval(
+  sessionId: string,
+  cache: Set<string>,
+  opts: IceExecutionOptions,
+  effect: { target: string; params: Record<string, unknown>; stepLabel: string; }
+): Promise<IceToolResult | null> {
+  if (cache.has(sessionId)) return null;
+  const reply = await effectResult({ type: 'request_authorization', ...effect }, opts);
   if (!reply.ok) return reply;
-  const scope = (reply.data as { scope?: string }).scope;
-  if (scope === 'session') sessionWrites.add(sessionId);
+  if ((reply.data as { scope?: string }).scope === 'session') cache.add(sessionId);
   return null;
+}
+
+function ensureSessionWrite(
+  sessionId: string,
+  opts: IceExecutionOptions,
+  params: Record<string, unknown>,
+  target = 'files.write',
+  stepLabel = '确认写入工作区文件'
+): Promise<IceToolResult | null> {
+  return ensureSessionApproval(sessionId, sessionWrites, opts, { target, params, stepLabel });
 }
 
 function escapeRegExp(text: string): string {
@@ -475,8 +738,6 @@ async function directWriteTool(
   const sessionId = opts.sessionId!;
   const a = args as Record<string, string>;
   if (!pathArg || !allowedPath(pathArg)) return fail('denied', '文件名不允许');
-  if (busy.has(pathArg)) return fail('denied', '文件正在操作中，请稍后重试');
-  busy.add(pathArg);
   const entry = { sessionId, path: pathArg, action: name, at: Date.now(), ok: false };
   try {
     const before = await fs.read(pathArg).catch(() => null);
@@ -503,18 +764,19 @@ async function directWriteTool(
       const next = mode === 'append' ? (before ?? '') + content : content;
       if (next.length > 1_000_000) return fail('invalid_input', '文件内容超过 100 万字上限，请分文件保存', ['content']);
       opts.onProgress?.({ label: `${mode === 'append' ? '正在追加写入' : '正在写入'} ${pathArg} · ${next.length} 字` });
-      const preview = content.length > 800 ? `${content.slice(0, 800)}\n…（共 ${content.length} 字）` : content;
-      const approved = await ensureSessionWrite(sessionId, opts, { operation: mode, path: pathArg, preview, chars: next.length });
+      const approved = await ensureSessionWrite(sessionId, opts, { operation: mode, path: pathArg, preview: content, chars: next.length });
       if (approved) return approved;
       opts.signal?.throwIfAborted();
-      if (!await fs.compareAndWrite(pathArg, before, next)) return fail('conflict', '文件已变化，请重读后再写');
-      const undoToken = crypto.randomUUID();
-      if (fs === (backend ?? iceWorkspaceBackend)) rememberUndo(undoToken, { sessionId, path: pathArg, before, after: next, kind: 'write', direct: true });
-      entry.ok = true;
-      return {
-        ok: true, data: { path: pathArg, mode, chars: next.length, totalChars: next.length, created: before === null, ...(directoryMode ? {} : { workspace: true }) },
-        summary: `${before === null ? '已生成' : '已保存'} ${pathArg}${mode === 'append' ? '（追加）' : ''} · ${next.length} 字`, undoToken
-      };
+      return runWithPathLocks([pathArg], async () => {
+        if (!await fs.compareAndWrite(pathArg, before, next)) return fail('conflict', '文件已变化，请重读后再写');
+        const undoToken = crypto.randomUUID();
+        if (fs === (backend ?? iceWorkspaceBackend)) await rememberUndo(undoToken, { sessionId, path: pathArg, before, after: next, kind: 'write' });
+        entry.ok = true;
+        return {
+          ok: true, data: { path: pathArg, mode, chars: next.length, totalChars: next.length, created: before === null, ...(directoryMode ? {} : { workspace: true }) },
+          summary: `${before === null ? '已生成' : '已保存'} ${pathArg}${mode === 'append' ? '（追加）' : ''} · ${next.length} 字`, undoToken
+        };
+      });
     }
     if (name === 'files.patch') {
       if (binary) return fail('invalid_input', 'PDF 等二进制文档不支持文本编辑；请重新生成源文件或导出新文件');
@@ -577,19 +839,21 @@ async function directWriteTool(
       }
       opts.onProgress?.({ label: `正在修改 ${pathArg} · ${next.length} 字` });
       const preview = diffSummary(before, next);
-      const approved = await ensureSessionWrite(sessionId, opts, { operation: 'edit', path: pathArg, preview, summary: preview });
+      const approved = await ensureSessionWrite(sessionId, opts, { operation: 'edit', path: pathArg, diff: preview }, 'files.patch', '确认修改工作区文件');
       if (approved) return approved;
       opts.signal?.throwIfAborted();
-      if (!await fs.compareAndWrite(pathArg, before, next)) return fail('conflict', '文件已变化，请重读后再试');
-      const undoToken = crypto.randomUUID();
-      if (fs === (backend ?? iceWorkspaceBackend)) rememberUndo(undoToken, { sessionId, path: pathArg, before, after: next, kind: 'write', direct: true });
-      entry.ok = true;
-      return {
-        ok: true,
-        data: { path: pathArg, replaced, edits: editsInput.length || 1, summary: preview, totalChars: next.length, ...(directoryMode ? {} : { workspace: true }) },
-        summary: `已修改 ${pathArg}（${preview}）`,
-        undoToken
-      };
+      return runWithPathLocks([pathArg], async () => {
+        if (!await fs.compareAndWrite(pathArg, before, next)) return fail('conflict', '文件已变化，请重读后再试');
+        const undoToken = crypto.randomUUID();
+        if (fs === (backend ?? iceWorkspaceBackend)) await rememberUndo(undoToken, { sessionId, path: pathArg, before, after: next, kind: 'write' });
+        entry.ok = true;
+        return {
+          ok: true,
+          data: { path: pathArg, replaced, edits: editsInput.length || 1, summary: preview, totalChars: next.length, ...(directoryMode ? {} : { workspace: true }) },
+          summary: `已修改 ${pathArg}（${preview}）`,
+          undoToken
+        };
+      });
     }
     if (name === 'files.move') {
       if (!exists) return fail('not_found', '工作区中没有这个文件');
@@ -599,68 +863,72 @@ async function directWriteTool(
       const destListed = (await fs.list?.().catch(() => []))?.find((f) => f.path === destination);
       if (destListed || await fs.read(destination).catch(() => null) !== null) return fail('conflict', '目标文件已存在');
       opts.onProgress?.({ label: `正在移动 ${pathArg} → ${destination}` });
-      const approved = await ensureSessionWrite(sessionId, opts, { operation: 'move', path: pathArg, destination });
+      const approved = await ensureSessionWrite(sessionId, opts, { operation: 'move', path: pathArg, destination }, 'files.move', '确认移动工作区文件');
       if (approved) return approved;
       opts.signal?.throwIfAborted();
-      if (binary) {
-        if (fs !== iceWorkspaceBackend || !binaryInfo) return fail('not_supported', '不支持移动这个二进制文件');
-        await writeIceWorkspaceBinary(destination, binaryInfo.bytes, binaryInfo.mime);
-        if (!await deleteIceWorkspaceFile(pathArg)) {
-          await deleteIceWorkspaceFile(destination).catch(() => undefined);
+      return runWithPathLocks([pathArg, destination], async () => {
+        if (binary) {
+          if (fs !== iceWorkspaceBackend || !binaryInfo) return fail('not_supported', '不支持移动这个二进制文件');
+          await writeIceWorkspaceBinary(destination, binaryInfo.bytes, binaryInfo.mime);
+          if (!await deleteIceWorkspaceFile(pathArg)) {
+            await deleteIceWorkspaceFile(destination).catch(() => undefined);
+            return fail('conflict', '原文件删除失败，已回滚');
+          }
+          const undoToken = crypto.randomUUID();
+          await rememberUndo(undoToken, { sessionId, path: pathArg, afterPath: destination, before: null, after: null, binary: binaryInfo, kind: 'move' });
+          entry.ok = true;
+          return { ok: true, data: { path: destination, from: pathArg, moved: true, binary: true }, summary: `已重命名/移动为 ${destination}`, undoToken };
+        }
+        if (before === null) return fail('not_found', '工作区中没有这个文件');
+        if (!await fs.compareAndWrite(destination, null, before)) return fail('conflict', '目标文件写入失败');
+        if (!await fs.compareAndWrite(pathArg, before, null)) {
+          await fs.compareAndWrite(destination, before, null).catch(() => undefined);
           return fail('conflict', '原文件删除失败，已回滚');
         }
         const undoToken = crypto.randomUUID();
-        rememberUndo(undoToken, { sessionId, path: pathArg, afterPath: destination, before: null, after: null, binary: binaryInfo, kind: 'move', direct: true });
+        if (fs === (backend ?? iceWorkspaceBackend)) await rememberUndo(undoToken, { sessionId, path: pathArg, afterPath: destination, before, after: before, kind: 'move' });
         entry.ok = true;
-        return { ok: true, data: { path: destination, from: pathArg, moved: true, binary: true }, summary: `已重命名/移动为 ${destination}`, undoToken };
-      }
-      if (before === null) return fail('not_found', '工作区中没有这个文件');
-      if (!await fs.compareAndWrite(destination, null, before)) return fail('conflict', '目标文件写入失败');
-      if (!await fs.compareAndWrite(pathArg, before, null)) {
-        await fs.compareAndWrite(destination, before, null).catch(() => undefined);
-        return fail('conflict', '原文件删除失败，已回滚');
-      }
-      const undoToken = crypto.randomUUID();
-      if (fs === (backend ?? iceWorkspaceBackend)) rememberUndo(undoToken, { sessionId, path: pathArg, afterPath: destination, before, after: before, kind: 'move', direct: true });
-      entry.ok = true;
-      return { ok: true, data: { path: destination, from: pathArg, moved: true }, summary: `已重命名/移动为 ${destination}`, undoToken };
+        return { ok: true, data: { path: destination, from: pathArg, moved: true }, summary: `已重命名/移动为 ${destination}`, undoToken };
+      });
     }
     if (name === 'files.delete') {
       if (!exists) return fail('not_found', '工作区中没有这个文件');
       opts.onProgress?.({ label: `正在删除 ${pathArg}` });
-      if (!sessionDeletes.has(sessionId)) {
-        const preview = binary
-          ? `二进制文档 ${pathArg}（${binaryInfo?.bytes.byteLength ?? listed?.size ?? 0} 字节）`
-          : (before ?? '').slice(0, 300);
-        const reply = await effectResult({ type: 'request_authorization', target: 'files.delete', params: { path: pathArg, preview }, stepLabel: '确认删除文件' }, opts);
-        if (!reply.ok) return reply;
-        if ((reply.data as { scope?: string }).scope === 'session') sessionDeletes.add(sessionId);
-      }
-      opts.signal?.throwIfAborted();
-      let deleted = false;
-      if (binary) {
-        if (fs !== iceWorkspaceBackend) return fail('not_supported', '不支持删除这个二进制文件');
-        deleted = await deleteIceWorkspaceFile(pathArg);
-      } else {
-        deleted = await fs.compareAndWrite(pathArg, before, null);
-      }
-      if (!deleted) return fail('conflict', '文件已变化，删除取消');
-      const undoToken = binary && !binaryInfo ? undefined : crypto.randomUUID();
-      if (undoToken && fs === (backend ?? iceWorkspaceBackend)) rememberUndo(undoToken, {
-        sessionId, path: pathArg, before: binary ? null : before, after: null, kind: 'delete', direct: true,
-        ...(binaryInfo ? { binary: binaryInfo } : {})
+      const preview = binary
+        ? `二进制文档 ${pathArg}（${binaryInfo?.bytes.byteLength ?? listed?.size ?? 0} 字节）`
+        : (before ?? '').slice(0, 300);
+      const approved = await ensureSessionApproval(sessionId, sessionDeletes, opts, {
+        target: 'files.delete',
+        params: { operation: 'delete', path: pathArg, preview },
+        stepLabel: '确认删除文件'
       });
-      entry.ok = true;
-      return {
-        ok: true, data: { path: pathArg, deleted: true }, summary: `已删除 ${pathArg}`,
-        ...(undoToken ? { undoToken } : {})
-      };
+      if (approved) return approved;
+      opts.signal?.throwIfAborted();
+      return runWithPathLocks([pathArg], async () => {
+        let deleted = false;
+        if (binary) {
+          if (fs !== iceWorkspaceBackend) return fail('not_supported', '不支持删除这个二进制文件');
+          deleted = await deleteIceWorkspaceFile(pathArg);
+        } else {
+          deleted = await fs.compareAndWrite(pathArg, before, null);
+        }
+        if (!deleted) return fail('conflict', '文件已变化，删除取消');
+        const undoToken = binary && !binaryInfo ? undefined : crypto.randomUUID();
+        if (undoToken && fs === (backend ?? iceWorkspaceBackend)) await rememberUndo(undoToken, {
+          sessionId, path: pathArg, before: binary ? null : before, after: null, kind: 'delete',
+          ...(binaryInfo ? { binary: binaryInfo } : {})
+        });
+        entry.ok = true;
+        return {
+          ok: true, data: { path: pathArg, deleted: true }, summary: `已删除 ${pathArg}`,
+          ...(undoToken ? { undoToken } : {})
+        };
+      });
     }
     return fail('not_supported', '当前没有这个文件操作');
   } catch (err) {
     return fail('execution_failed', err instanceof Error ? err.message : '文件操作失败');
   } finally {
-    busy.delete(pathArg);
     if (fs === (backend ?? iceWorkspaceBackend)) audit.push(entry);
     if (audit.length > 100) audit.shift();
   }
@@ -691,7 +959,7 @@ async function exportPdfTool(
   const outputPath = /\.pdf$/i.test(rawOutput) ? rawOutput : `${rawOutput}.pdf`;
   if (!safeIceWorkspacePath(outputPath)) return fail('denied', '输出文件名不允许');
 
-  const approved = await ensureSessionWrite(sessionId, opts, { operation: 'create', path: outputPath, preview: `导出 PDF：${title}（${outputPath}）` });
+  const approved = await ensureSessionWrite(sessionId, opts, { operation: 'create', path: outputPath, preview: `导出 PDF：${title}（${outputPath}）` }, 'files.export_pdf', '确认导出 PDF');
   if (approved) return approved;
   opts.signal?.throwIfAborted();
 
@@ -709,7 +977,13 @@ async function exportPdfTool(
     return fail('not_supported', '当前环境不能直接生成 PDF（浏览器构建），请用文档转换页的打印预览另存为 PDF');
   }
   opts.onProgress?.({ label: `正在保存 PDF ${outputPath}`, current: 3, total: 3 });
-  await writeIceWorkspaceBinary(outputPath, pdf.bytes, 'application/pdf');
+  if (busy.has(outputPath)) return fail('denied', '文件正在操作中，请稍后重试');
+  busy.add(outputPath);
+  try {
+    await writeIceWorkspaceBinary(outputPath, pdf.bytes, 'application/pdf');
+  } finally {
+    busy.delete(outputPath);
+  }
   let savedArticle: { id: string; title: string; url: string } | undefined;
   if (args.saveToLibrary === true) {
     const lib = await import('../index');

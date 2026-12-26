@@ -28,6 +28,12 @@ const api = vi.hoisted(() => {
       source ? [{ type: 'paragraph', children: [{ type: 'text', text: source }] }] : []
     ),
     listChatMessages: vi.fn(async (_sessionId: string): Promise<Row[]> => []),
+    getIcePageContext: vi.fn(() => ({
+      page: 'reader' as const,
+      route: '#/read/a1',
+      title: '沉浸阅读',
+      articleId: 'a1'
+    })),
     onChatChanged: vi.fn(() => () => {}),
     withdrawChatMessage: vi.fn(async (messageId: string) => ({
       removedMessageIds: [messageId],
@@ -191,5 +197,50 @@ describe('ChatSubWindow retry and withdraw-edit', () => {
     expect(api.sendChatMessageStream.mock.calls[0][0].content).toBe('修改后的追问');
     await vi.waitFor(() => expect(document.body.textContent).toContain('修改后的子窗口回答。'));
     expect(document.body.textContent).not.toContain('旧子窗口回答');
+  });
+
+  it('A-07: sends ice context, renders live streaming deltas and active Ice step label', async () => {
+    let resolveStream!: () => void;
+    const streamGate = new Promise<void>((resolve) => {
+      resolveStream = resolve;
+    });
+    api.sendChatMessageStream.mockImplementation(async (params: Record<string, any>) => {
+      params.ice?.onEvent?.({
+        type: 'step',
+        step: { id: 's1', name: 'library.search_articles', title: '搜索课程资料', status: 'running' }
+      });
+      await settle();
+      params.onDelta?.('熵增原理', '熵增原理说明孤立系统的混乱度不会自发减少。');
+      await streamGate;
+      rows = [
+        { id: 'cu-stream', sessionId: 'child1', role: 'user', content: params.content, createdAt: 10 },
+        {
+          id: 'ca-stream',
+          sessionId: 'child1',
+          role: 'assistant',
+          content: '熵增原理说明孤立系统的混乱度不会自发减少。',
+          createdAt: 11
+        }
+      ];
+    });
+
+    mountSub();
+    await vi.waitFor(() => expect(document.querySelector('.subwindow')).not.toBeNull());
+    const textarea = document.querySelector<HTMLTextAreaElement>('#sub-chat-input')!;
+    textarea.value = '再详细解释一下熵增';
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    document.querySelector<HTMLButtonElement>('.sub-send')!.click();
+
+    await vi.waitFor(() => expect(api.sendChatMessageStream).toHaveBeenCalledTimes(1));
+    const callArgs = api.sendChatMessageStream.mock.calls[0][0] as Record<string, any>;
+    expect(callArgs.ice).toBeDefined();
+    expect(callArgs.ice.context).toMatchObject({ page: 'reader', articleId: 'a1', spaceId: 'sp1', pageNumber: 2 });
+    await vi.waitFor(() => expect(document.body.textContent).toContain('搜索课程资料'));
+    await vi.waitFor(() => expect(document.body.textContent).toContain('熵增原理说明孤立系统的混乱度不会自发减少。'));
+
+    resolveStream();
+    await vi.waitFor(() => expect(document.querySelector('.is-streaming')).toBeNull());
+    expect(document.body.textContent).toContain('熵增原理说明孤立系统的混乱度不会自发减少。');
   });
 });

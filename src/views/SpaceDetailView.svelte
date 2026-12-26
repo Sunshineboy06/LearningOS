@@ -70,7 +70,7 @@
     onOpenLesson
   }: Props = $props();
 
-  type DetailTab = 'lessons' | 'materials' | 'knowledge';
+  type DetailTab = 'lessons' | 'materials' | 'knowledge' | 'practice';
   type InitialRoute = DetailTab | 'plan';
 
   interface TabMeta {
@@ -82,7 +82,8 @@
   const TABS: TabMeta[] = [
     { id: 'lessons', label: '课堂', icon: 'lesson' },
     { id: 'materials', label: '资料', icon: 'library' },
-    { id: 'knowledge', label: '知识与练习', icon: 'brain' }
+    { id: 'knowledge', label: '知识', icon: 'brain' },
+    { id: 'practice', label: '练习', icon: 'question' }
   ];
 
   const CATEGORY_LABELS: Record<SpaceCategory, string> = {
@@ -94,19 +95,21 @@
     custom: '自定义'
   };
 
-  function normalizeRoute(raw?: string): InitialRoute {
+  function normalizeRoute(raw?: string, wrongId?: string, questionId?: string): InitialRoute {
     const clean = raw?.trim().toLowerCase();
     if (clean === 'plan') return 'plan';
     if (clean === 'materials') return 'materials';
+    if (clean === 'knowledge') {
+      return wrongId || questionId ? 'practice' : 'knowledge';
+    }
     if (
-      clean === 'knowledge' ||
       clean === 'exams' ||
       clean === 'practice' ||
       clean === 'wrongs' ||
       clean === 'mock' ||
       clean === 'diagnostic'
     ) {
-      return 'knowledge';
+      return 'practice';
     }
     // lessons, overview, memory (App redirects memory to footprints), unknown -> 课堂
     return 'lessons';
@@ -120,17 +123,18 @@
     if (clean === 'knowledge') return wrongId ? 'wrongs' : 'knowledge';
     if (clean === 'materials') return 'materials';
     if (clean === 'lessons' || clean === '' || clean === 'overview') return 'lessons';
-    if (clean === 'practice' || clean === 'mock' || clean === 'diagnostic') return 'knowledge';
+    if (clean === 'practice' || clean === 'mock' || clean === 'diagnostic') return 'practice';
     return clean || 'lessons';
   }
 
   const initialRawTab = untrack(() => (initialTab ?? '').trim().toLowerCase());
   const initialWrongIdValue = untrack(() => initialWrongId);
+  const initialQuestionIdValue = untrack(() => initialQuestionId);
   let initialTabKey = $derived((initialTab ?? '').trim().toLowerCase());
   let selectedTab = $state<DetailTab>(
     initialRawTab === 'plan' || initialRawTab === 'chat'
       ? 'lessons'
-      : (normalizeRoute(initialRawTab) as DetailTab)
+      : (normalizeRoute(initialRawTab, initialWrongIdValue, initialQuestionIdValue) as DetailTab)
   );
   let plannerOpen = $state(initialRawTab === 'plan');
   let currentSubKey = $state(initialRawTab === 'plan' || initialRawTab === 'chat' ? 'lessons' : returnKeyForRoute(initialRawTab, initialWrongIdValue));
@@ -151,7 +155,9 @@
         ? 'spaceLessons'
         : activeTab === 'materials'
           ? 'spaceMaterials'
-          : 'spaceKnowledge'
+          : activeTab === 'practice'
+            ? 'spaceExams'
+            : 'spaceKnowledge'
   );
   $effect(() => {
     if (!space || chatRouteActive) return;
@@ -208,7 +214,11 @@
       }
       return;
     }
-    const nextTab = normalizeRoute((raw === '' && spaceId ? readCourseReturn(spaceId)?.tab : '') || raw) as DetailTab;
+    const nextTab = normalizeRoute(
+      (raw === '' && spaceId ? readCourseReturn(spaceId)?.tab : '') || raw,
+      wrongId,
+      questionId
+    ) as DetailTab;
     plannerOpen = false;
     selectedTab = nextTab;
     const subKey = returnKeyForRoute(raw, wrongId);
@@ -581,7 +591,7 @@
       onOpenTab={(tab) => switchTab(tab)}
     />
 
-    <!-- 三个分页导航：课堂 / 资料 / 知识与练习 -->
+    <!-- 四个分页导航：课堂 / 资料 / 知识 / 练习 -->
     <div class="tab-nav" role="tablist" aria-label="课程模块导航" data-tour="space-detail-tabs">
       {#each TABS as tab (tab.id)}
         <button
@@ -600,6 +610,8 @@
             <span class="tab-badge">{materialsTotal}</span>
           {:else if tab.id === 'knowledge' && stats && stats.knowledgeCount > 0}
             <span class="tab-badge">{stats.knowledgeCount}</span>
+          {:else if tab.id === 'practice' && stats && stats.openWrongQuestionsCount > 0}
+            <span class="tab-badge">{stats.openWrongQuestionsCount}</span>
           {/if}
         </button>
       {/each}
@@ -626,18 +638,17 @@
       {:else if activeTab === 'materials'}
         <SpaceMaterialsTab {spaceId} {onOpenArticle} browserRequest={browserRequestSeq} />
       {:else if activeTab === 'knowledge'}
-        <div class="practice-sections">
-          <KnowledgeTab {spaceId} embedded focusKpId={initialKpId} />
-          <ExamsTab
-            {spaceId}
-            pane={initialTab}
-            initialWrongId={initialWrongId}
-            initialQuestionId={initialQuestionId}
-            onPaneChange={handleExamsPaneChange}
-            onChanged={handleChildChanged}
-            {onOpenArticle}
-          />
-        </div>
+        <KnowledgeTab {spaceId} embedded focusKpId={initialKpId} />
+      {:else if activeTab === 'practice'}
+        <ExamsTab
+          {spaceId}
+          pane={initialTab}
+          initialWrongId={initialWrongId}
+          initialQuestionId={initialQuestionId}
+          onPaneChange={handleExamsPaneChange}
+          onChanged={handleChildChanged}
+          {onOpenArticle}
+        />
       {/if}
     </section>
     {/if}
@@ -832,13 +843,6 @@
     min-height: 300px;
   }
 
-  .practice-sections {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-    min-width: 0;
-  }
-
   .chat-fallback {
     padding: 22px 24px;
     display: flex;
@@ -926,7 +930,7 @@
 
     .space-header { gap: 6px; }
     .back-link span { display: none; }
-    .tab-nav { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 4px; }
+    .tab-nav { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 4px; }
     .tab-btn { padding: 8px 2px; gap: 4px; justify-content: center; font-size: 12px; }
     .tab-btn :global(svg) { display: none; }
     .tab-badge { padding-inline: 3px; }

@@ -1,3 +1,48 @@
+<script module lang="ts">
+  import { listStudyTasks, type StudyTask } from '../lib';
+
+  // TodayView remounts on every route switch. Short-lived per-course caching avoids
+  // re-querying every course (N+1) unless the planner data actually changed.
+  const TASK_CACHE_TTL_MS = 15_000;
+  const taskCache = new Map<string, { at: number; tasks: StudyTask[] }>();
+  const taskInflight = new Map<string, Promise<StudyTask[]>>();
+  let taskCacheVersion = 0;
+
+  function invalidateTaskCache(): void {
+    taskCacheVersion += 1;
+    taskCache.clear();
+    taskInflight.clear();
+  }
+
+  async function loadTasksForSpaces(spaceIds: string[]): Promise<StudyTask[]> {
+    const ids = [...new Set(spaceIds)];
+    const now = Date.now();
+    for (const cachedId of [...taskCache.keys()]) {
+      if (!ids.includes(cachedId)) taskCache.delete(cachedId);
+    }
+    const version = taskCacheVersion;
+    const batches = await Promise.all(
+      ids.map(async (id) => {
+        const hit = taskCache.get(id);
+        if (hit && now - hit.at < TASK_CACHE_TTL_MS) return hit.tasks;
+        const pending = taskInflight.get(id);
+        if (pending) return pending;
+        const request = listStudyTasks(id).then((tasks) => {
+          if (version === taskCacheVersion) taskCache.set(id, { at: Date.now(), tasks });
+          return tasks;
+        });
+        taskInflight.set(id, request);
+        try {
+          return await request;
+        } finally {
+          if (taskInflight.get(id) === request) taskInflight.delete(id);
+        }
+      })
+    );
+    return batches.flat();
+  }
+</script>
+
 <script lang="ts">
   import { onMount } from 'svelte';
   import { nickname, initialGreeting, greetingPeriod, greetingEnabled } from '../components/greeting';
@@ -15,12 +60,15 @@
     dueFlashcardCount,
     getHomeStats,
     getLastLearningLocation,
-    listStudyTasks,
     getTodayDigest,
     listArticles,
+    listDiagnosticSessions,
+    listEnglishCoachSessions,
     listExamPlans,
+    listExams,
     onExamPlansChanged,
     onInquiriesChanged,
+    onPlannerChanged,
     listSpaces,
     onArticlesChanged,
     onFlashcardsChanged,
@@ -28,12 +76,14 @@
     onStatsChanged,
     onWordsChanged,
     type ArticleSummary,
+    type DiagnosticSession,
+    type EnglishCoachSession,
     type HomeStats,
     type LearningLocationRecord,
-    type StudyTask,
-
+    type MockExam,
     type TodayDigest
   } from '../lib';
+  import { writeEnglishCoachHandoff } from '../components/english/coach/handoff';
   import AirSkyStage, { type AirSkyMood } from '../components/AirSkyStage.svelte';
   import Icon, { type IconName } from '../components/Icon.svelte';
   import TodayReadingEntry from '../components/reading/TodayReadingEntry.svelte';
@@ -124,6 +174,8 @@
     firstExam: boolean;
     firstRead: boolean;
     exam?: {id:string; title:string; days:number};
+    coachSession?: EnglishCoachSession;
+    unfinishedExam?: { kind: 'mock' | 'diagnostic'; planId: string; title: string; detail: string };
   }
 
   const name = nickname();
@@ -196,14 +248,59 @@
     const seq = ++loadSeq;
     try {
       const todayStr = localDateStr(new Date());
-      const [home, articles, spaces, flashcardsDue, plans] = await Promise.all([
+      const [home, articles, allSpaces, flashcardsDue, plans, coachSessions] = await Promise.all([
         getHomeStats(),
         listArticles(),
-        listSpaces().then(scheduledCourses),
+        listSpaces(),
         dueFlashcardCount(),
-        listExamPlans()
+        listExamPlans(),
+        listEnglishCoachSessions(1).catch(() => [] as EnglishCoachSession[])
+      ]);
+      const spaces = await scheduledCourses(allSpaces);
+      if (seq !== loadSeq) return;
+      const [examLists, diagnosticLists] = await Promise.all([
+        Promise.all(spaces.map((space) => listExams(space.id).catch(() => [] as MockExam[]))),
+        Promise.all(
+          spaces.map((space) => listDiagnosticSessions(space.id).catch(() => [] as DiagnosticSession[]))
+        )
       ]);
       if (seq !== loadSeq) return;
+      const unfinishedDiag = diagnosticLists
+        .flat()
+        .filter(
+          (item) =>
+            item.status === 'in_progress' &&
+            item.answers.length < item.targetQuestionCount &&
+            !!item.examPlanId
+        )
+        .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+      const unfinishedMock = examLists
+        .flat()
+        .filter(
+          (item) =>
+            !item.deletedAt &&
+            item.status !== 'submitted' &&
+            (item.status === 'in_progress' || item.items.length > 0) &&
+            !!item.examPlanId
+        )
+        .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+      let unfinishedExam: TodayData['unfinishedExam'];
+      if (unfinishedDiag && (!unfinishedMock || unfinishedDiag.updatedAt >= unfinishedMock.updatedAt)) {
+        unfinishedExam = {
+          kind: 'diagnostic',
+          planId: unfinishedDiag.examPlanId!,
+          title: plans.find((plan) => plan.id === unfinishedDiag.examPlanId)?.title ?? '上次诊断',
+          detail: `已完成 ${unfinishedDiag.answers.length}/${unfinishedDiag.targetQuestionCount} 题`
+        };
+      } else if (unfinishedMock) {
+        unfinishedExam = {
+          kind: 'mock',
+          planId: unfinishedMock.examPlanId!,
+          title: unfinishedMock.title || '上次模考',
+          detail: '还没交卷'
+        };
+      }
+      const coachSession = coachSessions[0];
 
       const lastLocation = getLastLearningLocation();
       unavailable = articles.filter(a => a.readability === 'missing-original');
@@ -220,7 +317,7 @@
         (a.progress < 0.98 || a.id === lastLocation?.articleId) &&
         (a.kind !== 'sample' || firstRead || lastLocation?.articleId === a.id || a.progress > 0));
       const readingArticle = pickReadingArticle(readable, lastLocation);
-      const tasks = (await Promise.all(spaces.map(s => listStudyTasks(s.id)))).flat();
+      const tasks = await loadTasksForSpaces(spaces.map(s => s.id));
       if (seq !== loadSeq) return;
       const end = new Date();
       end.setDate(end.getDate() + (7 - (end.getDay() || 7)));
@@ -235,6 +332,7 @@
       const exam = next ? {id:next.id, title:next.title, days:daysUntil(next.date,todayStr)!} : undefined;
       const hasLessonResume = /\/lessons\/|[?&]lesson=/.test(lastLocation?.route ?? '');
       const hasActivity = !!(lastLocation?.articleId || hasLessonResume || home.savedCount || home.dueCount || flashcardsDue || task ||
+        coachSession || unfinishedExam ||
         articles.some(a => a.progress > 0 || (!a.builtIn && a.kind !== 'sample')));
       starting = !hasActivity && !exam && !firstCourse;
       if (chosenExam && exam) greeting = exam.days ? '距离' + exam.title + '还有 ' + exam.days + ' 天。' : '今天是' + exam.title + '。';
@@ -258,6 +356,8 @@
       data = {
         task,
         exam, firstExam: !!chosenExam, firstCourse, firstRead,
+        coachSession,
+        unfinishedExam,
         home,
         flashcardsDue,
         lastLocation,
@@ -294,7 +394,11 @@
       onWordsChanged(schedule),
       onFlashcardsChanged(schedule),
       onSpacesChanged(schedule),
-      onArticlesChanged(schedule)
+      onArticlesChanged(schedule),
+      onPlannerChanged(() => {
+        invalidateTaskCache();
+        schedule();
+      })
     ];
     return () => {
       for (const unsub of unsubs) unsub();
@@ -344,7 +448,7 @@
   }
 
   const ACTION_LIMIT = 5;
-  const RANK = { lead: -1, exam: 0, course: 1, review: 2, reading: 3 } as const;
+  const RANK = { lead: -1, exam: 0, course: 1, english: 2, review: 3, reading: 4 } as const;
   type Action = {
     title: string;
     label: string;
@@ -358,7 +462,7 @@
 
   let actions = $derived.by(() => {
     if (!data) return [];
-    const {exam, home, flashcardsDue, readingArticle: book, readingPage, task} = data;
+    const {exam, home, flashcardsDue, readingArticle: book, readingPage, task, coachSession, unfinishedExam} = data;
     const result: Action[] = [];
     const course = data.firstCourse;
     const resume = digest?.resume ?? null;
@@ -412,6 +516,36 @@
       });
     }
 
+    if (unfinishedExam) {
+      const isDiag = unfinishedExam.kind === 'diagnostic';
+      result.push({
+        title: (isDiag ? '上次诊断 · ' : '上次模考 · ') + unfinishedExam.title + ' · ' + unfinishedExam.detail,
+        label: isDiag ? '继续诊断' : '继续模考',
+        icon: 'exam',
+        rank: RANK.exam,
+        open: () => onNavigate('/exam/' + encodeURIComponent(unfinishedExam.planId))
+      });
+    }
+
+    if (coachSession) {
+      const coachTitle = coachSession.title?.trim();
+      result.push({
+        title: coachTitle ? '英语练习 · ' + coachTitle : '继续上次英语练习',
+        label: '继续英语',
+        icon: 'english',
+        rank: RANK.english,
+        open: () => {
+          writeEnglishCoachHandoff({
+            articleId: 'english-coach-session',
+            articleTitle: '英语 Coach',
+            text: '恢复已有英语会话',
+            sessionId: coachSession.id
+          });
+          onNavigate('/english?from=today');
+        }
+      });
+    }
+
     if (home.dueCount > 0) result.push({
       title: '待复习 ' + home.dueCount + ' 个英语生词',
       label: '去背单词',
@@ -428,7 +562,23 @@
       open: () => onNavigate('/review?tab=cards'),
       warm: onPreloadReview
     });
-    if (!result.length && !read) result.push({
+    if (starting) {
+      result.push({
+        title: '从一篇文章或一份讲义开始', label: '导入第一份资料', icon: 'upload',
+        rank: RANK.lead,
+        open: () => onNavigate('/reading?tab=import')
+      });
+      result.push({
+        title: '建一门课，把资料和课堂收进来', label: '建一门课', icon: 'spaces',
+        rank: RANK.lead,
+        open: () => onNavigate('/spaces?new=1')
+      });
+      result.push({
+        title: '练一段英语：精听、跟读或翻译', label: '练一段英语', icon: 'english',
+        rank: RANK.lead,
+        open: () => onNavigate('/english')
+      });
+    } else if (!result.length && !read) result.push({
       title: '从一篇文章或一份讲义开始', label: '导入第一份资料', icon: 'upload',
       rank: RANK.lead, readingSlot: true,
       open: () => onNavigate('/reading?tab=import')

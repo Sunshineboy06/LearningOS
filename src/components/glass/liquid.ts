@@ -32,8 +32,31 @@ export function liquid(node: HTMLElement, initial: LiquidOptions = {}) {
   node.classList.add('lg', 'lg-fallback');
 
   let pressed = false;
+  let listening = false;
   let sx = 0;
   let sy = 0;
+
+  function bindGlobal() {
+    if (listening || typeof window === 'undefined') return;
+    listening = true;
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    window.addEventListener('blur', onUp);
+  }
+
+  function unbindGlobal() {
+    if (!listening) return;
+    listening = false;
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+    window.removeEventListener('blur', onUp);
+  }
+
+  function clearPressStyles() {
+    for (const p of ['--lg-dx', '--lg-dy', '--lg-sx', '--lg-sy']) node.style.removeProperty(p);
+  }
 
   function onDown(e: PointerEvent) {
     if (!opts.elastic || reducedMotion()) return;
@@ -41,6 +64,7 @@ export function liquid(node: HTMLElement, initial: LiquidOptions = {}) {
     sx = e.clientX;
     sy = e.clientY;
     node.classList.add('lg-pressed');
+    bindGlobal();
   }
   function onMove(e: PointerEvent) {
     if (!pressed) return;
@@ -57,13 +81,11 @@ export function liquid(node: HTMLElement, initial: LiquidOptions = {}) {
     if (!pressed) return;
     pressed = false;
     node.classList.remove('lg-pressed');
-    for (const p of ['--lg-dx', '--lg-dy', '--lg-sx', '--lg-sy']) node.style.removeProperty(p);
+    clearPressStyles();
+    unbindGlobal();
   }
 
   node.addEventListener('pointerdown', onDown);
-  window.addEventListener('pointermove', onMove);
-  window.addEventListener('pointerup', onUp);
-  window.addEventListener('pointercancel', onUp);
 
   return {
     update(next: LiquidOptions = {}) {
@@ -71,9 +93,9 @@ export function liquid(node: HTMLElement, initial: LiquidOptions = {}) {
     },
     destroy() {
       node.removeEventListener('pointerdown', onDown);
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
+      pressed = false;
+      clearPressStyles();
+      unbindGlobal();
       node.classList.remove('lg', 'lg-fallback', 'lg-pressed');
     }
   };

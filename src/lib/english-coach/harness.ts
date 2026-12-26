@@ -1,5 +1,6 @@
 import { streamComplete, type AiMessage } from '../ai';
-import { AI_REVIEW_PROMPT, reviewGeneratedText } from '../ai-review';
+import { estimateTokensFromText } from '../ai-providers';
+import { reviewGeneratedText, reviewRepairPrompt } from '../ai-review';
 import { IceRuntime } from '../ice/runtime';
 import { fail } from '../ice/manifest';
 import type { IceToolCall, IceToolResult } from '../types';
@@ -54,7 +55,6 @@ import {
   verifyLiveCoachIdentityInTx
 } from './store';
 import {
-  COACH_TOOL_DESCRIPTIONS,
   executeCoachTool,
   isReadOnlyTool,
   type ToolCallInput,
@@ -63,6 +63,10 @@ import {
 import { evaluateCoachDraft } from './writing-coach';
 
 const MAX_HARNESS_STEPS = 16;
+const COACH_MAX_TOKENS = 16384;
+const COACH_MAX_CONTINUATIONS = 4;
+const COACH_CONTINUE_HINT = '[宿主系统提示] 上一次回答因长度上限在中途被截断。请紧接着上文继续输出剩余内容，不要重复已经输出的部分。';
+const DSML_OPEN_RE = /<\s*[|｜]+\s*DSML\s*[|｜]+\s*[a-zA-Z_]*/i;
 
 // Track the latest turn token per session so late/concurrent AI responses never overwrite newer turns (C09).
 const latestTurnTokenBySession = new Map<string, string>();
@@ -156,10 +160,7 @@ function buildSystemPrompt(): string {
     '【输出格式】',
     '- 如果是普通对话讲解、句法分析、思路点拨、追问，可直接输出自然流畅的简体中文（支持示例英文），也可以输出 JSON；',
     '- 调用工具优先使用原生函数 coach__工具名。通道不支持时或需要返回界面效果时请只输出严格 JSON（不加代码块）：',
-    '  {"reply":"给用户的中文回复（若需等待工具结果再回答可留空）","toolCalls":[{"tool":"工具名","args":{...}}],"clarify":["可选按钮"],"mode":"可选切换模式","effect":"可选 read|stop-reading|record"}',
-    '',
-    '【可用学习工具】',
-    ...COACH_TOOL_DESCRIPTIONS.map((line) => `- ${line}`)
+    '  {"reply":"给用户的中文回复（若需等待工具结果再回答可留空）","toolCalls":[{"tool":"工具名","args":{...}}],"clarify":["可选按钮"],"mode":"可选切换模式","effect":"可选 read|stop-reading|record"}'
   ].join('\n');
 }
 
@@ -328,6 +329,78 @@ export async function sendEnglishCoachMessage(
   let finalReply = '';
   let clarify: string[] | undefined;
   let degradedReason: EnglishCoachTurnResult['degradedReason'];
+  let continuations = 0;
+  let continuationPrefix = '';
+
+  const canEmitStream = () =>
+    !context?.signal?.aborted && latestTurnTokenBySession.get(sessionId) === turnToken;
+  const streamOutput = {
+    text: '',
+    hasStreamed: false,
+    delta(chunk: string) {
+      if (!chunk || !canEmitStream()) return;
+      this.text += chunk;
+      this.hasStreamed = true;
+      context?.onDelta?.(chunk, this.text);
+      context?.onIceEvent?.({ type: 'delta', delta: chunk });
+    },
+    replace(next: string) {
+      if (!canEmitStream()) return;
+      if (this.hasStreamed && this.text === next) return;
+      this.text = next;
+      this.hasStreamed = true;
+      context?.onDelta?.('', next);
+      context?.onIceEvent?.({ type: 'replace', text: next });
+    }
+  };
+  const looksLikeCoachPayload = (text: string) => {
+    const trimmed = text.trimStart().replace(/^```(?:json|xml|html)?\s*/i, '').trimStart();
+    return trimmed.startsWith('{') || trimmed.startsWith('[') || DSML_OPEN_RE.test(trimmed);
+  };
+  const mayStillBePayloadPrefix = (text: string) => {
+    const trimmed = text.trimStart();
+    if (!trimmed || trimmed.length > 14) return false;
+    return /^`{1,3}(?:j(?:s(?:o(?:n)?)?)?)?$/i.test(trimmed)
+      || /^<[|｜]?(?:D(?:S(?:M(?:L)?)?)?)?$/i.test(trimmed);
+  };
+  const newCoachRoundStream = (replacePrevious = false) => {
+    let mode: 'undecided' | 'streaming' | 'suppressed' = 'undecided';
+    let base = '';
+    return {
+      get streamed() { return mode === 'streaming'; },
+      onDelta(delta: string, full: string) {
+        if (mode === 'suppressed' || !canEmitStream()) return;
+        if (mode === 'undecided') {
+          if (!full.trim()) return;
+          if (mayStillBePayloadPrefix(full)) return;
+          if (looksLikeCoachPayload(full)) {
+            mode = 'suppressed';
+            return;
+          }
+          mode = 'streaming';
+          const marker = DSML_OPEN_RE.exec(full);
+          const safe = marker ? full.slice(0, marker.index) : full;
+          if (replacePrevious && streamOutput.hasStreamed) {
+            base = '';
+            streamOutput.replace(safe);
+          } else {
+            base = streamOutput.text;
+            streamOutput.delta(safe);
+          }
+          if (marker) mode = 'suppressed';
+          return;
+        }
+        const marker = DSML_OPEN_RE.exec(full);
+        if (marker) {
+          streamOutput.replace(base + full.slice(0, marker.index));
+          mode = 'suppressed';
+          return;
+        }
+        streamOutput.delta(delta);
+      }
+    };
+  };
+  let roundStream = newCoachRoundStream(false);
 
   const runtime = new IceRuntime({ mode:'coach', signal:context?.signal, onEvent:context?.onIceEvent });
   const execute = async ({name,args}:IceToolCall):Promise<IceToolResult> => {
@@ -338,7 +411,8 @@ export async function sendEnglishCoachMessage(
     return {ok:true,data:{trace,outputs:toolState.readOnlyOutputs.slice(before)}};
   };
   for await (const frame of runtime.rounds(provider,messages,MAX_HARNESS_STEPS,{
-    maxTokens:8192,feature:'other',tier:'strong',providerId:provider.id
+    maxTokens:8192,feature:'other',tier:'strong',providerId:provider.id,
+    onDelta:(delta,full)=>roundStream.onDelta(delta,full)
   })) {
     const {step,error} = frame;
     if (error) {
@@ -386,7 +460,16 @@ export async function sendEnglishCoachMessage(
     }
 
     if (parsed.kind === 'text') {
-      finalReply = parsed.reply || FALLBACK_REPLY;
+      const part = parsed.reply ?? '';
+      if (frame.finishReason === 'length' && part.trim() && continuations < COACH_MAX_CONTINUATIONS) {
+        continuations++;
+        if (!roundStream.streamed) streamOutput.delta(part);
+        continuationPrefix += part;
+        messages.push({ role: 'assistant', content: part }, { role: 'user', content: COACH_CONTINUE_HINT });
+        roundStream = newCoachRoundStream(false);
+        continue;
+      }
+      finalReply = (continuationPrefix + part).trim() || FALLBACK_REPLY;
       break;
     }
 
@@ -485,6 +568,7 @@ export async function sendEnglishCoachMessage(
       toolResults: batchTraces, readOnlyOutputs:toolState.readOnlyOutputs,
       instruction:'请基于上述真实工具返回数据用简体中文回答用户问题；未执行成功的动作绝不能报告为成功。'
     });
+    roundStream = newCoachRoundStream(true);
   }
 
   // Final safety guard: never emit 'record' when recording was refused, and never preserve 'read' without material
@@ -515,13 +599,13 @@ export async function sendEnglishCoachMessage(
     const reviewed = await reviewGeneratedText(finalText, {
       signal: context?.signal,
       repair: async (text, issues) => streamComplete(provider, [
-        { role: 'system', content: `${AI_REVIEW_PROMPT}\n本次审核发现的问题：${issues.slice(0, 12).join('；')}` },
+        { role: 'system', content: reviewRepairPrompt(issues) },
         { role: 'user', content: text }
       ], {
         signal: context?.signal,
         feature: 'other',
         providerId: provider.id,
-        maxTokens: 4096,
+        maxTokens: Math.min(COACH_MAX_TOKENS, Math.max(4096, estimateTokensFromText(text) * 2 + 1024)),
         temperature: 0.1
       })
     });
@@ -531,8 +615,11 @@ export async function sendEnglishCoachMessage(
     throw error;
   }
   if (context?.signal?.aborted) return { detail: toolState.detail, reply: '', stale: true };
-  context?.onDelta?.(finalText, finalText);
-  context?.onIceEvent?.({ type: 'delta', delta: finalText });
+  if (!streamOutput.hasStreamed) {
+    streamOutput.delta(finalText);
+  } else if (finalText !== streamOutput.text) {
+    streamOutput.replace(finalText);
+  }
   const committed = await appendCoachMessages(sessionId, cleanText, finalText, {
     expectedTurnSeq,
     toolCalls: toolState.traces,

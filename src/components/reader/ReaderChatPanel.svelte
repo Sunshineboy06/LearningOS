@@ -13,6 +13,7 @@
     getMonthlyAiUsage,
     getIcePageContext,
     getOrCreateArticleChatSession,
+    importIceWorkspaceFile,
     isMemoryEnabled,
     isProviderUsable,
     listAiProviders,
@@ -103,6 +104,7 @@
     quote?: ChatQuote;
     sourceMode: ChatSourceMode;
     thinkingMode: ThinkingMode;
+    attachments?: ChatAttachment[];
   }
 
   interface SendOptions {
@@ -110,6 +112,7 @@
     sourceMode?: ChatSourceMode;
     thinkingMode?: ThinkingMode;
     keepComposer?: boolean;
+    attachmentsOverride?: ChatAttachment[];
   }
 
   interface Props {
@@ -178,6 +181,23 @@
       if (messages[i]?.role === 'assistant') return i;
     }
     return -1;
+  });
+  let visibleCitationsByMessage = $derived.by(() => {
+    const out = new Map<string, Array<{ citation: ChatCitation; number: number }>>();
+    for (const msg of messages) {
+      if (msg.role !== 'assistant' || !msg.citations?.length) continue;
+      const referenced = new Set<number>();
+      for (const match of msg.content.matchAll(/\[(\d{1,2})\]/g)) {
+        const number = Number(match[1]);
+        if (Number.isInteger(number) && number > 0) referenced.add(number);
+      }
+      if (referenced.size === 0) continue;
+      const matched = msg.citations
+        .map((citation, index) => ({ citation, number: index + 1 }))
+        .filter((item) => referenced.has(item.number));
+      if (matched.length > 0) out.set(msg.id, matched);
+    }
+    return out;
   });
   let iceNotice = $state('');
   let avatarState = $state<IceAvatarState>('idle');
@@ -253,12 +273,25 @@
       ? formatUsageSeconds(Math.max(0, usageNow - liveStartedAt))
       : ''
   );
+  let hasUsageData = $derived(
+    sending ||
+      Boolean(liveContext) ||
+      sessionUsage.turns > 0 ||
+      sessionUsage.totalTokens !== undefined ||
+      sessionUsage.contextTokens !== undefined
+  );
   let withdrawing = $state(false);
   let pendingUserText = $state('');
+  let pendingUserAttachments = $state<ChatAttachment[]>([]);
   let streamingText = $state('');
   let errorBanner = $state('');
   let errorNeedsSettings = $state(false);
   let failedSend = $state<FailedSend | null>(null);
+  let attachments = $state<ChatAttachment[]>([]);
+  let attachmentBusy = $state(false);
+  let attachmentNotice = $state('');
+  let attachImageInput = $state<HTMLInputElement | null>(null);
+  let attachFileInput = $state<HTMLInputElement | null>(null);
 
   let flashcardBusy = $state<Record<string, boolean>>({});
   let flashcardSaved = $state<Record<string, boolean>>({});
@@ -282,6 +315,9 @@
 
   let activeAbort: AbortController | null = null;
   let sessionLoadSeq = 0;
+  let followFrame: number | null = null;
+  const AUTO_FOLLOW_THRESHOLD = 80;
+  const JUMP_TO_BOTTOM_THRESHOLD = 160;
 
   // Recall practice / quiz and quiet local hints (no extra model requests).
   let recallState = $state<RecallView | null>(null);
@@ -518,15 +554,26 @@
     }
   }
 
+  function scheduleFollowScroll() {
+    if (followFrame !== null) return;
+    followFrame = requestAnimationFrame(() => {
+      followFrame = null;
+      if (!autoFollow || !listEl) return;
+      listEl.scrollTop = listEl.scrollHeight;
+    });
+  }
+
+  function cancelFollowScroll() {
+    if (followFrame === null) return;
+    cancelAnimationFrame(followFrame);
+    followFrame = null;
+  }
+
   function handleListScroll() {
     if (!listEl) return;
     const distanceToBottom = listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight;
-    const rawLineHeight = parseFloat(getComputedStyle(listEl).lineHeight);
-    const lineHeight = Number.isFinite(rawLineHeight) && rawLineHeight > 0 ? rawLineHeight : 24;
-    // Follow only while the viewport is within one line of the bottom.
-    autoFollow = distanceToBottom <= lineHeight;
-    // Show the jump button once the user has scrolled about three lines away.
-    showJump = distanceToBottom > lineHeight * 3;
+    autoFollow = distanceToBottom <= AUTO_FOLLOW_THRESHOLD;
+    showJump = distanceToBottom > JUMP_TO_BOTTOM_THRESHOLD;
   }
 
   function handleListWheel(e: WheelEvent) {
@@ -604,6 +651,10 @@
       sending = false;
       withdrawing = false;
       pendingUserText = '';
+      pendingUserAttachments = [];
+      attachments = [];
+      attachmentNotice = '';
+      attachmentBusy = false;
       streamingText = '';
       errorBanner = '';
       errorNeedsSettings = false;
@@ -751,13 +802,12 @@
     const _count = messages.length;
     const _sending = sending;
     if (!autoFollow || (_len === 0 && _count === 0 && !_sending)) return;
-    void tick().then(() => {
-      if (autoFollow) scrollToBottom(true);
-    });
+    scheduleFollowScroll();
   });
 
   onDestroy(() => {
     stopStreaming();
+    cancelFollowScroll();
     if (hintTimer) {
       clearTimeout(hintTimer);
       hintTimer = null;
@@ -1374,6 +1424,86 @@
     onClearMaterialSelection?.();
   }
 
+  function imageAttachmentsOf(list: ChatAttachment[] | undefined): ChatAttachment[] {
+    return (list ?? []).filter((item) => item.kind === 'image');
+  }
+
+  function fileAttachmentsOf(list: ChatAttachment[] | undefined): ChatAttachment[] {
+    return (list ?? []).filter((item) => item.kind === 'file');
+  }
+
+  function removeAttachment(index: number) {
+    attachments = attachments.filter((_, i) => i !== index);
+  }
+
+  async function pickAttachmentImages(event: Event) {
+    const inputEl = event.currentTarget as HTMLInputElement;
+    const files = Array.from(inputEl.files ?? []);
+    inputEl.value = '';
+    if (sending) return;
+    errorBanner = '';
+    errorNeedsSettings = false;
+    attachmentNotice = '';
+    for (const file of files.slice(0, 4)) {
+      if (!file.type.startsWith('image/')) continue;
+      if (attachments.filter((item) => item.kind === 'image').length >= 4) {
+        errorBanner = '一次最多附带 4 张图片';
+        break;
+      }
+      try {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(reader.error ?? new Error('图片读取失败'));
+          reader.readAsDataURL(file);
+        });
+        attachments = [...attachments, { kind: 'image', mime: file.type || 'image/jpeg', dataUrl, name: file.name }];
+      } catch (err) {
+        errorBanner = err instanceof Error && err.message ? err.message : '图片读取失败';
+      }
+    }
+  }
+
+  async function pickAttachmentFiles(event: Event) {
+    const inputEl = event.currentTarget as HTMLInputElement;
+    const files = Array.from(inputEl.files ?? []);
+    inputEl.value = '';
+    if (sending || attachmentBusy) return;
+    attachmentBusy = true;
+    errorBanner = '';
+    errorNeedsSettings = false;
+    attachmentNotice = '';
+    try {
+      for (const file of files.slice(0, 4)) {
+        if (attachments.filter((item) => item.kind === 'file').length >= 4) {
+          errorBanner = '一次最多附带 4 个文件';
+          break;
+        }
+        try {
+          const uploaded = await importIceWorkspaceFile(file);
+          attachments = [
+            ...attachments,
+            {
+              kind: 'file',
+              mime: uploaded.mime,
+              name: uploaded.name,
+              size: uploaded.size,
+              workspacePath: uploaded.path,
+              ...(uploaded.truncated ? { truncated: true } : {})
+            }
+          ];
+          if (uploaded.truncated) {
+            attachmentNotice = `${uploaded.name} 内容较长，已截取前 ${uploaded.text.length} 字保存到工作区`;
+          }
+        } catch (err) {
+          errorBanner = err instanceof Error && err.message.trim() ? err.message : '文件读取失败';
+        }
+      }
+    } finally {
+      attachmentBusy = false;
+    }
+  }
+
   function readerIceContext(): IcePageContext {
     const raw = typeof getIcePageContext === 'function' ? getIcePageContext() : undefined;
     const currentBase = raw && raw.page === 'reader' && raw.articleId === articleId ? raw : undefined;
@@ -1452,8 +1582,12 @@
   }
 
   async function handleSend(customPrompt?: string, options?: SendOptions) {
-    const text = (customPrompt ?? inputText).trim();
-    if (!text || sending) return;
+    const rawText = (customPrompt ?? inputText).trim();
+    const sendAttachments = (options?.attachmentsOverride ?? attachments).slice();
+    const hasAttachments = sendAttachments.length > 0;
+    if ((!rawText && !hasAttachments) || sending) return;
+    const hasFileAttachment = sendAttachments.some((item) => item.kind === 'file');
+    const text = rawText || (hasFileAttachment ? '请阅读并处理我上传的文件' : '请讲解图片中的内容');
 
     if (!hasUsableAi) {
       errorBanner = '还没配好 AI。可以用账号登录，也可以自己填 API Key，配好后即可向 Ice 提问。';
@@ -1475,6 +1609,7 @@
     errorBanner = '';
     errorNeedsSettings = false;
     sessionNotice = '';
+    attachmentNotice = '';
     pageImageWarning = '';
     proactiveHint = null;
     recurrence = null;
@@ -1505,6 +1640,7 @@
         inputEl.style.height = 'auto';
       }
     }
+    if (!options?.keepComposer) attachments = [];
     if (!quoteOverride && quote) quoted = null;
     pendingQuote = quote;
 
@@ -1512,6 +1648,7 @@
     activeAbort = controller;
     sending = true;
     pendingUserText = text;
+    pendingUserAttachments = sendAttachments;
     streamingText = '';
     autoFollow = true;
     iceSteps = [];
@@ -1524,6 +1661,9 @@
     const startedAt = Date.now();
     await tick();
     scrollToBottom(true);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('ice-request-fresh-context'));
+    }
     const iceContext = readerIceContext();
 
     try {
@@ -1543,6 +1683,7 @@
       }
       if (controller.signal.aborted) throw new AiError('aborted', '已停止');
       if (pageWarning) pageImageWarning = pageWarning;
+      const outgoingAttachments = [...(pageAttachments ?? []), ...sendAttachments];
       await sendChatMessageStream({
         sessionId: activeSession.id,
         articleId,
@@ -1552,7 +1693,7 @@
         currentPage: contextPage,
         providerId: selectedProviderId || undefined,
         thinkingMode: sendThinkingMode,
-        ...(pageAttachments ? { attachments: pageAttachments } : {}),
+        ...(outgoingAttachments.length > 0 ? { attachments: outgoingAttachments } : {}),
         context: {
           articleId,
           spaceId,
@@ -1619,6 +1760,7 @@
       }
       sending = false;
       pendingUserText = '';
+      pendingUserAttachments = [];
       pendingQuote = null;
       streamingText = '';
       taskStatus = '';
@@ -1642,7 +1784,8 @@
               text,
               ...(quote ? { quote } : {}),
               sourceMode: sendSourceMode,
-              thinkingMode: sendThinkingMode
+              thinkingMode: sendThinkingMode,
+              ...(sendAttachments.length > 0 ? { attachments: sendAttachments.slice() } : {})
             };
           }
         } else if (completed) {
@@ -1714,7 +1857,8 @@
       quote: msg.quote ?? null,
       sourceMode: msg.sourceMode ?? sourceMode,
       thinkingMode: msg.thinkingMode ?? thinkingMode,
-      keepComposer: true
+      keepComposer: true,
+      attachmentsOverride: msg.attachments ?? []
     });
   }
 
@@ -1723,6 +1867,8 @@
     const ok = await withdrawTurn(msg);
     if (!ok) return;
     inputText = msg.content;
+    attachments = msg.attachments ? [...msg.attachments] : [];
+    attachmentNotice = '';
     quoted = msg.quote ? { ...msg.quote } : null;
     if (inputEl) inputEl.style.height = 'auto';
     await tick();
@@ -1744,7 +1890,8 @@
       quote: failed.quote ?? null,
       sourceMode: failed.sourceMode,
       thinkingMode: failed.thinkingMode,
-      keepComposer: true
+      keepComposer: true,
+      attachmentsOverride: failed.attachments ?? []
     });
   }
 
@@ -1753,6 +1900,8 @@
     if (!failed || sending) return;
     failedSend = null;
     inputText = failed.text;
+    attachments = failed.attachments ? [...failed.attachments] : [];
+    attachmentNotice = '';
     quoted = failed.quote ? { ...failed.quote } : null;
     errorBanner = '';
     errorNeedsSettings = false;
@@ -1893,6 +2042,32 @@
     return true;
   });
 </script>
+
+{#snippet attachmentSummary(list: ChatAttachment[])}
+  <div class="msg-attachments" aria-label="消息附件">
+    {#if imageAttachmentsOf(list).length > 0}
+      <span class="attach-chip"><Icon name="image" size={11} />附图 {imageAttachmentsOf(list).length} 张</span>
+    {/if}
+    {#each fileAttachmentsOf(list) as file, index (file.workspacePath ?? `${file.name ?? 'file'}-${index}`)}
+      {#if file.workspacePath}
+        <button
+          type="button"
+          class="attach-chip file-chip"
+          title={`预览 ${file.name ?? file.workspacePath}`}
+          onclick={() => (previewPath = file.workspacePath!)}
+        >
+          <Icon name="folder" size={11} />
+          <span class="attach-chip-name">{file.name ?? file.workspacePath}</span>
+        </button>
+      {:else}
+        <span class="attach-chip">
+          <Icon name="folder" size={11} />
+          <span class="attach-chip-name">{file.name ?? '文件'}</span>
+        </span>
+      {/if}
+    {/each}
+  </div>
+{/snippet}
 
 <svelte:document onmouseup={handleDocumentMouseUp} onkeyup={handleDocumentKeyUp} />
 
@@ -2157,6 +2332,9 @@
                 </div>
               {/if}
               <div class="msg-bubble user-bubble">{msg.content}</div>
+              {#if msg.attachments?.length}
+                {@render attachmentSummary(msg.attachments)}
+              {/if}
               {#if isUnansweredUser(msg) && !sending}
                 <div class="user-message-actions is-failed">
                   <span class="user-fail-label">未收到回复</span>
@@ -2208,19 +2386,20 @@
                   onContinue={(prompt) => void handleSend(prompt)}
                 />
 
-                {#if msg.citations && msg.citations.length > 0}
+                {@const visibleCitations = visibleCitationsByMessage.get(msg.id) ?? []}
+                {#if visibleCitations.length > 0}
                   <div class="citations-box" aria-label="原文引用出处">
                     <span class="citations-label">引用出处</span>
                     <div class="citations-list">
-                      {#each msg.citations as cite, cIdx (cIdx)}
+                      {#each visibleCitations as item (item.number)}
                         <button
                           type="button"
                           class="citation-chip"
-                          title={cite.excerpt.length > 160 ? cite.excerpt.slice(0, 160).trimEnd() + '…' : cite.excerpt}
-                          onclick={() => handleCitationClick(cite)}
+                          title={item.citation.excerpt.length > 160 ? item.citation.excerpt.slice(0, 160).trimEnd() + '…' : item.citation.excerpt}
+                          onclick={() => handleCitationClick(item.citation)}
                         >
-                          <span class="cite-num">[{cIdx + 1}]</span>
-                          <span class="cite-loc">{cite.label}</span>
+                          <span class="cite-num">[{item.number}]</span>
+                          <span class="cite-loc">{item.citation.label}</span>
                         </button>
                       {/each}
                     </div>
@@ -2346,6 +2525,9 @@
               </div>
             {/if}
             <div class="msg-bubble user-bubble">{failedSend.text}</div>
+            {#if failedSend.attachments?.length}
+              {@render attachmentSummary(failedSend.attachments)}
+            {/if}
             <div class="user-message-actions is-failed">
               <span class="user-fail-label">未收到回复</span>
               <button
@@ -2374,6 +2556,9 @@
               </div>
             {/if}
             <div class="msg-bubble user-bubble">{pendingUserText}</div>
+            {#if pendingUserAttachments.length}
+              {@render attachmentSummary(pendingUserAttachments)}
+            {/if}
           </article>
         {/if}
 
@@ -2515,6 +2700,35 @@
         <p class="composer-quote-text">{quoted.text}</p>
       </div>
     {/if}
+    {#if attachments.length > 0 || attachmentNotice || attachmentBusy}
+      <div class="composer-attachments" aria-label="待发送附件">
+        {#if attachments.length > 0}
+          <div class="attach-row">
+            {#each attachments as a, i (i)}
+              {#if a.kind === 'image'}
+                <span class="thumb" title={a.name ?? '附图'}>
+                  {#if a.dataUrl}<img src={a.dataUrl} alt={a.name ?? '附图'} />{/if}
+                  <button type="button" aria-label="移除这张图" title="移除这张图" onclick={() => removeAttachment(i)}>
+                    <Icon name="close" size={10} />
+                  </button>
+                </span>
+              {:else}
+                <span class="file-attach" title={a.workspacePath ?? a.name ?? '文件'}>
+                  <Icon name="folder" size={12} />
+                  <span class="file-attach-name">{a.name ?? a.workspacePath ?? '文件'}</span>
+                  {#if a.truncated}<span class="file-attach-tag">已截断</span>{/if}
+                  <button type="button" aria-label="移除文件" title="移除文件" onclick={() => removeAttachment(i)}>
+                    <Icon name="close" size={10} />
+                  </button>
+                </span>
+              {/if}
+            {/each}
+          </div>
+        {/if}
+        {#if attachmentBusy}<p class="attach-note" role="status">正在读取文件…</p>{/if}
+        {#if attachmentNotice}<p class="attach-note" role="status">{attachmentNotice}</p>{/if}
+      </div>
+    {/if}
     <label class="sr-only" for="reader-chat-input">输入你的问题</label>
     <textarea
       id="reader-chat-input"
@@ -2583,6 +2797,47 @@
         disabled={sending}
       />
 
+      <input
+        bind:this={attachImageInput}
+        class="reader-attach-image"
+        data-reader-attach="image"
+        type="file"
+        accept="image/*"
+        multiple
+        hidden
+        onchange={pickAttachmentImages}
+      />
+      <button
+        type="button"
+        class="chip attach-btn"
+        title="添加图片（最多 4 张）"
+        aria-label="添加图片"
+        disabled={!hasUsableAi || sending}
+        onclick={() => attachImageInput?.click()}
+      >
+        <Icon name="image" size={13} />
+      </button>
+      <input
+        bind:this={attachFileInput}
+        class="reader-attach-file"
+        data-reader-attach="file"
+        type="file"
+        accept=".pdf,.docx,.pptx,.ppt,.xlsx,.csv,.tsv,.txt,.md,.markdown,.html,.htm,.json,.py,.ts,.tsx,.js,.mjs,.jsx,.css,.xml,.yaml,.yml,.sql,.log,.tex,.c,.cpp,.h,.java,.go,.rs,.toml,.ini,text/*,application/pdf"
+        multiple
+        hidden
+        onchange={pickAttachmentFiles}
+      />
+      <button
+        type="button"
+        class="chip attach-btn"
+        title="上传文件（PDF / Word / PPT / Excel / 文本 / 代码）"
+        aria-label="上传文件"
+        disabled={!hasUsableAi || sending || attachmentBusy}
+        onclick={() => attachFileInput?.click()}
+      >
+        <Icon name="upload" size={13} />
+      </button>
+
       <span class="bar-spacer"></span>
 
       <VoiceInputButton
@@ -2607,7 +2862,7 @@
           class="send-btn"
           aria-label="发送"
           title="发送（Enter）"
-          disabled={!hasUsableAi || budgetBlocked || !inputText.trim()}
+          disabled={!hasUsableAi || budgetBlocked || (!inputText.trim() && attachments.length === 0)}
           onclick={() => void handleSend()}
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
@@ -2616,6 +2871,7 @@
       {/if}
     </div>
     </div>
+    {#if hasUsageData}
     <div class="reader-session-usage" data-reader-session-usage>
       <details class="usage-fold" data-usage-fold>
         <summary class="usage-fold-summary">
@@ -2634,6 +2890,7 @@
         </div>
       </details>
     </div>
+    {/if}
   </footer>
   {/if}
   </div>
@@ -3431,6 +3688,161 @@
     color: var(--danger);
   }
 
+  .composer-attachments {
+    margin: 7px 8px 0;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .attach-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .thumb {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    flex: none;
+    border-radius: 9px;
+    overflow: hidden;
+    border: 1px solid var(--rule);
+    background: var(--paper);
+  }
+
+  .thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .thumb button {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 17px;
+    height: 17px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--ink) 68%, transparent);
+    color: #fff;
+  }
+
+  .file-attach {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 100%;
+    min-width: 0;
+    padding: 4px 5px 4px 8px;
+    border: 1px solid var(--rule);
+    border-radius: 9px;
+    background: var(--paper);
+    color: var(--ink-2);
+    font-size: 11.5px;
+  }
+
+  .file-attach > :global(svg) {
+    flex: none;
+    color: var(--green-700);
+  }
+
+  .file-attach-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+
+  .file-attach-tag {
+    flex: none;
+    padding: 0 5px;
+    border-radius: 99px;
+    background: var(--warn-wash, #fff4e5);
+    color: var(--warn, #b45309);
+    font-size: 10px;
+  }
+
+  .file-attach button {
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    width: 19px;
+    height: 19px;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--ink-3);
+  }
+
+  .file-attach button:hover {
+    background: var(--green-wash);
+    color: var(--ink);
+  }
+
+  .attach-note {
+    margin: 0;
+    color: var(--ink-3);
+    font-size: 11px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+
+  .attach-btn {
+    padding: 0 6px;
+  }
+
+  .msg-attachments {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    max-width: 90%;
+    margin-top: 1px;
+  }
+
+  .attach-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 220px;
+    padding: 2px 8px;
+    border-radius: 99px;
+    border: 1px solid var(--rule);
+    background: var(--card);
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 11px;
+    line-height: 1.5;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .attach-chip-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+
+  button.attach-chip {
+    cursor: pointer;
+  }
+
+  button.attach-chip:hover {
+    border-color: var(--green-700);
+    color: var(--green-800);
+  }
+
   .composer-quote {
     margin: 7px 8px 0;
     padding: 6px 8px;
@@ -3754,6 +4166,10 @@
     flex: 1 1 auto;
   }
 
+  .composer-bar :global(.chip-select) {
+    flex: 0 0 auto;
+  }
+
   .chip {
     position: relative;
     flex: 0 0 auto;
@@ -3842,22 +4258,30 @@
     opacity: 0.9;
   }
 
-  /* A narrow panel keeps one row: chips drop to icons (the page shrinks to "p3"). */
-  @container (max-width: 330px) {
+  /* A narrow panel keeps one row: the page shrinks to "p3" and chip icons fold away so every label stays readable. */
+  @container (max-width: 420px) {
+    .composer-bar {
+      gap: 3px;
+      padding: 4px 4px 6px 5px;
+    }
+    .mat-chip {
+      flex: 0 0 auto;
+    }
     .mat-chip .chip-long {
       display: none;
     }
     .mat-chip .chip-short {
       display: inline;
     }
-    .composer-bar :global(.chip-select .gs-value) {
+    .chip {
+      padding: 0 7px;
+    }
+    .composer-bar :global(.chip-select .gs-icon) {
       display: none;
     }
     .composer-bar :global(.chip-select .gs-trigger) {
-      padding: 0 7px;
-    }
-    .chip {
-      padding: 0 7px;
+      gap: 3px;
+      padding: 0 7px 0 8px;
     }
   }
 </style>

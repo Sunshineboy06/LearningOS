@@ -999,9 +999,8 @@ function memoryProfileItem(memory: LongTermMemory, section: LearnerProfileSectio
  * `spaceId` undefined = every confirmed memory; null = global only; string = that course + global.
  */
 export async function buildLearnerProfile(spaceId?: string | null): Promise<LearnerMemoryProfile> {
-  const all = await db.memories.toArray();
-  const confirmed = all.filter(
-    (m) => m.status === 'confirmed' && m.deletedAt === undefined && inProfileScope(m, spaceId)
+  const confirmed = (await db.memories.where('status').equals('confirmed').toArray()).filter(
+    (m) => m.deletedAt === undefined && inProfileScope(m, spaceId)
   );
   const sections: LearnerMemoryProfile['sections'] = {
     identity: [],
@@ -1075,9 +1074,8 @@ export async function selectPromptMemories(
   const budget = Math.max(160, opts.budget ?? 800);
   const maxItems = Math.max(1, opts.maxItems ?? 12);
   const includeGlobal = opts.includeGlobal ?? true;
-  const all = await db.memories.toArray();
-  const confirmed = all.filter((m) => {
-    if (m.status !== 'confirmed' || m.deletedAt !== undefined) return false;
+  const confirmed = (await db.memories.where('status').equals('confirmed').toArray()).filter((m) => {
+    if (m.deletedAt !== undefined) return false;
     if (typeof spaceId === 'string' && spaceId.trim()) {
       if (!m.spaceId) return includeGlobal;
       return m.spaceId === spaceId;
@@ -1110,17 +1108,19 @@ export async function selectPromptMemories(
   }
 
   const q = query.trim();
+  const queryBag = q ? buildBilingualBag(q) : undefined;
   const now = Date.now();
-  const score = (memory: LongTermMemory): number => {
-    const similar = q
-      ? textSimilarity(`${memory.content} ${memory.evidence ?? ''}`, q) * 3
-      : 0;
-    const recency = 1 / (1 + Math.max(0, now - memory.updatedAt) / (30 * 24 * 60 * 60 * 1000));
-    return similar + memory.confidence + (isMemoryLocked(memory) ? 1 : 0) + recency;
-  };
-  const relevant = sorted
+  const scored = sorted
     .filter((m) => !usedIds.has(m.id))
-    .sort((a, b) => score(b) - score(a));
+    .map((memory) => {
+      const similar = queryBag
+        ? cosineSimilarity(buildBilingualBag(`${memory.content} ${memory.evidence ?? ''}`), queryBag) * 3
+        : 0;
+      const recency = 1 / (1 + Math.max(0, now - memory.updatedAt) / (30 * 24 * 60 * 60 * 1000));
+      return { memory, score: similar + memory.confidence + (isMemoryLocked(memory) ? 1 : 0) + recency };
+    })
+    .sort((a, b) => b.score - a.score);
+  const relevant = scored.map((entry) => entry.memory);
 
   const relatedLines: string[] = [];
   for (const memory of relevant) {

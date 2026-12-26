@@ -201,6 +201,7 @@ describe('root Ice host', () => {
     search.setAttribute('aria-label', '搜索资料');
     main.appendChild(search);
 
+    window.dispatchEvent(new CustomEvent('ice-request-fresh-context'));
     await vi.waitFor(
       () => {
         flushSync();
@@ -243,6 +244,48 @@ describe('root Ice host', () => {
     });
     expect(filled.ok).toBe(true);
     expect(search.value).toBe('高等数学');
+  });
+
+  it('settles a control click without the old 60ms idle wait', async () => {
+    const host = mountHost({ initialRoute: { name: 'today' } });
+    await settle();
+    const main = document.querySelector('.main-area')!;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = '轻量开关';
+    let clicks = 0;
+    button.addEventListener('click', () => {
+      clicks += 1;
+      button.setAttribute('data-toggled', '1');
+    });
+    main.appendChild(button);
+    window.dispatchEvent(new CustomEvent('ice-request-fresh-context'));
+    await vi.waitFor(() => {
+      flushSync();
+      expect(getIcePageContext().controls?.some((control) => control.label === '轻量开关')).toBe(true);
+    });
+    const control = getIcePageContext().controls!.find((item) => item.label === '轻量开关')!;
+
+    vi.useFakeTimers();
+    try {
+      let settled = false;
+      const pending = host.getHandler()({
+        type: 'open_panel',
+        target: control.target,
+        stepLabel: '轻量开关'
+      });
+      void pending.then(() => {
+        settled = true;
+      });
+      await vi.advanceTimersByTimeAsync(20);
+      expect(settled).toBe(true);
+      const receipt = await pending;
+      expect(receipt.ok).toBe(true);
+      expect(clicks).toBe(1);
+      expect(button.getAttribute('data-toggled')).toBe('1');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('mounts a liquid-glass orb and publishes the reading page context', async () => {
@@ -327,24 +370,17 @@ describe('root Ice host', () => {
     expect(orb.getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('shows the Coach entry instead of the Ice orb on the English Coach route', async () => {
+  it('hides both the Ice orb and any duplicate floating Coach entry on the English Coach route', async () => {
     mountHost({ initialRoute: { name: 'english' } });
     await settle();
 
     expect(document.querySelector('[data-ice-orb]')).toBeFalsy();
-    const chip = document.querySelector<HTMLButtonElement>('[data-ice-coach]');
-    expect(chip).toBeTruthy();
-    expect(chip!.textContent).toContain('Coach');
+    expect(document.querySelector('[data-ice-coach]')).toBeFalsy();
     expect(getIcePageContext()).toMatchObject({
       route: '#/english',
       page: 'coach',
       title: '英语训练'
     });
-
-    const input = document.querySelector<HTMLTextAreaElement>('[data-test-main] textarea')!;
-    chip!.click();
-    flushSync();
-    expect(document.activeElement).toBe(input);
   });
 
   it('remembers the draggable orb position and snaps it to the nearest edge', async () => {
@@ -517,7 +553,7 @@ describe('root Ice host', () => {
     expect(receipt.context).toMatchObject({ page: 'coach', route: '#/english' });
     flushSync();
     expect(document.querySelector('[data-ice-orb]')).toBeFalsy();
-    expect(document.querySelector('[data-ice-coach]')).toBeTruthy();
+    expect(document.querySelector('[data-ice-coach]')).toBeFalsy();
   });
 
   it('does not trust the route context alone when the reading DOM tab did not switch', async () => {
@@ -775,6 +811,37 @@ describe('root Ice host', () => {
     expect(document.querySelector('[data-ice-auth]')).toBeFalsy();
   });
 
+  it('queues authorization requests and cancels pending cards on unmount', async () => {
+    const host = mountHost({ initialRoute: { name: 'reading' } });
+    await settle();
+    const handler = host.getHandler();
+    const request = (title: string): IceUiEffect => ({
+      type: 'request_authorization',
+      target: 'files.request_permission',
+      stepLabel: title,
+      params: { operation: 'create', path: 'note.md', purpose: '保存笔记', preview: '正文' }
+    });
+
+    const first = handler(request('第一次确认'));
+    const second = handler(request('第二次确认'));
+    const layer = await waitForElement('[data-ice-auth]');
+    expect(layer.textContent).toContain('第一次确认');
+    expect(layer.textContent).not.toContain('第二次确认');
+    Array.from(layer.querySelectorAll<HTMLButtonElement>('button'))
+      .find((button) => button.textContent?.trim() === '允许本次')!
+      .click();
+    expect(await first).toMatchObject({ ok: true, approved: true, scope: 'once' });
+
+    await vi.waitFor(() => {
+      flushSync();
+      expect(document.querySelector('[data-ice-auth]')?.textContent).toContain('第二次确认');
+    });
+
+    unmount(app!);
+    app = null;
+    expect(await second).toMatchObject({ ok: false, message: '已取消' });
+  });
+
   it('shows the step label and progress ring while running, then a done ring', async () => {
     const host = mountHost({ initialRoute: { name: 'today' }, navigateDelayMs: 150 });
     await settle();
@@ -859,5 +926,118 @@ describe('root Ice host', () => {
     flushSync();
     const lessonStub = await waitForElement('[data-panel-stub]');
     expect(lessonStub.getAttribute('data-lesson-id')).toBe('lesson-1');
+  });
+
+  it('does not trigger getComputedStyle reflows on background DOM mutations or scroll events (C-01)', async () => {
+    mountHost({ initialRoute: { name: 'reading', tab: 'daily' } });
+    await settle();
+    await new Promise((resolve) => setTimeout(resolve, 90));
+    flushSync();
+
+    const styleSpy = vi.spyOn(window, 'getComputedStyle');
+    const main = document.querySelector('.main-area')!;
+    for (let i = 0; i < 6; i++) {
+      const word = document.createElement('span');
+      word.className = 'floating-word';
+      word.style.opacity = '0.5';
+      word.textContent = `word-${i}`;
+      main.appendChild(word);
+    }
+    window.dispatchEvent(new Event('scroll'));
+    await new Promise((resolve) => setTimeout(resolve, 220));
+    expect(styleSpy).not.toHaveBeenCalled();
+    styleSpy.mockRestore();
+  });
+
+  it('suppresses the floating orb when a page companion or reader chat sidebar is open (D-01)', async () => {
+    mountHost({ initialRoute: { name: 'lesson', id: 'l1' } });
+    await settle();
+    const orb = document.querySelector<HTMLButtonElement>('[data-ice-orb]')!;
+    expect(orb.hidden).toBe(false);
+
+    window.dispatchEvent(new CustomEvent('lo:companion-panel', { detail: { open: true } }));
+    flushSync();
+    expect(orb.hidden).toBe(true);
+    expect(orb.classList.contains('is-suppressed')).toBe(true);
+
+    window.dispatchEvent(new CustomEvent('lo:companion-panel', { detail: { open: false } }));
+    flushSync();
+    expect(orb.hidden).toBe(false);
+
+    mountHost({ initialRoute: { name: 'read', id: 'a1' } });
+    await settle();
+    const readerOrb = document.querySelector<HTMLButtonElement>('[data-ice-orb]')!;
+    expect(readerOrb.hidden).toBe(false);
+    const readerChat = document.createElement('aside');
+    readerChat.setAttribute('data-tour', 'reader-chat-panel');
+    document.querySelector('.reader-page')!.appendChild(readerChat);
+    window.dispatchEvent(new Event('ice-reader-context'));
+    flushSync();
+    expect(readerOrb.hidden).toBe(true);
+    expect(readerOrb.classList.contains('is-suppressed')).toBe(true);
+  });
+
+  it('keeps the open Ice panel open for lightweight effects and only collapses on navigation or occlusion (D-07)', async () => {
+    const host = mountHost({ initialRoute: { name: 'reading' } });
+    await settle();
+    const orb = document.querySelector<HTMLButtonElement>('[data-ice-orb]')!;
+    orb.click();
+    flushSync();
+    await waitForElement('[data-panel-stub]');
+    expect(document.querySelector('[data-ice-panel]')!.classList.contains('is-open')).toBe(true);
+
+    // Lightweight toast does not close the panel.
+    const toast = await host.getHandler()({
+      type: 'toast',
+      params: { message: '已同步' },
+      stepLabel: '提示'
+    });
+    expect(toast.ok).toBe(true);
+    flushSync();
+    expect(document.querySelector('[data-ice-panel]')!.classList.contains('is-open')).toBe(true);
+
+    // Non-overlapping highlight does not close the panel.
+    const highlight = await host.getHandler()({
+      type: 'highlight',
+      target: 'open_shelf',
+      stepLabel: '高亮书架'
+    });
+    expect(highlight.ok).toBe(true);
+    flushSync();
+    expect(document.querySelector('[data-ice-panel]')!.classList.contains('is-open')).toBe(true);
+
+    // Authorization keeps the panel open so the card renders inline.
+    const authPending = host.getHandler()({
+      type: 'request_authorization',
+      target: 'files.request_permission',
+      stepLabel: '确认操作',
+      params: { operation: 'create', path: 'note.md' }
+    });
+    const authLayer = await waitForElement('[data-ice-auth]');
+    expect(document.querySelector('[data-ice-panel]')!.classList.contains('is-open')).toBe(true);
+    Array.from(authLayer.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent?.trim() === '拒绝')!
+      .click();
+    await authPending;
+    flushSync();
+    expect(document.querySelector('[data-ice-panel]')!.classList.contains('is-open')).toBe(true);
+
+    // Occluded target collapses the panel.
+    const panelEl = document.querySelector('[data-ice-panel]')!;
+    const tabEl = document.querySelector('[data-tab="shelf"]')!;
+    vi.spyOn(panelEl, 'getBoundingClientRect').mockReturnValue({
+      left: 900, right: 1300, top: 200, bottom: 800, width: 400, height: 600, x: 900, y: 200, toJSON: () => ({})
+    });
+    vi.spyOn(tabEl, 'getBoundingClientRect').mockReturnValue({
+      left: 950, right: 1050, top: 300, bottom: 340, width: 100, height: 40, x: 950, y: 300, toJSON: () => ({})
+    });
+    const occluded = await host.getHandler()({
+      type: 'highlight',
+      target: 'open_shelf',
+      stepLabel: '高亮被遮挡目标'
+    });
+    expect(occluded.ok).toBe(true);
+    flushSync();
+    expect(document.querySelector('[data-ice-panel]')!.classList.contains('is-open')).toBe(false);
   });
 });

@@ -2,6 +2,7 @@
   import { onDestroy, tick, untrack } from 'svelte';
   import {
     AiError,
+    getIcePageContext,
     listChatMessages,
     onChatChanged,
     sendChatMessageStream,
@@ -9,6 +10,9 @@
     type ChatCitation,
     type ChatMessage,
     type ChatSession,
+    type IcePageContext,
+    type IceStreamEvent,
+    type IceToolStep,
     type ThinkingMode
   } from '../../lib';
   import Icon from '../Icon.svelte';
@@ -56,17 +60,68 @@
   let withdrawing = $state(false);
   let pendingText = $state('');
   let streaming = $state('');
+  let iceSteps = $state<IceToolStep[]>([]);
   let input = $state('');
   let error = $state('');
   let errorNeedsSettings = $state(false);
   let failedAttempt = $state<FailedSubSend | null>(null);
   let listEl = $state<HTMLElement | null>(null);
   let inputEl = $state<HTMLTextAreaElement | null>(null);
+  let stickToBottom = $state(true);
 
   let composing = false;
   let compositionEndedAt = 0;
   let activeAbort: AbortController | null = null;
   let sessionLoadSeq = 0;
+  let scrollRaf = 0;
+
+  let activeIceStep = $derived(
+    [...iceSteps].reverse().find((step) => step.status === 'running') ?? null
+  );
+
+  function subIceContext(): IcePageContext {
+    let raw: IcePageContext | undefined;
+    try {
+      raw = typeof getIcePageContext === 'function' ? getIcePageContext() : undefined;
+    } catch {
+      raw = undefined;
+    }
+    const currentBase = raw && raw.page === 'reader' && raw.articleId === articleId ? raw : undefined;
+    const route = `#/read/${encodeURIComponent(articleId)}?tab=chat`;
+    return {
+      ...(currentBase ?? {
+        page: 'reader' as const,
+        route,
+        title: '沉浸阅读'
+      }),
+      page: 'reader',
+      route,
+      title: currentBase?.title || '沉浸阅读',
+      articleId,
+      ...(spaceId ? { spaceId } : {}),
+      tab: 'chat',
+      ...(currentPage !== undefined ? { pageNumber: currentPage } : {})
+    };
+  }
+
+  function handleIceEvent(event: IceStreamEvent) {
+    if (event.type === 'step_progress') {
+      iceSteps = iceSteps.map((step) =>
+        step.id === event.id
+          ? { ...step, progress: { ...step.progress, ...event.progress } }
+          : step
+      );
+      return;
+    }
+    if (event.type === 'step') {
+      const idx = iceSteps.findIndex((step) => step.id === event.step.id);
+      if (idx >= 0) {
+        iceSteps = iceSteps.map((step, i) => (i === idx ? event.step : step));
+      } else {
+        iceSteps = [...iceSteps, event.step];
+      }
+    }
+  }
 
   function stopStreaming() {
     if (activeAbort) {
@@ -77,8 +132,31 @@
 
   function scrollToBottom(instant = false) {
     if (!listEl) return;
-    if (instant) listEl.scrollTop = listEl.scrollHeight;
-    else listEl.scrollTo({ top: listEl.scrollHeight, behavior: 'smooth' });
+    if (instant) {
+      if (scrollRaf) {
+        cancelAnimationFrame(scrollRaf);
+        scrollRaf = 0;
+      }
+      listEl.scrollTop = listEl.scrollHeight;
+      return;
+    }
+    if (scrollRaf) return;
+    scrollRaf = requestAnimationFrame(() => {
+      scrollRaf = 0;
+      if (listEl && stickToBottom) listEl.scrollTop = listEl.scrollHeight;
+    });
+  }
+
+  function handleListScroll() {
+    if (!listEl) return;
+    const distance = listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight;
+    stickToBottom = distance <= 80;
+  }
+
+  function handleListWheel(e: WheelEvent) {
+    if (e.deltaY < 0) {
+      stickToBottom = false;
+    }
   }
 
   async function fetchMessages(sessionId: string): Promise<ChatMessage[]> {
@@ -110,6 +188,8 @@
     sending = true;
     pendingText = text;
     streaming = '';
+    iceSteps = [];
+    stickToBottom = true;
     let completed = false;
     let aborted = false;
     let failed = false;
@@ -127,6 +207,10 @@
         providerId,
         thinkingMode,
         context: { articleId, spaceId, page: currentPage },
+        ice: {
+          context: subIceContext(),
+          onEvent: handleIceEvent
+        },
         recordInquiry: false,
         signal: controller.signal,
         onDelta: (_delta, full) => {
@@ -161,8 +245,9 @@
       sending = false;
       pendingText = '';
       streaming = '';
+      iceSteps = [];
       await tick();
-      scrollToBottom(true);
+      if (stickToBottom) scrollToBottom(true);
     }
   }
 
@@ -254,6 +339,8 @@
       withdrawing = false;
       pendingText = '';
       streaming = '';
+      iceSteps = [];
+      stickToBottom = true;
       input = '';
       error = '';
       errorNeedsSettings = false;
@@ -287,11 +374,19 @@
     const _len = streaming.length;
     const _count = messages.length;
     const _sending = sending;
-    if (_len === 0 && _count === 0 && !_sending) return;
-    void tick().then(() => scrollToBottom(!_sending));
+    if ((_len === 0 && _count === 0 && !_sending) || !stickToBottom) return;
+    void tick().then(() => {
+      if (stickToBottom) scrollToBottom(!_sending);
+    });
   });
 
-  onDestroy(() => stopStreaming());
+  onDestroy(() => {
+    stopStreaming();
+    if (scrollRaf) {
+      cancelAnimationFrame(scrollRaf);
+      scrollRaf = 0;
+    }
+  });
 
   function handleKeyDown(e: KeyboardEvent) {
     if (triggerVoiceShortcut(e, inputEl)) return;
@@ -403,7 +498,15 @@
     </div>
   {/if}
 
-  <div class="sub-messages" bind:this={listEl} role="log" aria-live="polite" aria-relevant="additions text">
+  <div
+    class="sub-messages"
+    bind:this={listEl}
+    onscroll={handleListScroll}
+    onwheel={handleListWheel}
+    role="log"
+    aria-live="polite"
+    aria-relevant="additions text"
+  >
     {#if loading}
       <p class="sub-empty">正在打开深究子窗口…</p>
     {:else if messages.length === 0 && !sending && !failedAttempt}
@@ -476,7 +579,13 @@
       <article class="sub-msg is-assistant is-streaming">
         <div class="sub-meta">
           <span class="sub-role">Ice</span>
-          <span class="sub-stream-badge">生成中…</span>
+          <span class="sub-stream-badge">
+            {#if activeIceStep}
+              {activeIceStep.progress?.label || activeIceStep.title}…
+            {:else}
+              生成中…
+            {/if}
+          </span>
         </div>
         <div class="sub-bubble assistant-bubble">
           {#if streaming}
@@ -485,7 +594,7 @@
           {:else}
             <div class="sub-thinking">
               <span class="sub-dot"></span>
-              <span>正在思考…</span>
+              <span>{activeIceStep ? `正在${activeIceStep.progress?.label || activeIceStep.title}…` : '正在思考…'}</span>
             </div>
           {/if}
         </div>

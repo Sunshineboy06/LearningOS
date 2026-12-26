@@ -464,14 +464,10 @@
     if (!outlineMaterial) return '';
     const location = outlineMaterialPlace;
     const targetId = outlineMaterial.spaceId;
-    if (!plan) return location;
-    const names = plan.spaceIds.map((id) => spaceName[id]).filter(Boolean);
-    const outside = Boolean(targetId && !plan.spaceIds.includes(targetId));
-    if (outside) return `${location}（该课程不在当前考试范围）`;
-    if (plan.spaceIds.length > 1) {
-      const scope = names.length > 1 ? `（考试涉及 ${names.join('、')}；只写入了这一门）` : '';
-      return `${location}${scope}`;
+    if (plan && targetId && !plan.spaceIds.includes(targetId)) {
+      return `${location}（不在当前考试范围）`;
     }
+    if (plan && plan.spaceIds.length > 1) return `${location}（只写入这一门）`;
     return location;
   });
   function normalizeOutline(text: string | undefined): string {
@@ -480,9 +476,8 @@
   let outlineBeforeGenerateNote = $derived.by(() => {
     if (!plan) return '';
     const names = plan.spaceIds.map((id) => spaceName[id]).filter(Boolean);
-    if (names.length > 1) return '每次自由排版；仅保存在本次备考，不会自动写入某门课程的资料';
     if (names.length === 1) return `每次自由排版；完成后保存到「${names[0]}」资料`;
-    return '每次自由排版；未关联课程，仅保存在本次备考';
+    return '每次自由排版；仅保存在本次备考，不自动写入课程资料';
   });
   let upcoming = $derived(plans.filter((p) => p.date >= todayStr));
   let past = $derived(plans.filter((p) => p.date < todayStr));
@@ -571,6 +566,13 @@
     if (plan.stage === 'outline' || plan.stage === 'final') return true;
     if (plan.stage === 'drill' && (resumeDiag || resumeMock)) return true;
     return false;
+  });
+  // Even a course with no question bank keeps the five stage entries, so a student who only
+  // keeps lecture notes can still jump straight to 考前冲刺 and generate checklists.
+  let showStageRail = $derived.by(() => {
+    if (!plan || !overview) return false;
+    if (overview.questionCount > 0) return true;
+    return overview.unassignedCount === 0 || includeUnassigned;
   });
   let showOutlineSection = $derived.by(() => {
     if (!plan || !overview || overviewLoading) return false;
@@ -1121,7 +1123,7 @@
               </button>
             </div>
           </section>
-        {:else}
+        {:else if plan.stage !== 'final'}
           <ExamStartEmpty
             {plan}
             {spaces}
@@ -1165,7 +1167,9 @@
             </div>
           </section>
         {/if}
+      {/if}
 
+      {#if showStageRail}
         <ol class="stages" aria-label="备考阶段" data-tour="exam-plan-stages">
           {#each STAGES as s, i (s.id)}
             {@const idx = STAGES.findIndex((x) => x.id === plan!.stage)}
@@ -1269,9 +1273,12 @@
             />
           {/if}
         </section>
-      {:else if overview && overview.questionCount > 0}
+      {:else if overview && (overview.questionCount > 0 || plan.stage === 'final')}
         <section class="v-section" data-tour="exam-precap">
           <h2 class="v-section-title">考前资料 <small>{aiReady() ? '有 AI 时由强推理模型撰写，没有时本地整理' : '没配 AI，按你的积累本地整理'}</small></h2>
+          {#if overview.questionCount === 0}
+            <p class="v-hint">没有题库也能按课堂笔记与资料整理考前清单。</p>
+          {/if}
           <ul class="v-list">
             {#each SHEET_KINDS as kind (kind)}
               <li class="sheet-row">
@@ -1359,11 +1366,8 @@
               {#if openOutlineMaterialState.state === 'saved'}
                 这版已保存到{openOutlineMaterialState.target}：
                 <button type="button" class="link-like" onclick={() => onOpenArticle(outlineMaterial!.id)}>打开《{openOutlineMaterialState.title}》</button>
-              {:else if openOutlineMaterialState.state === 'mismatch-latest'}
-                当前这版仅保存在本次备考；{openOutlineMaterialState.target}中的同名文档与当前版本不同（是另一个版本或已被手动修改）：
-                <button type="button" class="link-like" onclick={() => onOpenArticle(outlineMaterial!.id)}>打开《{openOutlineMaterialState.title}》</button>
-              {:else if openOutlineMaterialState.state === 'history'}
-                正在查看历史版本，这版仅保存在本次备考；{openOutlineMaterialState.target}中保存的是另一版：
+              {:else if openOutlineMaterialState.state === 'mismatch-latest' || openOutlineMaterialState.state === 'history'}
+                这版只在本次备考；{openOutlineMaterialState.target}里是另一版：
                 <button type="button" class="link-like" onclick={() => onOpenArticle(outlineMaterial!.id)}>打开《{openOutlineMaterialState.title}》</button>
               {:else}
                 这版仅保存在本次备考，没有写入任何课程资料。
@@ -1547,12 +1551,10 @@
                         <Icon name={primaryStageIcon(p.stage)} size={14} />{primaryStageLabel(p.stage)}
                       </button>
                       <div class="plan-stage-shortcuts" role="group" aria-label="备考阶段快捷入口">
-                        {#each HOME_STAGE_ACTIONS as action (action.id)}
+                        {#each HOME_STAGE_ACTIONS.filter((action) => action.id !== p.stage) as action (action.id)}
                           <button
                             type="button"
                             class="btn btn-sm btn-ghost plan-stage-shortcut"
-                            class:is-current={p.stage === action.id}
-                            aria-current={p.stage === action.id ? 'true' : undefined}
                             onclick={() => void enterPlanStage(p, action.id)}
                           >
                             {action.label}
@@ -1671,7 +1673,6 @@
   .plan-card-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-top: 12px; border-top: 1px solid var(--rule); }
   .plan-stage-shortcuts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
   .plan-stage-shortcut { min-height: 28px; padding: 4px 9px; font-size: 12px; }
-  .plan-stage-shortcut.is-current { background: var(--paper); color: var(--ink); }
   .plan-manage,
   .plan-actions-right { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-left: auto; }
   .plan-delete-btn { color: var(--danger); }
