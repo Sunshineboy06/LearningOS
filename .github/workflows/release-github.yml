@@ -54,8 +54,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          older=$(gh release list --limit 100 --json tagName,isDraft --jq '.[] | select(.isDraft == false) | .tagName' | grep -vx "v${VERSION}" || true)
-          for tag in $older; do
-            id=$(gh release view "$tag" --json databaseId --jq .databaseId)
-            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/releases/${id}" -f draft=true --silent
+          old_ids=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[] | select(.draft == false and .tag_name != "v'"${VERSION}"'") | .id')
+          for id in $old_ids; do
+            echo "Hiding release id $id"
+            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/releases/${id}" -F draft=true --silent
           done
