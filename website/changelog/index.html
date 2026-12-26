@@ -129,7 +129,7 @@
       <div class="wrap">
         <div class="panel">
           <div class="changelog-toolbar">
-            <span class="cl-count">共 9 个版本 · 点击版本标题展开或收起详细改动</span>
+            <span class="cl-count">共 10 个版本 · 点击版本标题展开或收起详细改动</span>
             <span class="cl-btns">
               <button type="button" data-cl-open>展开全部</button>
               <button type="button" data-cl-close>收起全部</button>
@@ -137,6 +137,26 @@
           </div>
           <div class="changelog-list">
             <details class="cl-entry" open>
+              <summary>
+                <span class="cl-date">2026-12-27</span>
+                <span class="cl-version">319.1.3</span>
+                <span class="cl-title">Ice 任务中心与桌宠换装、记忆中心重塑、发现订阅与性能优化</span>
+                <span class="cl-toggle" aria-hidden="true"></span>
+                <span class="cl-brief">上线统一 IceTask 任务体系、五套桌宠换装皮肤与独立「Ice 形象」页面，重塑足迹与记忆中心，打通发现页与今日推送源站并支持一键订阅；完善文档格式确认、学习浏览器后台加载与桌面更新确认，全面优化渲染性能和多空间交互。</span>
+              </summary>
+              <div class="cl-body">
+                <ul>
+                  <li><strong>Ice 任务与文档</strong>：新增统一任务中心（Ice 对话顶部「任务」入口），集中查看后台一次性 / 每日 / 每周周期任务、可续做的中断任务、诊断 / 模考 / 课堂草稿与英语 Coach 任务，支持取消周期任务、查看进度与结果，并可从系统通知直达。后台任务支持周期调度，到点自动执行并把结果写入通知中心。文档生成按确认的格式交付：识别明确的 HTML / Markdown / PDF 要求；未说明时弹窗智能推荐格式并说明理由，确认后只交付所选格式（PDF 走导出流程）。</li>
+                  <li><strong>Ice 桌宠与形象</strong>：上线五套桌宠换装皮肤与独立「Ice 形象」页面，切换时按需播放一次换装表演（樱花飘落、云朵招手等），遵守减少动态偏好保持静态立绘。云朵桌宠新增走路、跳跃、庆祝动作与眨眼、点头待机动画，优化拖拽与步态手感；修正 Coach 首页与课程页插画尺寸。</li>
+                  <li><strong>足迹与记忆中心</strong>：重塑足迹与学习记忆，收敛为 3 个页签，冲突记忆置顶在「待确认」，归档收纳到「已记住」抽屉；顶部操作收拢为「整理记忆」菜单、「手动记一条」与「管理」抽屉，记忆较少时自动隐藏筛选栏。画像页只展示有证据的维度；成长页面改为章节式导航，问答与笔记保持简洁。</li>
+                  <li><strong>发现与今日推送</strong>：「发现」新增「今日推送源」分组，整合四六级、考研、托福、雅思全部每日推送源站与人民日报电子报，当前考试方向优先置顶，支持一键加入或移出推送；补齐全部推送源站的发现页首页封面图与存在性校验。</li>
+                  <li><strong>性能与多空间体验</strong>：优化前端渲染，流式 Markdown 分块渲染、PDF 文档与阅读页缓存、离开虚拟窗口即释放画布、减少计算样式回流与全局指针监听，阅读与问答滚动更顺畅。Ice 响应更快更稳：并行准备上下文与资料、耗时工具与导航超时保护、授权请求排队与撤销记录持久化、减少重复查询与提示词开销。多空间体验完善：今日页续做未完成诊断与模考、课堂窄屏侧栏与板书双栏对照、英语 Coach 同页续接、题库空态与考前冲刺入口。</li>
+                  <li><strong>桌面更新与学习浏览器</strong>：桌面端更新下载并通过签名校验后先弹窗确认；确认后清理本地副进程再安装并自动重启，选择「稍后再说」不安装，安装失败会重启恢复本地服务。Ice 调用学习浏览器支持后台静默加载、等待页面就绪，并在搜索类请求回合结束后自动关闭；明确要求打开 / 查看页面或找书时保持窗口。</li>
+                </ul>
+              </div>
+            </details>
+
+            <details class="cl-entry">
               <summary>
                 <span class="cl-date">2026-12-25</span>
                 <span class="cl-version">319.1.2</span>

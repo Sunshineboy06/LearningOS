@@ -35,12 +35,13 @@ describe('AboutCard', () => {
     const text = document.body.textContent ?? '';
     expect(text).toContain('最新更新说明');
     expect(document.querySelectorAll('.about-card .note')).toHaveLength(1);
-    expect(text).toContain('319.1.2');
-    expect(text).toContain('交互图解、全页拖放导入与阅读分栏升级');
-    expect(text).toContain('拖入文件与阅读分栏');
-    expect(text).toContain('AI 服务与每日英文推送');
-    expect(document.querySelectorAll('.about-card .note-sections section')).toHaveLength(4);
-    expect(text).not.toContain('319.1.1');
+    expect(text).toContain('319.1.3');
+    expect(text).toContain('Ice 任务中心与桌宠换装、记忆中心重塑、发现订阅与性能优化');
+    expect(text).toContain('Ice 任务与文档');
+    expect(text).toContain('Ice 桌宠与形象');
+    expect(text).toContain('桌面更新与学习浏览器');
+    expect(document.querySelectorAll('.about-card .note-sections section')).toHaveLength(6);
+    expect(text).not.toContain('319.1.2');
     expect(text).not.toContain('第一版正式版');
   });
 
