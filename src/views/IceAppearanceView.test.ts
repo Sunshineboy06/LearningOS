@@ -131,6 +131,40 @@ describe('IceAppearanceView', () => {
     expect(document.querySelector('.status-skin-name')?.textContent).toBe('樱花冰');
   });
 
+  it('starts a single stage performance only on a different selection', () => {
+    app = mount(IceAppearanceView, { target: document.body });
+    flushSync();
+    const cards = document.querySelectorAll<HTMLButtonElement>('.skin-card');
+    const stage = () => document.querySelector('.display canvas');
+    expect(stage()).toBeNull();
+    for (const index of [1, 2, 3, 4, 0]) {
+      const before = stage();
+      cards[index].click();
+      flushSync();
+      const next = stage();
+      expect(next?.getAttribute('data-performance')).toBe(['cloud','bear','penguin','sakura','space'][index]);
+      expect(next).not.toBe(before);
+      cards[index].click();
+      flushSync();
+      expect(stage()).toBe(next);
+    }
+    expect(document.querySelectorAll('canvas')).toHaveLength(1);
+  });
+
+  it('keeps a static portrait with reduced motion', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    try {
+      app = mount(IceAppearanceView, { target: document.body });
+      flushSync();
+      document.querySelector<HTMLButtonElement>('.skin-card.bear')!.click();
+      flushSync();
+      expect(document.querySelector('.display canvas')).toBeNull();
+      expect(document.querySelector('.display img')?.getAttribute('src')).toContain('bear.webp');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('still allows browsing and choosing skins in plain browser mode with desktop switch disabled', () => {
     app = mount(IceAppearanceView, { target: document.body });
     flushSync();

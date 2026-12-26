@@ -49,3 +49,20 @@ it('keeps reading stationary in reduced motion and curls the page before returni
 it('chooses distinct bear gestures instead of generic sleeves', () => {
   expect(['listen','think','talk','question','jump','signature'].map(bearPose)).toEqual([0,1,2,3,4,5]);
 });
+
+it('returns between lines without teleporting and lets the page settle on all four books', () => {
+  for (let slot = 0; slot < 4; slot++) {
+    const beats = Array.from({ length: 72 }, (_, i) => readingBeat(i, false, slot));
+    expect(beats[0].gaze).toBeLessThan(0);
+    expect(beats[18].gaze).toBeGreaterThan(1);
+    expect(beats[28].gaze).toBeLessThan(-1);
+    for (let i = 1; i < beats.length; i++) {
+      expect(Math.abs(beats[i].gaze - beats[i-1].gaze)).toBeLessThan(1.7);
+      expect(beats[i].turn).toBeGreaterThanOrEqual(beats[i-1].turn);
+    }
+    expect(beats[71].lift).toBeCloseTo(beats[0].lift);
+    expect(beats[71].tilt).toBeCloseTo(beats[0].tilt);
+    expect(Math.max(...beats.map(b => b.lift))).toBeGreaterThan(1);
+    expect(readingBeat(53,true,slot)).toEqual(readingBeat(0,true,slot));
+  }
+});

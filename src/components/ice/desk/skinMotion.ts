@@ -153,7 +153,7 @@ function face(c: Brush, p: ReturnType<typeof pose>) {
   const ink = '#24233d';
   c.lineCap = 'round';
   for (const sign of [-1,1]) {
-    const x = sign*18+p.gaze, y = p.read ? 2 : p.think ? -1.6 : p.lookY;
+    const x = sign*18+p.gaze, y = p.think ? -1.6 : p.lookY;
     if (p.closed > .72) {
       c.strokeStyle = ink;
       c.lineWidth = 2.7;
@@ -227,21 +227,52 @@ function without(c: Brush, img: HTMLImageElement, path: Path2D) {
   c.restore();
 }
 
-function paws(c: Brush, img: HTMLImageElement, t: number, amount: number) {
-  // The cuffs stay attached to the elbows. Rotate each paw about its own
-  // cuff with a slight delay, keeping the pads facing the viewer.
+export function waveCloud(c: Brush, img: HTMLImageElement, angle: number) {
+  const sleeve = new Path2D('M57 203 C57 180 88 181 95 197 L108 199 Q112 220 124 241 Q123 265 103 274 Q72 265 58 224Z');
+  without(c,img,sleeve);
+  c.save();
+  c.clip(sleeve);
+  c.save();
+  c.clip(new Path2D('M58 181 L91 181 L93 206 L70 206 Q57 201 58 181Z'));
+  c.drawImage(img,61,153,27,30,56,181,36,26);
+  c.restore();
+  dot(c,86,202,15,15,'#e7b29f');
+  c.restore();
+  c.save(); c.clip(sleeve); c.drawImage(img,93,202,16,45,79,198,33,53); c.restore();
+  dot(c,103,247,19,24,'#6293df');
+  piece(c,img,sleeve,101,251,angle);
+}
+
+export function paws(c: Brush, img: HTMLImageElement, t: number, amount: number) {
+  // Rotate the complete mittens at the cuffs rather than spinning the pads
+  // inside a fixed outline. The inside edge stays against the cheek.
+  const rest = new Path2D();
+  rest.rect(0,0,320,480);
+  rest.moveTo(111,226);
+  rest.ellipse(75,226,36,24,0,0,tau);
+  rest.moveTo(269,226);
+  rest.ellipse(233,226,36,24,0,0,tau);
+  c.save();
+  c.clip(rest,'evenodd');
   c.drawImage(img,0,0);
+  c.restore();
   for (const side of [-1,1]) {
-    const x = side < 0 ? 76 : 232;
-    const phase = 2.25*t*tau + side*.83;
-    const angle = side*amount*(.06+.32*sin(phase));
-    const paw = new Path2D();
-    paw.ellipse(x,228,33,31,0,0,tau);
+    const x = side < 0 ? 77 : 231;
+    const phase = tau*2.15*t + side*.9;
+    const angle = side*amount*(.04+.225*sin(phase));
     c.save();
-    c.translate(x,230);
+    c.beginPath();
+    c.ellipse(x-side*4,229,31,31,0,0,tau);
+    c.clip();
+    c.drawImage(img,66,251,27,19,x-39,195,78,69);
+    c.restore();
+    c.save();
+    c.translate(x-side*4,248-amount*(1.2+1.5*cos(phase)));
     c.rotate(angle);
-    c.translate(-x,-230);
-    c.clip(paw);
+    c.translate(-x+side*4,-248);
+    c.beginPath();
+    c.ellipse(x,228,35,34,side*.32,0,tau);
+    c.clip();
     c.drawImage(img,0,0);
     c.restore();
   }
@@ -260,19 +291,7 @@ export function paintPortrait(c: Brush, img: HTMLImageElement, skin: Skin, motio
   c.scale(model.scale,model.scale*(1+.004*breath));
   c.translate(-model.x,-model.foot);
   if (hello && skin === 'cloud') {
-    const sleeve = new Path2D('M57 203 C57 180 88 181 95 197 L108 199 Q112 220 124 241 Q123 265 103 274 Q72 265 58 224Z');
-    without(c,img,sleeve);
-    c.save();
-    c.clip(sleeve);
-    c.save();
-    c.clip(new Path2D('M58 181 L91 181 L93 206 L70 206 Q57 201 58 181Z'));
-    c.drawImage(img,61,153,27,30,56,181,36,26);
-    c.restore();
-    dot(c,86,202,15,15,'#e7b29f');
-    c.restore();
-    c.save(); c.clip(sleeve); c.drawImage(img,93,202,16,45,79,198,33,53); c.restore();
-    dot(c,103,247,19,24,'#6293df');
-    piece(c,img,sleeve,101,251,.205*sway(2.6));
+    waveCloud(c,img,.205*sway(2.6));
   } else if (hello && skin === 'bear') {
     paws(c,img,t,amount);
   } else if (hello && skin === 'penguin') {
@@ -339,57 +358,91 @@ export function paintPortrait(c: Brush, img: HTMLImageElement, skin: Skin, motio
   c.restore();
 }
 
-export function readingBeat(frame: number, reduced: boolean) {
-  const f = reduced ? 0 : frame % 72;
-  const turn = smooth((f-51)/18);
-  const line = f < 26 ? f : f - 26;
-  const gaze = f < 51 ? -3 + 6*smooth(line/22) : 3 - 6*turn;
-  return { turn, gaze };
-}
-
-// Coordinates of the spine and top page edge in each painted book.
+// Books use different page widths and grips. Keep the timing in the same
+// 72-frame loop as the desktop sprite, including a rest after the page lands.
 const books = [
-  [329,596,279,210,153,72], [924,596,287,218,145,72],
-  [335,1225,848,775,139,667], [923,1225,861,793,144,666]
+  { x: 331, foot: 596, spine: 280, edge: 211, half: 151, neck: 72, pause: 1, lift: 2.4, tilt: .023 },
+  { x: 924, foot: 596, spine: 289, edge: 218, half: 142, neck: 72, pause: 0, lift: 3.1, tilt: .032 },
+  { x: 335, foot: 1225, spine: 849, edge: 777, half: 137, neck: 667, pause: 2, lift: 2.0, tilt: .029 },
+  { x: 923, foot: 1225, spine: 863, edge: 793, half: 143, neck: 666, pause: 3, lift: 1.7, tilt: .016 }
 ];
 
+export function readingBeat(frame: number, reduced: boolean, slot = 0) {
+  const f = reduced ? 0 : frame % 72;
+  const book = books[slot];
+  const start = 47 + book.pause;
+  const turn = smooth((f-start)/19);
+  const line = smooth((f-20-book.pause)/6);
+  const gaze = -3 + 6 * (smooth((f-2)/17) - line + smooth((f-28)/17) - smooth((f-start-3)/13));
+  const hold = smooth((f-start+6)/10) * (1-smooth((f-start-8)/12));
+  const lift = book.lift*hold + .52*sin(tau*f/71);
+  const tilt = book.tilt*hold*cos(PI*turn);
+  return { turn, gaze, lift, tilt, line: line*(1-smooth((f-start)/15)) };
+}
+
+// Project strips of a curling leaf from its binding. The free edge lags the
+// spine, and the far corner starts across before the near one.
+function page(c: Brush, half: number, height: number, turn: number) {
+  if (turn <= 0 || turn >= 1) return;
+  const roll = sin(PI*turn);
+  const steps = 20;
+  const near = [{ x: 0, y: 0 }], far = [{ x: 0, y: -5 }];
+  for (let i = 1; i <= steps; i++) {
+    const u = (i-.5)/steps;
+    for (const rim of [near,far]) {
+      const prev = rim[i-1];
+      const angle = PI*turn + roll*(.89*(.5-u) + (rim === near ? -.23 : .23));
+      const dx = half*cos(angle)/steps;
+      const dy = (height*(1.64-1.28*u)*Math.abs(cos(angle)) + (height+18)*.78*sin(angle))/steps;
+      rim.push({ x: prev.x + dx, y: prev.y - dy - (rim === far ? 13/steps : 0) });
+    }
+  }
+  c.save();
+  c.globalAlpha = Math.min(1,roll*6);
+  c.beginPath();
+  c.moveTo(0,0);
+  for (const p of near) c.lineTo(p.x,p.y);
+  for (let i = steps; i >= 0; i--) c.lineTo(far[i].x,far[i].y);
+  c.closePath();
+  const tip = near[steps];
+  const paper = c.createLinearGradient(0,0,tip.x,tip.y);
+  paper.addColorStop(0,'#c49066');
+  paper.addColorStop(.23,'#f7dfc2');
+  paper.addColorStop(.67,turn < .5 ? '#fffcf1' : '#fff3d7');
+  paper.addColorStop(1,'#fffef9');
+  c.fillStyle = paper;
+  c.shadowColor = 'rgba(71,43,24,.32)';
+  c.shadowBlur = 1.5;
+  c.shadowOffsetY = 1;
+  c.fill();
+  c.shadowColor = 'transparent';
+  c.strokeStyle = '#dab88a';
+  c.lineWidth = 1.5;
+  c.stroke();
+  c.restore();
+}
+
 function readBook(c: Brush, rig: SkinRig, slot: number, p: ReturnType<typeof pose>, frame: number, reduced: boolean) {
-  const [x,foot,spine,edge,half,neck] = books[slot];
-  const { turn, gaze } = readingBeat(frame,reduced);
-  const curl = sin(PI*turn);
+  const { x,foot,spine,edge,half,neck } = books[slot];
+  const beat = readingBeat(frame,reduced,slot);
   const scale = 137/(foot-neck);
-  p.gaze = gaze;
-  p.tilt = gaze*.012;
-  p.dip = 5 + 1.4*sin(p.a*2) - 2*curl;
-  p.closed = reduced ? 0 : Math.max(0,1-Math.abs(frame-25)/2);
+  p.gaze = beat.gaze;
+  p.lookY = 1.3 + beat.line*1.15;
+  p.tilt = .009*beat.gaze + .45*beat.tilt;
+  p.dip = 3.5 + beat.line*2.1 + .8*sin(p.a*2) - .65*beat.lift;
+  p.closed = reduced ? 0 : Math.max(0,1-Math.abs(frame-23-books[slot].pause)/2.5);
   c.save();
   c.scale(scale,scale);
   c.translate(-x,-foot);
-  c.drawImage(rig.books,x-256,neck-12,512,foot-neck+18,x-256,neck-12,512,foot-neck+18);
-  if (turn > 0 && turn < 1) {
-    // The page pivots around the binding. Its free corner leads the lower
-    // edge and the changing curvature reveals the underside.
-    c.translate(x,spine);
-    const u = cos(PI*turn);
-    const tip = half*u + 32*curl;
-    const h = edge-spine;
-    const lift = 54*curl;
-    const sheet = new Path2D();
-    sheet.moveTo(0,0);
-    sheet.bezierCurveTo(tip*.09+18*curl,-32-lift*.44,tip*.64+21*curl,h-lift,tip,h-lift);
-    sheet.quadraticCurveTo(tip-45*curl,h-lift+6,tip*.94-65*curl,h-lift*.68+26);
-    sheet.bezierCurveTo(tip*.56-32*curl,h-lift*.84+28,tip*.14-16*curl,-17-lift*.24,0,5);
-    sheet.closePath();
-    c.shadowColor = 'rgba(53,31,22,.25)';
-    c.shadowBlur = 2;
-    c.shadowOffsetY = 1;
-    const paper = c.createLinearGradient(0,0,tip,h-lift);
-    paper.addColorStop(0,'#dbc3a7');
-    paper.addColorStop(.42,'#fffefa');
-    paper.addColorStop(1,'#fff1d9');
-    c.fillStyle = paper;
-    c.fill(sheet);
-  }
+  // Separate at the waist under the cover. The overlap stays inside the
+  // costume so the grip, forearms and book can move as a single unit.
+  const waist = spine + 121;
+  c.drawImage(rig.books,x-256,waist-8,512,foot+14-waist,x-256,waist-8,512,foot+14-waist);
+  c.translate(x,spine-beat.lift/scale);
+  c.rotate(beat.tilt);
+  const top = neck-12;
+  c.drawImage(rig.books,x-256,top,512,waist+11-top,-256,top-spine,512,waist+11-top);
+  page(c,half,spine-edge,beat.turn);
   c.restore();
 }
 
@@ -418,43 +471,65 @@ function teddy(c: Brush, rig: SkinRig, motion: string, p: ReturnType<typeof pose
     const y = Math.max(0,foot-480);
     c.drawImage(rig.bearPoses,x-220,y,460,foot+7-y,x-220,y,460,foot+7-y);
   };
-  const limbs: [Path2D, number, number, number][] = [];
-  if (id === 2) {
-    limbs.push([new Path2D('M1316 79 L1356 38 H1475 V214 H1363 L1324 175Z'),
-      1334,146,.11*sin(3*p.a)+.055*sin(5*p.a)]);
+  // Keep a cuff-sized portion of the original shoulder under each moving
+  // upper arm. Cutting at the rotation boundary exposes a wedge at full lift.
+  const limbs: { shape: Path2D; cut?: Path2D; px: number; py: number; angle: number }[] = [];
+  function joint(shape: string, px: number, py: number, angle: number, cut?: string) {
+    limbs.push({ shape: new Path2D(shape), px, py, angle, cut: cut ? new Path2D(cut) : undefined });
+  }
+  if (id === 0) {
+    const squeeze = .09*sin(p.a) + .012*p.dip;
+    joint('M147 136 Q187 99 220 151 Q307 169 276 245 Q220 266 163 220Z',184,154,-squeeze);
+    joint('M408 130 Q371 101 337 152 Q262 165 284 245 Q351 267 401 217Z',373,154,squeeze);
+  } else if (id === 1) {
+    // Anchor the elbow on the other mitten, keeping the paw against the chin.
+    joint('M638 147 Q631 100 689 91 L721 55 Q772 23 788 84 L747 155 Q681 222 638 147Z',
+      679,149,.049*sin(p.a)+.019*sin(2*p.a));
+  } else if (id === 2) {
+    const emphasis = .5-.5*cos(3*p.a);
+    joint('M1323 106 Q1332 99 1352 94 L1373 52 H1475 V202 H1368 Q1303 199 1323 106Z',
+      1334,146,.045-.21*emphasis+.038*sin(5*p.a),'M1360 35 H1477 V213 H1360Z');
   } else if (id === 3) {
-    limbs.push([new Path2D('M180 585 H60 V723 H161 L192 685Z'),171,651,.14*sin(p.a*2)]);
-    limbs.push([new Path2D('M376 583 H499 V725 H403 L363 681Z'),392,650,-.14*sin(p.a*2-.65)]);
+    joint('M183 617 Q178 607 164 605 L150 571 H58 V702 L148 709 Q206 689 183 617Z',171,651,.16*sin(p.a*2),
+      'M150 575 H58 V720 H147Z');
+    joint('M381 619 Q389 608 404 604 L415 570 H500 V700 L416 711 Q362 689 381 619Z',392,650,-.16*sin(p.a*2-.65),
+      'M413 575 H501 V717 H415Z');
   } else if (id === 4) {
-    const reach = p.jump*.14 + p.cheer*.18;
-    limbs.push([new Path2D('M707 550 L665 503 H542 V634 L637 695 L687 676Z'),668,623,reach]);
-    limbs.push([new Path2D('M819 550 L861 503 H988 V636 L890 697 L842 677Z'),861,623,-reach]);
+    const reach = p.jump*.18 + p.cheer*.17;
+    joint('M681 602 L662 503 H542 V634 L623 668 Q685 677 681 602Z',668,623,reach,
+      'M674 503 H543 V647 L612 651 L673 576Z');
+    joint('M848 603 L860 503 H988 V636 L904 668 Q841 677 848 603Z',861,623,-reach+.05*sin(4*p.a)*p.cheer,
+      'M851 503 H986 V647 L917 651 L855 576Z');
+  } else {
+    const rub = .12*sin(2*p.a);
+    joint('M1088 659 Q1133 657 1188 709 Q1214 750 1178 789 Q1097 818 1088 701Z',1129,683,rub);
+    joint('M1372 651 Q1328 666 1299 715 Q1268 779 1345 795 Q1397 766 1372 651Z',
+      1350,679,rub*.87);
   }
   if (!front) {
     const mask = new Path2D();
-    mask.rect(x-220,0,460,1024);
-    for (const [path] of limbs) mask.addPath(path);
+    mask.rect(x-225,0,475,1024);
+    for (const limb of limbs) if (limb.cut) mask.addPath(limb.cut);
     c.save();
     c.clip(mask,'evenodd');
     body();
     c.restore();
   }
-  if (!front || id === 4) {
-    for (const [path,px,py,rotation] of limbs) {
+  if (front === (id === 1) || id === 4) {
+    for (const {shape,px,py,angle} of limbs) {
       c.save();
       c.translate(px,py);
-      c.rotate(rotation);
+      c.rotate(angle);
       c.translate(-px,-py);
-      c.clip(path);
+      if (front && id === 4) {
+        c.beginPath();
+        c.ellipse(px < x ? 617 : 915,558,54,50,0,0,tau);
+        c.clip();
+      }
+      c.clip(shape);
       body();
       c.restore();
     }
-  }
-  if (front && id === 1) {
-    c.beginPath();
-    c.ellipse(751,82,39,41,.47,0,tau);
-    c.clip();
-    body();
   }
   c.restore();
 }
@@ -476,6 +551,7 @@ export function paintSkin(c: Brush, rig: SkinRig, skin: Outfit, motion: string, 
   const starX = 52*cos(PI*t);
   if (special) {
     if (skin === 'bear') {
+      p.a = tau*t;
       p.dip += 5*amount + 1.5*wave;
       p.tilt += .05*wave;
       p.happy = true;
