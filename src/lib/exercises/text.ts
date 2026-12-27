@@ -1,7 +1,10 @@
 import { countWords, sentenceRanges } from '../text';
 
 export function normalizeText(text: string): string {
-  return text.normalize('NFKC').toLowerCase().replace(/[‘’]/g, "'").replace(/[‐‑]/g, '-')
+  return text.normalize('NFKC').toLowerCase()
+    .replace(/[‘’]/g, "'")
+    .replace(/[“”]/g, '"')
+    .replace(/[‐‑–—]/g, '-')
     .replace(/\s+/g, ' ').trim();
 }
 

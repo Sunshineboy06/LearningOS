@@ -114,6 +114,8 @@ export class IceRuntime {
   private lastText = '';
   private enabled: Set<string>;
   private blocked = new Map<string, string>();
+  private roundAbort: AbortController | null = null;
+  private roundAbortReason = '';
   constructor(private options: IceExecutionOptions = {}) {
     this.mode = options.mode ?? 'ice';
     this.enabled = new Set(defaultIceCapabilityNames(this.mode));
@@ -125,6 +127,17 @@ export class IceRuntime {
       this.blocked.set(name, reason ?? '');
       this.enabled.delete(name);
     }
+  }
+
+  /** Returns true when a capability was explicitly blocked for this turn by the host. */
+  isBlocked(name: string): boolean {
+    return this.blocked.has(name);
+  }
+
+  /** Aborts only the active model stream request (used by the repetition circuit breaker). */
+  abortCurrentRequest(reason = 'round_aborted') {
+    this.roundAbortReason = reason;
+    this.roundAbort?.abort();
   }
 
   /** Preloads capability groups that match this turn's text (current input and recent user turns). */
@@ -322,37 +335,56 @@ export class IceRuntime {
           const requestMessages = finalStep
             ? [...messages, { role: 'user' as const, content: finalInstruction! }]
             : messages;
-          return streamCompleteWithFinish(provider, requestMessages, {
-            ...options, signal: this.options.signal,
-            ...(this.native && !finalStep ? { tools: getIceToolSchemasFor(this.enabled, this.mode), onToolDelta: (chunks) => readCalls(parts, chunks, reportToolDelta) } : {}),
-            temperature: step ? 0.2 : options.temperature ?? 0.3,
-            onReasoningDelta: (delta) => {
-              if (delta) this.options.onEvent?.({ type: 'reasoning', delta });
-            },
-            onCompleteMeta: ({ usage, finishReason, firstTokenMs, latencyMs }) => {
-              if (this.metrics.firstOutputMs === undefined && firstTokenMs !== undefined) {
-                this.metrics.firstOutputMs = firstTokenMs;
+          const roundController = new AbortController();
+          const combined = new AbortController();
+          this.roundAbort = roundController;
+          this.roundAbortReason = '';
+          const forwardOuter = () => combined.abort();
+          const forwardRound = () => combined.abort();
+          if (this.options.signal?.aborted) combined.abort();
+          else this.options.signal?.addEventListener('abort', forwardOuter, { once: true });
+          roundController.signal.addEventListener('abort', forwardRound, { once: true });
+          try {
+            return await streamCompleteWithFinish(provider, requestMessages, {
+              ...options, signal: combined.signal,
+              ...(this.native && !finalStep ? { tools: getIceToolSchemasFor(this.enabled, this.mode), onToolDelta: (chunks) => readCalls(parts, chunks, reportToolDelta) } : {}),
+              temperature: step ? 0.2 : options.temperature ?? 0.3,
+              onReasoningDelta: (delta) => {
+                if (delta) this.options.onEvent?.({ type: 'reasoning', delta });
+              },
+              onCompleteMeta: ({ usage, finishReason, firstTokenMs, latencyMs }) => {
+                if (this.metrics.firstOutputMs === undefined && firstTokenMs !== undefined) {
+                  this.metrics.firstOutputMs = firstTokenMs;
+                }
+                if (Number.isFinite(latencyMs) && latencyMs >= 0) {
+                  this.metrics.generationMs = (this.metrics.generationMs ?? 0) + latencyMs;
+                }
+                if (usage) {
+                  this.metrics.inputTokens = (this.metrics.inputTokens ?? 0) + usage.promptTokens;
+                  this.metrics.outputTokens = (this.metrics.outputTokens ?? 0) + usage.completionTokens;
+                }
+                if (parts.size && finishReason === 'length') throw new Error('工具输出被截断');
+              },
+              // Forward generated text as it arrives; the turn layer decides whether it is displayable.
+              onDelta: (delta, full) => {
+                if (full.trim()) receivedText = true;
+                options.onDelta?.(delta, full);
               }
-              if (Number.isFinite(latencyMs) && latencyMs >= 0) {
-                this.metrics.generationMs = (this.metrics.generationMs ?? 0) + latencyMs;
-              }
-              if (usage) {
-                this.metrics.inputTokens = (this.metrics.inputTokens ?? 0) + usage.promptTokens;
-                this.metrics.outputTokens = (this.metrics.outputTokens ?? 0) + usage.completionTokens;
-              }
-              if (parts.size && finishReason === 'length') throw new Error('工具输出被截断');
-            },
-            // Forward generated text as it arrives; the turn layer decides whether it is displayable.
-            onDelta: (delta, full) => {
-              if (full.trim()) receivedText = true;
-              options.onDelta?.(delta, full);
-            }
-          });
+            });
+          } finally {
+            this.options.signal?.removeEventListener('abort', forwardOuter);
+            roundController.signal.removeEventListener('abort', forwardRound);
+            if (this.roundAbort === roundController) this.roundAbort = null;
+          }
         };
         try {
           let result;
           try { result = await request(); }
           catch (e) {
+            if (this.roundAbortReason && !this.options.signal?.aborted) {
+              yield { step, text: '', calls: [], finishReason: this.roundAbortReason };
+              return;
+            }
             const status = (e as { status?: number; })?.status;
             if (parts.size || receivedText || this.options.signal?.aborted) throw e;
             if (this.native && [400, 404, 415, 422, 501].includes(status ?? 0)) switchToCompatibility();

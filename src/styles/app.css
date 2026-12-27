@@ -534,12 +534,12 @@ body:has([role='dialog'][aria-modal='true']) {
   }
 }
 .v-page {
-  max-width: var(--content-max, 1180px);
+  max-width: var(--content-max);
   width: 100%;
   margin: 0 auto;
   padding: var(--page-top-pad) var(--page-gutter, 28px) 80px;
 }
-.v-page.is-narrow { max-width: 880px; }
+.v-page.is-narrow { max-width: var(--content-document); }
 .v-head { margin-bottom: 26px; }
 .v-head-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .v-title,
@@ -582,8 +582,8 @@ body:has([role='dialog'][aria-modal='true']) {
 .v-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 99px;
   font-size: 12px; font-weight: 600; border: 1px solid var(--rule); color: var(--ink-2); background: transparent; white-space: nowrap; }
 .v-chip.is-accent { border-color: transparent; background: var(--brass-wash, #eaf2ff); color: var(--brass-ink, #1a56b8); }
-.v-chip.is-warn { border-color: transparent; background: #fdf0e6; color: #9a4a17; }
-.v-chip.is-ok { border-color: transparent; background: #e7f5ee; color: #1d6b48; }
+.v-chip.is-warn { border-color: transparent; background: var(--warning-wash); color: var(--warning); }
+.v-chip.is-ok { border-color: transparent; background: var(--success-wash); color: var(--success); }
 button.v-chip { cursor: pointer; font: inherit; font-size: 12px; font-weight: 600; }
 button.v-chip[aria-pressed='true'] { background: var(--ink); color: var(--paper-2, #fff); border-color: var(--ink); }
 .v-empty { padding: 28px 4px; font-size: 14px; line-height: 1.7; color: var(--ink-3); }
@@ -591,7 +591,7 @@ button.v-chip[aria-pressed='true'] { background: var(--ink); color: var(--paper-
 .v-field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .v-field input, .v-field textarea, .v-field select, .v-input {
   width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--rule);
-  background: var(--paper-2, #fff); color: var(--ink); font: inherit; font-size: 14px; font-weight: 400;
+  background: var(--mat-well); color: var(--ink); font: inherit; font-size: 14px; font-weight: 400;
 }
 .v-field textarea, textarea.v-input { min-height: 120px; resize: vertical; line-height: 1.6; }
 .v-field input:focus, .v-field textarea:focus, .v-field select:focus, .v-input:focus {
@@ -634,3 +634,14 @@ button.v-chip[aria-pressed='true'] { background: var(--ink); color: var(--paper-
 body > canvas.hiddenCanvasElement {
   display: none;
 }
+
+.chapter-nav { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid var(--rule); }
+.chapter-nav > :is(button, a) {
+  display: inline-flex; align-items: center; gap: 6px; background: transparent;
+  border: 0; border-bottom: 2px solid transparent; padding: 8px 10px;
+  color: var(--ink-2); font-size: 13.5px; text-decoration: none;
+}
+.chapter-nav > :is(button, a):is(:hover,[aria-selected=true],[aria-pressed=true],[aria-current=page]) {
+  color: var(--green-700); border-bottom-color: currentColor;
+}
+.app-shell input[type=search]:not(:focus) { background-color: var(--mat-well); }

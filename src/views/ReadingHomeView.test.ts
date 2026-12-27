@@ -165,7 +165,7 @@ describe('ReadingHomeView', () => {
     expect(importBtn.getAttribute('aria-current')).toBe('page');
     const fileInput = document.querySelector<HTMLInputElement>('#reading-import-file');
     expect(fileInput).toBeTruthy();
-    await wait(() => expect(fileClick.mock.contexts).toContain(fileInput));
+    expect(fileClick.mock.contexts).not.toContain(fileInput);
     fileClick.mockRestore();
 
     const englishLink = document.querySelector<HTMLAnchorElement>(
@@ -176,7 +176,7 @@ describe('ReadingHomeView', () => {
     expect(onNavigate).toHaveBeenCalledWith('/reading?tab=shelf&folder=english');
   });
 
-  it('reopens the file picker from the header button while already on the import panel', async () => {
+  it('opens the picker only via the explicit file action, never via the header', async () => {
     const onTabChange = vi.fn();
     const fileClick = vi.spyOn(HTMLInputElement.prototype, 'click');
     app = mount(ReadingHomeView, {
@@ -193,15 +193,17 @@ describe('ReadingHomeView', () => {
     expect(importBtn.getAttribute('aria-current')).toBe('page');
     expect(importBtn.classList.contains('is-active')).toBe(true);
     const fileInput = document.querySelector<HTMLInputElement>('#reading-import-file');
-    await wait(() => expect(fileClick.mock.contexts).toContain(fileInput));
+    expect(fileClick.mock.contexts).not.toContain(fileInput);
 
     fileClick.mockClear();
     importBtn.click();
     flushSync();
     expect(onTabChange).toHaveBeenCalledTimes(1);
     expect(document.querySelector('[data-panel="import"]')).toBeTruthy();
-    await wait(() => expect(fileClick.mock.contexts).toContain(fileInput));
+    expect(fileClick.mock.contexts).not.toContain(fileInput);
 
+    Array.from(document.querySelectorAll<HTMLButtonElement>('.import-panel button')).find(b => b.textContent?.includes('导入文件'))!.click();
+    expect(fileClick.mock.contexts).toContain(fileInput);
     // A later deep link back to the import panel must not replay the picker request.
     fileClick.mockClear();
     tabButton('shelf').click();
@@ -807,4 +809,26 @@ describe('ReadingHomeView', () => {
     flushSync();
     expect(dialog()).toBeNull();
   });
+});
+
+it('书架新建课程后直接在空文件夹粘贴资料，课程页可读取', async () => {
+  const onOpenArticle = vi.fn();
+  app = mount(ReadingHomeView, {target: document.body, props:{initialTab:'shelf', onOpenArticle}});
+  flushSync();
+  const button = (label:string) => Array.from(document.querySelectorAll('button')).find(b => b.textContent?.includes(label));
+  await wait(() => expect(button('新建文件夹')).toBeTruthy());
+  button('新建文件夹')!.click();
+  flushSync();
+  setInput(document.querySelector('#reading-shelf-folder-name')!, '书架同步测试');
+  setSelect(document.querySelector('select[aria-label="文件夹用途"]')!, 'course');
+  document.querySelector('form[aria-label="新建书架文件夹"]')!.dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}));
+  await wait(() => expect(button('添加资料到此文件夹')).toBeTruthy());
+  const space = (await db.spaces.toArray()).find(s => s.name === '书架同步测试')!;
+  button('添加资料到此文件夹')!.click();
+  flushSync();
+  await wait(() => expect(document.querySelector<HTMLSelectElement>('#reading-import-folder')?.value).toBe('course-'+space.id));
+  setInput(document.querySelector('#reading-quick-import')!, '同步到课内的正文');
+  document.querySelector('form[aria-label="导入阅读资料"]')!.dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}));
+  await wait(() => expect(onOpenArticle).toHaveBeenCalled());
+  expect((await db.articleSummaries.get(onOpenArticle.mock.calls[0][0]))?.spaceId).toBe(space.id);
 });

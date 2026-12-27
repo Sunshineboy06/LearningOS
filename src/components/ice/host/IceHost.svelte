@@ -4,19 +4,10 @@
     closeCompanion,
     COMPANION_PANEL_EVENT,
     hasCompanionToggle,
-    isCompanionPanelOpen,
     openCompanion,
     setIceWorking
   } from '../../companionHotkey';
-  import {
-    clampIceOrbTop,
-    defaultIceOrbPosition,
-    ICE_ORB_SIZE,
-    loadIceOrbPosition,
-    saveIceHostExpanded,
-    saveIceOrbPosition,
-    type IceOrbPosition
-  } from '../../companionPref';
+  import { saveIceHostExpanded } from '../../companionPref';
   import {
     getLesson,
     listIceCapabilities,
@@ -29,7 +20,6 @@
     type IceUiReceipt
   } from '../../../lib';
   import IceAuthorizationCard from './IceAuthorizationCard.svelte';
-  import IceOrb from './IceOrb.svelte';
   import type { IceAvatarVisualProps } from '../avatar/iceAvatarMachine';
   import { performElementEffect, readingHomeActions } from './actions';
   import {
@@ -56,7 +46,6 @@
     IceAuthorizationRequest,
     IceDomEffectType,
     IceHostStepState,
-    IceOrbVisualProps,
     IcePageAction
   } from './types';
 
@@ -80,12 +69,8 @@
     onUiHandlerReady?: (handler: ((effect: IceUiEffect, signal?: AbortSignal) => Promise<IceUiReceipt>) | null) => void;
     /** Tests may inject a lazy-panel loader to exercise failure/retry deterministically. */
     loadPanel?: () => Promise<{ default: CompanionPanelComponent }>;
-    /** Optional replaceable visual for the collapsed floating Ice orb. */
-    orbVisual?: Snippet<[IceOrbVisualProps]>;
     /** Optional replaceable visual for the panel header Ice/Coach avatar. */
     avatarVisual?: Snippet<[IceAvatarVisualProps]>;
-    /** Desktop shell renders Ice as its own pet window, so the main window hides the orb. */
-    hideOrb?: boolean;
     /** Tests may disable global Esc handling. */
     keyboard?: boolean;
   }
@@ -99,9 +84,7 @@
     onStepChange,
     onUiHandlerReady,
     loadPanel = () => import('../../CompanionPanel.svelte'),
-    orbVisual,
     avatarVisual,
-    hideOrb = false,
     keyboard = true
   }: Props = $props();
 
@@ -114,19 +97,6 @@
   let panelLoading = $state(false);
   let panelError = $state(false);
   let panelLoadPromise: Promise<CompanionPanelComponent | null> | null = null;
-  let pageCompanionOpen = $state(false);
-  let readerChatOpen = $state(false);
-  let orbSuppressed = $derived(pageCompanionOpen || readerChatOpen);
-
-  // ---- orb state -----------------------------------------------------------------------------
-  function initialOrbPosition(): IceOrbPosition {
-    const stored = loadIceOrbPosition();
-    const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 720;
-    if (stored) return { side: stored.side, top: clampIceOrbTop(stored.top, viewportHeight) };
-    return defaultIceOrbPosition(viewportHeight);
-  }
-  let orbPos = $state<IceOrbPosition>(initialOrbPosition());
-
   // ---- step state ----------------------------------------------------------------------------
   let phase = $state<'idle' | 'running' | 'done' | 'error'>('idle');
   let stepLabel = $state('');
@@ -482,16 +452,6 @@
     });
   }
 
-  function syncReaderChatOpen() {
-    if (route.name !== 'read' || typeof document === 'undefined') {
-      readerChatOpen = false;
-      return;
-    }
-    readerChatOpen = Boolean(
-      document.querySelector('[data-tour="reader-chat-panel"], .reader-page .chat-panel')
-    );
-  }
-
   function buildContext(): IcePageContext {
     return clonePageContext(
       buildIcePageContext({
@@ -594,7 +554,6 @@
     const collapse = shouldCollapsePanelForEffect(effect);
     if (collapse.companion) {
       closeCompanion();
-      pageCompanionOpen = false;
     }
     if (collapse.host && panelOpen) setPanelOpen(false, false);
     emitHostStep();
@@ -714,7 +673,6 @@
   function setPanelOpen(open: boolean, persist = true) {
     if (open) {
       closeCompanion();
-      pageCompanionOpen = false;
       panelMounted = true;
       panelOpen = true;
       void ensurePanelModule();
@@ -738,7 +696,12 @@
     beginPanelOpen();
   }
 
-  function onOrbToggle() {
+  export function entryState() {
+    return { open: panelOpen, phase, stepLabel, stepIndex, stepCount };
+  }
+
+  export function togglePanel() {
+    if (coachRoute) return;
     if (panelOpen) {
       setPanelOpen(false, true);
     } else {
@@ -748,20 +711,6 @@
 
   function collapsePanel() {
     setPanelOpen(false, true);
-  }
-
-  function onStepPillClick() {
-    openPanelManually();
-  }
-
-  function onPositionCommit(position: IceOrbPosition) {
-    const nextTop = clampIceOrbTop(
-      position.top,
-      typeof window !== 'undefined' ? window.innerHeight : 720,
-      ICE_ORB_SIZE
-    );
-    orbPos = { side: position.side, top: nextTop };
-    saveIceOrbPosition(orbPos);
   }
 
   // ---- authorization -------------------------------------------------------------------------
@@ -924,26 +873,19 @@
     // Drop stale controls from the previous route and sample lightweight metadata once on commit.
     controlEntries = new Map();
     pageControls = [];
-    pageCompanionOpen = isCompanionPanelOpen();
-    syncReaderChatOpen();
     sampleLightContext(true);
     if (typeof window === 'undefined') return;
     const settleTimer = setTimeout(() => {
-      pageCompanionOpen = isCompanionPanelOpen();
-      syncReaderChatOpen();
       sampleLightContext(true);
     }, 60);
-    const readerTimer = route.name === 'read' ? setTimeout(() => syncReaderChatOpen(), 320) : null;
     return () => {
       clearTimeout(settleTimer);
-      if (readerTimer) clearTimeout(readerTimer);
     };
   });
 
   $effect(() => {
     if (typeof document === 'undefined' || typeof window === 'undefined') return;
     let selectionTimer: ReturnType<typeof setTimeout> | null = null;
-    let readerSyncFrame: number | null = null;
     const scheduleSelection = () => {
       if (selectionTimer) return;
       selectionTimer = setTimeout(() => {
@@ -951,52 +893,18 @@
         sampleSelection();
       }, 120);
     };
-    const scheduleReaderChatSync = () => {
-      if (route.name !== 'read') return;
-      if (readerSyncFrame !== null) return;
-      if (typeof requestAnimationFrame === 'function') {
-        readerSyncFrame = requestAnimationFrame(() => {
-          readerSyncFrame = null;
-          syncReaderChatOpen();
-        });
-      } else {
-        syncReaderChatOpen();
-      }
-    };
-    const onReaderContext = () => {
-      sampleReaderState();
-      syncReaderChatOpen();
-    };
-    const onReaderChatCommand = () => {
-      scheduleReaderChatSync();
-      setTimeout(() => syncReaderChatOpen(), 120);
-    };
+    const onReaderContext = () => sampleReaderState();
     const onFreshContextRequest = () => {
       getFreshContext();
     };
-    const onResize = () => {
-      const nextTop = clampIceOrbTop(orbPos.top, window.innerHeight, ICE_ORB_SIZE);
-      if (nextTop !== orbPos.top) orbPos = { ...orbPos, top: nextTop };
-    };
     document.addEventListener('selectionchange', scheduleSelection);
-    document.addEventListener('click', scheduleReaderChatSync, true);
-    document.addEventListener('keydown', scheduleReaderChatSync, true);
-    window.addEventListener('resize', onResize);
     window.addEventListener('ice-reader-context', onReaderContext);
-    window.addEventListener('ice-reader-chat-command', onReaderChatCommand);
     window.addEventListener('ice-request-fresh-context', onFreshContextRequest);
     return () => {
       document.removeEventListener('selectionchange', scheduleSelection);
-      document.removeEventListener('click', scheduleReaderChatSync, true);
-      document.removeEventListener('keydown', scheduleReaderChatSync, true);
-      window.removeEventListener('resize', onResize);
       window.removeEventListener('ice-reader-context', onReaderContext);
-      window.removeEventListener('ice-reader-chat-command', onReaderChatCommand);
       window.removeEventListener('ice-request-fresh-context', onFreshContextRequest);
       if (selectionTimer) clearTimeout(selectionTimer);
-      if (readerSyncFrame !== null && typeof cancelAnimationFrame === 'function') {
-        cancelAnimationFrame(readerSyncFrame);
-      }
     };
   });
 
@@ -1004,7 +912,6 @@
     if (typeof window === 'undefined') return;
     const onCompanionPanel = (event: Event) => {
       const nextOpen = Boolean((event as CustomEvent<{ open?: boolean }>).detail?.open);
-      pageCompanionOpen = nextOpen;
       if (nextOpen && panelOpen) setPanelOpen(false, false);
     };
     window.addEventListener(COMPANION_PANEL_EVENT, onCompanionPanel);
@@ -1049,9 +956,6 @@
       class="ice-panel-shell"
       class:is-open={panelOpen && !coachRoute}
       class:is-hidden={!panelOpen || coachRoute}
-      class:is-left={orbPos.side === 'left'}
-      class:is-right={orbPos.side === 'right'}
-      class:no-orb={hideOrb}
       id="ice-host-panel"
       data-ice-panel
       aria-hidden={!panelOpen || coachRoute ? 'true' : undefined}
@@ -1109,23 +1013,6 @@
     </div>
   {/if}
 
-  {#if !coachRoute && !hideOrb}
-    <IceOrb
-      open={panelOpen}
-      {phase}
-      {stepLabel}
-      {stepIndex}
-      stepCount={phase === 'running' ? stepIndex : stepCount}
-      side={orbPos.side}
-      top={orbPos.top}
-      suppressed={orbSuppressed}
-      onToggle={onOrbToggle}
-      onPositionCommit={onPositionCommit}
-      onOpenDetails={onStepPillClick}
-      visual={orbVisual}
-    />
-  {/if}
-
   {#if authRequest && !(panelOpen && !coachRoute && PanelComponent)}
     <IceAuthorizationCard
       request={authRequest}
@@ -1151,9 +1038,10 @@
   .ice-panel-shell {
     position: fixed;
     z-index: 71;
-    bottom: 84px;
+    bottom: 18px;
+    right: 16px;
     width: min(392px, calc(100vw - 32px));
-    height: min(620px, calc(100dvh - 104px));
+    height: min(660px, calc(100dvh - 36px));
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -1167,16 +1055,6 @@
     transform: translateY(0) scale(1);
     transition: opacity 220ms cubic-bezier(0.22, 0.61, 0.36, 1),
       transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1);
-  }
-  .ice-panel-shell.no-orb {
-    bottom: 18px;
-    height: min(660px, calc(100dvh - 36px));
-  }
-  .ice-panel-shell.is-right {
-    right: 16px;
-  }
-  .ice-panel-shell.is-left {
-    left: 16px;
   }
   .ice-panel-shell.is-hidden {
     opacity: 0;

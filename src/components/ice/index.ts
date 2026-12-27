@@ -12,8 +12,6 @@ export {
   type IceAvatarState,
   type IceAvatarVisualProps
 } from './avatar/iceAvatarMachine';
-export { default as IceOrb } from './host/IceOrb.svelte';
-export type { IceOrbVisualProps } from './host/types';
 export { default as IceGenerationProgress } from './progress/IceGenerationProgress.svelte';
 export {
   ICE_GENERATION_PHASES,

@@ -1612,7 +1612,7 @@
 <style>
   .exam-layout { display: grid; grid-template-columns: minmax(0, 1fr); }
   .exam-layout.with-side { grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 8px; }
-  .exam-main { max-width: 920px; }
+  .exam-main { max-width: var(--content-document); }
   .exam-side { position: sticky; top: calc(var(--titlebar-h, 0px) + 16px); height: calc(100dvh - 32px - var(--titlebar-h, 0px)); margin: 16px 16px 16px 0; padding: 14px; border-radius: 12px; background: var(--paper-2); border: 1px solid var(--rule); }
   .back { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: var(--ink-2); font: inherit; font-size: 13px; cursor: pointer; padding: 4px 6px; margin: 0 0 8px -6px; border-radius: 6px; }
   .back:hover { background: var(--nav-hover); }
@@ -1693,7 +1693,7 @@
   .stage:hover { border-color: var(--glass-edge-hover); color: var(--ink); }
   .stage-n { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; font-size: 12px; background: var(--paper-2); border: 1px solid var(--rule); }
   .stage.is-done { color: var(--ink-3); }
-  .stage.is-done .stage-n { background: var(--success, #2ba882); border-color: transparent; color: #fff; }
+  .stage.is-done .stage-n { background: var(--success, #2ba882); border-color: transparent; color: var(--btn-fg); }
   .stage.is-current { border-color: var(--ink); color: var(--ink); background: var(--paper-2); }
   .stage.is-current .stage-n { background: var(--ink); color: var(--paper-2); border-color: var(--ink); }
   .stage-hint { margin: 0; }

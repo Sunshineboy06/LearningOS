@@ -830,7 +830,7 @@
     {/if}
     <!-- ============ 题库与错题 ============ -->
     <div class="pane-switch-row">
-      <div class="pane-switch" role="tablist" aria-label="题库与错题本切换" data-tour="space-exams-panes">
+      <div class="pane-switch chapter-nav" role="tablist" aria-label="题库与错题本切换" data-tour="space-exams-panes">
         <button
           type="button"
           role="tab"
@@ -1563,27 +1563,8 @@
     flex-wrap: wrap;
   }
 
-  .pane-switch {
-    display: inline-flex;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
 
-  .pane-btn {
-    padding: 6px 13px;
-    border-radius: 99px;
-    font-size: 13px;
-    font-weight: 600;
-    border: 1px solid var(--rule);
-    background: var(--card);
-    color: var(--ink-2);
-  }
 
-  .pane-btn.is-active {
-    background: var(--green-wash);
-    border-color: color-mix(in srgb, var(--green-700) 40%, transparent);
-    color: var(--green-800);
-  }
 
   .section-title {
     margin: 0;

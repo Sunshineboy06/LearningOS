@@ -17,6 +17,8 @@
     model?: string;
     /** True while a turn is streaming; disables 继续补全. */
     busy?: boolean;
+    /** True when the turn failed or stopped early; suppresses false artifact acceptance on error text. */
+    failed?: boolean;
     onContinue?: (prompt: string) => void;
     /** Opens a workspace file preview when the host panel supports it. */
     onOpenFile?: (path: string) => void;
@@ -29,6 +31,7 @@
     steps = [],
     model = '',
     busy = false,
+    failed = false,
     onContinue,
     onOpenFile,
     class: className = ''
@@ -85,8 +88,9 @@
   });
 
   let hasFiles = $derived(Boolean(review && review.files.length > 0));
+  let showAcceptance = $derived(Boolean(review && review.required && !failed));
   let visible = $derived(
-    Boolean(review && (review.required || hasFiles) && (reply.trim().length > 0 || review.files.length > 0))
+    Boolean(review && (showAcceptance || hasFiles) && (reply.trim().length > 0 || review.files.length > 0))
   );
 
   let summary = $derived.by(() => {
@@ -143,15 +147,15 @@
 {#if visible && review}
   <section
     class="artifact-review {className}"
-    class:is-files-only={!review.required}
+    class:is-files-only={!showAcceptance}
     data-artifact-review
-    data-generated-files={review.required ? undefined : ''}
-    aria-label={review.required ? '产出验收' : '已生成文件'}
+    data-generated-files={showAcceptance ? undefined : ''}
+    aria-label={showAcceptance ? '产出验收' : '已生成文件'}
   >
     <div class="ar-main">
       <div class="ar-head">
-        <strong class="ar-title">{review.required ? '产出验收' : '已生成文件'}</strong>
-        {#if review.required}
+        <strong class="ar-title">{showAcceptance ? '产出验收' : '已生成文件'}</strong>
+        {#if showAcceptance}
           <span class="ar-summary" data-artifact-summary title={detailTitle}>{summary}</span>
           {#if review.missingHints.length}
             <span class="ar-missing" data-artifact-missing>{review.missingHints.join(' · ')}</span>
@@ -186,11 +190,11 @@
           {/each}
         </div>
       {/if}
-      {#if review.required && review.flashModel}
+      {#if showAcceptance && review.flashModel}
         <p class="ar-flash" data-artifact-flash>长资料建议切换到更强的模型</p>
       {/if}
     </div>
-    {#if review.required}
+    {#if showAcceptance}
       <button
         type="button"
         class="ar-continue"

@@ -1188,6 +1188,18 @@ describe('EnglishView Coach', () => {
     expect(sessionStorage.getItem('lo.english.handoff')).toBeNull();
   });
 
+  it('英语阅读优先采用明确的专题归属，过滤已移到课程的旧英语材料', async () => {
+    mocks.listArticles.mockResolvedValueOnce([
+      {...ARTICLE_SUMMARY, id:'mixed', title:'双语讲义', readingNamespace:'english', role:'course-material'},
+      {...ARTICLE_SUMMARY, id:'moved', title:'已移到课程', spaceId:'math'}
+    ]);
+    mountView();
+    await vi.waitFor(() => expect(document.querySelector('.coach-home')).not.toBeNull());
+    click(button(document, '@ 英语阅读'));
+    await vi.waitFor(() => expect(text()).toContain('双语讲义'));
+    expect(text()).not.toContain('已移到课程');
+  });
+
   it('starts from an English-reading article or from pasted text material', async () => {
     mountView();
     await vi.waitFor(() => expect(document.querySelector('.coach-home')).not.toBeNull());

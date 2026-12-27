@@ -1,13 +1,14 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import zlib from 'node:zlib';
 import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { requireValid, inside } from './files.mjs';
 
 const MAX_HTML_CHARS = 12 * 1024 * 1024;
-const PDF_TIMEOUT_MS = 45000;
+const PDF_TIMEOUT_MS = 60000;
 const MAX_READ_BYTES = 32 * 1024 * 1024;
 const MAX_WRITE_CHARS = 4_000_000;
 const MAX_WRITE_BYTES = 25 * 1024 * 1024;
@@ -103,7 +104,7 @@ export async function renderPdf({ root, html, title }) {
   fs.mkdirSync(profileDir, { recursive: true });
   try {
     fs.writeFileSync(htmlFile, html, 'utf8');
-    const fileUrl = 'file:///' + htmlFile.replace(/\\/g, '/').replace(/[^A-Za-z0-9\-._~/]/g, (c) => encodeURIComponent(c));
+    const fileUrl = pathToFileURL(htmlFile).href;
     const args = [
       '--headless=new',
       '--disable-gpu',
@@ -124,8 +125,15 @@ export async function renderPdf({ root, html, title }) {
       '--print-to-pdf=' + pdfFile,
       fileUrl
     ];
-    const { code } = await runBrowser(browser, args, Math.min(PDF_TIMEOUT_MS, 15000 + Math.ceil(html.length / 2000)));
-    requireValid(fs.existsSync(pdfFile), 'PDF 生成失败' + (code ? `（浏览器退出码 ${code}）` : ''), 500, 'PDF_FAILED');
+    const { code, stderr } = await runBrowser(browser, args, Math.min(PDF_TIMEOUT_MS, 25000 + Math.ceil(html.length / 1500)));
+    const stderrHint = String(stderr || '')
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find((line) => /error|fail|cannot|denied|crash|timeout|invalid/i.test(line))
+      ?.replace(/[A-Za-z]:\\[^\s"']+/g, '[path]')
+      .slice(0, 120);
+    const detail = [code ? `浏览器退出码 ${code}` : '', stderrHint || ''].filter(Boolean).join('，');
+    requireValid(fs.existsSync(pdfFile), 'PDF 生成失败' + (detail ? `（${detail}）` : ''), 500, 'PDF_FAILED');
     const bytes = fs.readFileSync(pdfFile);
     requireValid(bytes.length > 5 && bytes.subarray(0, 5).toString('latin1') === '%PDF-', 'PDF 生成结果无效', 500, 'PDF_FAILED');
     return { bytes, engine: path.basename(browser) };

@@ -60,9 +60,33 @@
   type DeskHistoryItem = NonNullable<IceDeskSnapshot['history']>[number];
 
   const MAX_DESK_MESSAGES = 80;
-  const MAX_DESK_MESSAGE_CHARS = 8000;
+  const MAX_DESK_MESSAGE_CHARS = 32000;
   const MAX_INTENT_IMAGE_DATA_URL_CHARS = 6_000_000;
   const IMAGE_DATA_URL_PATTERN = /^data:image\/(?:png|jpe?g|webp|gif);base64,[a-z0-9+/=\s]+$/i;
+
+  function clipDeskMessage(content: string): string {
+    if (content.length <= MAX_DESK_MESSAGE_CHARS) return content;
+    let slice = content.slice(0, MAX_DESK_MESSAGE_CHARS);
+    // Avoid slicing inside an open display-math block or fenced code block so formulas never turn garbled.
+    const lastParagraph = slice.lastIndexOf('\n\n');
+    if (lastParagraph > MAX_DESK_MESSAGE_CHARS * 0.6) {
+      slice = slice.slice(0, lastParagraph);
+    } else {
+      const lastLine = slice.lastIndexOf('\n');
+      if (lastLine > MAX_DESK_MESSAGE_CHARS * 0.75) slice = slice.slice(0, lastLine);
+    }
+    const blockMathCount = (slice.match(/\$\$/g) ?? []).length;
+    if (blockMathCount % 2 === 1) {
+      const openIdx = slice.lastIndexOf('$$');
+      if (openIdx > 0) slice = slice.slice(0, openIdx).trimEnd();
+    }
+    const fenceCount = (slice.match(/```/g) ?? []).length;
+    if (fenceCount % 2 === 1) {
+      const openIdx = slice.lastIndexOf('```');
+      if (openIdx > 0) slice = slice.slice(0, openIdx).trimEnd();
+    }
+    return `${slice.trimEnd()}\n\n…（内容较长，可在主窗口查看完整记录）`;
+  }
 
   function currentIceContext(): IcePageContext {
     try {
@@ -130,11 +154,9 @@
       .map((row) => ({
         id: row.id,
         role: row.role === 'assistant' ? 'assistant' : 'user',
-        content:
-          row.content.length > MAX_DESK_MESSAGE_CHARS
-            ? `${row.content.slice(0, MAX_DESK_MESSAGE_CHARS)}…`
-            : row.content,
-        createdAt: row.createdAt
+        content: clipDeskMessage(row.content),
+        createdAt: row.createdAt,
+        ...(row.status ? { status: row.status } : {})
       }));
   }
 
@@ -769,12 +791,14 @@
         reasoningPatchTimer = null;
       }
       const finalText = result?.content?.trim() ? result.content : streamed || activeTurn?.assistantText || '';
+      const failedResult = result?.status === 'failed';
       activeTurn = {
         sessionId: sid,
         turnId,
         userText: text,
         assistantText: finalText,
-        phase: 'done',
+        phase: failedResult ? 'error' : 'done',
+        ...(failedResult ? { statusText: '本轮操作未完成，可查看上方说明或点击重试' } : {}),
         ...(activeTurn?.startedAt ? { startedAt: activeTurn.startedAt } : {}),
         ...(activeTurn?.reasoning ? { reasoning: activeTurn.reasoning } : {}),
         ...(activeTurn?.steps?.length ? { steps: activeTurn.steps } : {}),
@@ -786,8 +810,8 @@
             ? { turnMetrics: activeTurn.turnMetrics }
             : {})
       };
-      motion = 'done';
-      notice = panelOpen ? undefined : 'done';
+      motion = failedResult ? 'idle' : 'done';
+      notice = panelOpen ? undefined : (failedResult ? 'error' : 'done');
       const stored = await getChatSession(sid).catch(() => undefined);
       if (stored?.title) sessionTitle = stored.title;
       await refreshUsageSummary(sid);

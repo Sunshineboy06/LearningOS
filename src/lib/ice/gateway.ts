@@ -762,7 +762,8 @@ export async function adapt(call: IceToolCall, opts: IceExecutionOptions, input 
     }
     case 'library.import': {
       let targetSpace = sid;
-      if (!targetSpace && page.spaceId && scoped(page.spaceId)) targetSpace = page.spaceId;
+      const wantsCustomFolder = Boolean(a.folderId?.trim() || a.folderName?.trim());
+      if (!targetSpace && !wantsCustomFolder && page.spaceId && scoped(page.spaceId)) targetSpace = page.spaceId;
       if (!targetSpace && a.courseName) {
         const found = await resolveSpaceByName(a.courseName);
         if (!found) return missing();
@@ -772,17 +773,42 @@ export async function adapt(call: IceToolCall, opts: IceExecutionOptions, input 
       const text = a.text ?? '';
       const looksMarkdown = /(?:^|\n)\s*(?:#{1,6}\s|[-*]\s|\d+\.\s|\*\*[^*]+\*\*|```|\|[^\n|]+\|)/.test(text);
       const article = looksMarkdown
-        ? await lib.importMarkdown(text, a.title, { ...(targetSpace ? { spaceId: targetSpace } : {}), readingNamespace: 'reading' })
-        : await lib.importText(text, a.title, { readingNamespace: 'reading', ...(targetSpace ? { spaceId: targetSpace } : {}) });
+        ? await lib.importMarkdown(text, a.title, { ...(targetSpace ? { spaceId: targetSpace } : {}), readingNamespace: 'reading', ...(!targetSpace && wantsCustomFolder ? { sourceType: 'article' } : {}) })
+        : await lib.importText(text, a.title, { readingNamespace: 'reading', ...(targetSpace ? { spaceId: targetSpace } : {}), ...(!targetSpace && wantsCustomFolder ? { sourceType: 'article' } : {}) });
+      let folderInfo: { folderId: string; folderName: string } | undefined;
+      if (!targetSpace && wantsCustomFolder) {
+        let state = lib.readShelfFolderState();
+        let target = a.folderId?.trim() ? state.folders.find((f) => f.id === a.folderId.trim()) : undefined;
+        if (!target && a.folderName?.trim()) {
+          const clean = lib.sanitizeFolderName(a.folderName);
+          target = state.folders.find((f) => f.name.toLowerCase() === clean.toLowerCase());
+          if (!target) {
+            const created = lib.createCustomFolder(state, clean);
+            if (created.folder) {
+              state = created.state;
+              target = created.folder;
+            }
+          }
+        }
+        if (target) {
+          if (target.purpose === 'english') {
+            await lib.updateArticleMeta(article.id, { readingNamespace: 'english' });
+          }
+          state = lib.assignArticleToCustomFolder(state, article.id, target.id);
+          lib.writeShelfFolderState(state);
+          folderInfo = { folderId: target.id, folderName: target.name };
+        }
+      }
       if (a.open) {
         const effect = await navigate('article', { articleId: article.id }).catch(() => fail('effect_failed', '已保存，页面未打开'));
-        return { ok: true, data: { id: article.id, title: article.title, url: `#/read/${encodeURIComponent(article.id)}`, opened: effect.ok, ...(targetSpace ? { spaceId: targetSpace } : {}) }, summary: `已保存《${article.title}》` };
+        return { ok: true, data: { id: article.id, title: article.title, url: `#/read/${encodeURIComponent(article.id)}`, opened: effect.ok, ...(targetSpace ? { spaceId: targetSpace } : {}), ...(folderInfo ?? {}) }, summary: `已保存《${article.title}》` };
       }
-      return success({ id: article.id, title: article.title, url: `#/read/${encodeURIComponent(article.id)}`, ...(targetSpace ? { spaceId: targetSpace } : {}) });
+      return success({ id: article.id, title: article.title, url: `#/read/${encodeURIComponent(article.id)}`, ...(targetSpace ? { spaceId: targetSpace } : {}), ...(folderInfo ?? {}) });
     }
     case 'library.save_markdown': {
       let targetSpace = sid;
-      if (!targetSpace && page.spaceId && scoped(page.spaceId)) targetSpace = page.spaceId;
+      const wantsCustomFolder = Boolean(a.folderId?.trim() || a.folderName?.trim());
+      if (!targetSpace && !wantsCustomFolder && page.spaceId && scoped(page.spaceId)) targetSpace = page.spaceId;
       if (!targetSpace && a.courseName) {
         const found = await resolveSpaceByName(a.courseName);
         if (!found) return missing();
@@ -810,20 +836,186 @@ export async function adapt(call: IceToolCall, opts: IceExecutionOptions, input 
         ? a.format
         : (a.html !== undefined || /\.html?$/i.test(a.workspacePath ?? '') || /^\s*(?:<!doctype\s+html|<html[\s>])/i.test(raw)) ? 'html' : 'markdown';
       const title = (a.title || '').trim() || undefined;
+      const importOpts = {
+        ...(targetSpace ? { spaceId: targetSpace } : {}),
+        source,
+        sourceType: (!targetSpace && wantsCustomFolder ? 'article' : 'notes') as import('../types').MaterialSourceType,
+        ...(!targetSpace && wantsCustomFolder ? { readingNamespace: 'reading' as const } : {})
+      };
       let article;
       try {
         article = format === 'html'
-          ? await lib.importReadableHtml(raw, title, { ...(targetSpace ? { spaceId: targetSpace } : {}), source, sourceType: 'notes' })
-          : await lib.importMarkdown(raw, title, { ...(targetSpace ? { spaceId: targetSpace } : {}), source, sourceType: 'notes' });
+          ? await lib.importReadableHtml(raw, title, importOpts)
+          : await lib.importMarkdown(raw, title, importOpts);
       } catch (err) {
         return fail('invalid_input', err instanceof Error ? err.message : '资料保存失败');
       }
-      const resultData = { id: article.id, title: article.title, format, url: `#/read/${encodeURIComponent(article.id)}`, ...(targetSpace ? { spaceId: targetSpace } : {}), source };
+      let folderInfo: { folderId: string; folderName: string } | undefined;
+      if (!targetSpace && wantsCustomFolder) {
+        let state = lib.readShelfFolderState();
+        let target = a.folderId?.trim() ? state.folders.find((f) => f.id === a.folderId.trim()) : undefined;
+        if (!target && a.folderName?.trim()) {
+          const clean = lib.sanitizeFolderName(a.folderName);
+          target = state.folders.find((f) => f.name.toLowerCase() === clean.toLowerCase());
+          if (!target) {
+            const created = lib.createCustomFolder(state, clean);
+            if (created.folder) {
+              state = created.state;
+              target = created.folder;
+            }
+          }
+        }
+        if (target) {
+          if (target.purpose === 'english') {
+            await lib.updateArticleMeta(article.id, { readingNamespace: 'english' });
+          }
+          state = lib.assignArticleToCustomFolder(state, article.id, target.id);
+          lib.writeShelfFolderState(state);
+          folderInfo = { folderId: target.id, folderName: target.name };
+        }
+      }
+      const resultData = { id: article.id, title: article.title, format, url: `#/read/${encodeURIComponent(article.id)}`, ...(targetSpace ? { spaceId: targetSpace } : {}), ...(folderInfo ?? {}), source };
       if (a.open) {
         const effect = await navigate('article', { articleId: article.id }).catch(() => fail('effect_failed', '已保存，页面未打开'));
         return { ok: true, data: { ...resultData, opened: effect.ok }, summary: `已保存《${article.title}》到资料库`, ...(effect.ok ? { effects: effect.effects } : {}) };
       }
-      return { ok: true, data: resultData, summary: `已保存《${article.title}》到资料库` };
+      return { ok: true, data: resultData, summary: folderInfo ? `已保存《${article.title}》到阅读文件夹「${folderInfo.folderName}」` : `已保存《${article.title}》到资料库` };
+    }
+    case 'library.list_folders': {
+      const [articles, spaces] = await Promise.all([
+        lib.listArticles(),
+        lib.listSpaces({ includeArchived: true }).catch(() => [])
+      ]);
+      const state = lib.readShelfFolderState();
+      const visibleArticles = articles.filter((item) => !item.spaceId || scoped(item.spaceId));
+      const englishCount = visibleArticles.filter((item) => lib.classifyShelfArticle(item) === 'english').length;
+      const customCounts = new Map<string, number>();
+      let unfiledCount = 0;
+      for (const item of visibleArticles) {
+        const folderId = lib.customFolderForArticle(item, state)?.id;
+        if (folderId) {
+          customCounts.set(folderId, (customCounts.get(folderId) ?? 0) + 1);
+        } else if (lib.classifyShelfArticle(item) === 'other') {
+          unfiledCount++;
+        }
+      }
+      const courses = spaces
+        .filter((space) => scoped(space.id))
+        .map((space) => ({
+          id: lib.courseFolderId(space.id),
+          spaceId: space.id,
+          name: space.name,
+          count: visibleArticles.filter((item) => item.spaceId === space.id).length
+        }));
+      return success({
+        builtin: [{ id: lib.ENGLISH_FOLDER_ID, name: '英语资料', count: englishCount }],
+        courses,
+        custom: state.folders.map((folder) => ({
+          id: folder.id,
+          name: folder.name,
+          count: customCounts.get(folder.id) ?? 0,
+          createdAt: folder.createdAt
+        })),
+        unfiledCount
+      });
+    }
+    case 'library.create_folder': {
+      const state = lib.readShelfFolderState();
+      const clean = lib.sanitizeFolderName(a.name ?? '');
+      if (!clean) return invalid('name');
+      const existing = state.folders.find((f) => f.name.toLowerCase() === clean.toLowerCase());
+      if (existing) {
+        return {
+          ok: true,
+          data: { id: existing.id, name: existing.name, existed: true, url: `#/reading?tab=shelf&folder=${encodeURIComponent(existing.id)}` },
+          summary: `阅读文件夹「${existing.name}」已存在`
+        };
+      }
+      const created = lib.createCustomFolder(state, clean);
+      if (created.error || !created.folder) return fail('invalid_input', created.error ?? '创建文件夹失败', ['name']);
+      lib.writeShelfFolderState(created.state);
+      return {
+        ok: true,
+        data: { id: created.folder.id, name: created.folder.name, created: true, url: `#/reading?tab=shelf&folder=${encodeURIComponent(created.folder.id)}` },
+        summary: `已创建阅读文件夹「${created.folder.name}」`
+      };
+    }
+    case 'library.move_to_folder': {
+      if (!article) return missing();
+      const targetMode = a.target?.trim().toLowerCase();
+      const rawFolderId = a.folderId?.trim();
+      const rawFolderName = a.folderName?.trim();
+      if (targetMode === 'english' || rawFolderId === lib.ENGLISH_FOLDER_ID || rawFolderName === '英语资料') {
+        const state = lib.assignArticleToCustomFolder(lib.readShelfFolderState(), article.id, null);
+        lib.writeShelfFolderState(state);
+        const updated = await lib.updateArticleMeta(article.id, { spaceId: '', sourceType: 'article', readingNamespace: 'english' });
+        if (!updated) return missing();
+        return {
+          ok: true,
+          data: { articleId: updated.id, title: updated.title, folderId: lib.ENGLISH_FOLDER_ID, folderName: '英语资料', url: '#/reading?tab=shelf&folder=english' },
+          summary: `已将《${updated.title}》移入「英语资料」`
+        };
+      }
+      if (targetMode === 'unfiled') {
+        const state = lib.assignArticleToCustomFolder(lib.readShelfFolderState(), article.id, null);
+        lib.writeShelfFolderState(state);
+        const updated = await lib.updateArticleMeta(article.id, { spaceId: '', sourceType: 'article', readingNamespace: 'reading' });
+        if (!updated) return missing();
+        return {
+          ok: true,
+          data: { articleId: updated.id, title: updated.title, folderId: null, folderName: '书架根目录', url: '#/reading?tab=shelf' },
+          summary: `已将《${updated.title}》移回阅读书架根目录`
+        };
+      }
+      const courseSpaceFromFolder = lib.courseSpaceIdFromFolder(rawFolderId);
+      let targetCourseId = sid || courseSpaceFromFolder || undefined;
+      if (!targetCourseId && a.courseName?.trim()) {
+        const found = await resolveSpaceByName(a.courseName);
+        if (!found) return missing();
+        targetCourseId = found.id;
+      }
+      if (targetCourseId) {
+        if (!scoped(targetCourseId)) return denied();
+        const space = await lib.getSpace(targetCourseId);
+        if (!space) return missing();
+        const state = lib.assignArticleToCustomFolder(lib.readShelfFolderState(), article.id, null);
+        lib.writeShelfFolderState(state);
+        const updated = await lib.updateArticleMeta(article.id, { spaceId: space.id, readingNamespace: undefined });
+        if (!updated) return missing();
+        const folderId = lib.courseFolderId(space.id);
+        return {
+          ok: true,
+          data: { articleId: updated.id, title: updated.title, spaceId: space.id, folderId, folderName: space.name, url: `#/reading?tab=shelf&folder=${encodeURIComponent(folderId)}` },
+          summary: `已将《${updated.title}》移入课程文件夹「${space.name}」`
+        };
+      }
+      if (!rawFolderId && !rawFolderName) {
+        return fail('invalid_input', '请指定目标文件夹（folderId、folderName、courseName、spaceId 或 target）', ['folderName']);
+      }
+      let state = lib.readShelfFolderState();
+      let folder = rawFolderId ? state.folders.find((f) => f.id === rawFolderId) : undefined;
+      if (!folder && rawFolderName) {
+        const clean = lib.sanitizeFolderName(rawFolderName);
+        folder = state.folders.find((f) => f.name.toLowerCase() === clean.toLowerCase());
+        if (!folder) {
+          const created = lib.createCustomFolder(state, clean);
+          if (created.error || !created.folder) return fail('invalid_input', created.error ?? '无法创建文件夹', ['folderName']);
+          state = created.state;
+          folder = created.folder;
+        }
+      }
+      if (!folder) return missing();
+      const updated = await lib.updateArticleMeta(article.id, {
+        spaceId: '', sourceType: 'article', readingNamespace: folder.purpose === 'english' ? 'english' : 'reading'
+      });
+      if (!updated) return missing();
+      state = lib.assignArticleToCustomFolder(state, article.id, folder.id);
+      lib.writeShelfFolderState(state);
+      return {
+        ok: true,
+        data: { articleId: updated.id, title: updated.title, folderId: folder.id, folderName: folder.name, url: `#/reading?tab=shelf&folder=${encodeURIComponent(folder.id)}` },
+        summary: `已将《${updated.title}》放入阅读文件夹「${folder.name}」`
+      };
     }
     case 'library.read_article': {
       if (!article) return missing();

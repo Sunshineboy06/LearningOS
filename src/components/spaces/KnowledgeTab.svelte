@@ -593,7 +593,7 @@
           <h3 class="card-subtitle">可视化视图</h3>
           <p class="card-hint">点击节点可在下方展开详情；颜色代表掌握度状态</p>
         </div>
-        <div class="mode-switch" role="tablist" aria-label="图表视图切换">
+        <div class="mode-switch chapter-nav" role="tablist" aria-label="图表视图切换">
           <button
             type="button"
             role="tab"
@@ -1259,28 +1259,8 @@
     color: var(--ink-3);
   }
 
-  .mode-switch {
-    display: inline-flex;
-    padding: 3px;
-    border-radius: 10px;
-    background: var(--paper-2);
-    border: 1px solid var(--rule);
-  }
 
-  .mode-btn {
-    padding: 4px 12px;
-    border-radius: 7px;
-    font-size: 12.5px;
-    font-weight: 500;
-    color: var(--ink-2);
-  }
 
-  .mode-btn.is-active {
-    background: var(--card);
-    color: var(--green-800);
-    font-weight: 600;
-    box-shadow: var(--shadow);
-  }
 
   .svg-scroll {
     overflow-x: auto;

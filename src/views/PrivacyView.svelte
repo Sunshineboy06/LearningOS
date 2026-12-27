@@ -66,7 +66,7 @@
 
 <style>
   .privacy-column {
-    max-width: 820px;
+    max-width: var(--content-document);
     width: 100%;
     margin: 0 auto;
     padding: 20px 24px 72px;

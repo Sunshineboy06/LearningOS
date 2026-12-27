@@ -1,4 +1,5 @@
 <script lang="ts">
+  import WordSections from '../components/english/WordSections.svelte';
   import { tick, untrack } from 'svelte';
   import { replaceCurrentHash } from '../components/navigation';
   import {
@@ -259,7 +260,7 @@
 <div class="page">
   <header class="page-head" data-tour="words-head">
     <div>
-      <h1 class="page-title">词本 <Guide id="words"/> {#if words.length > 0}<small>{words.length} 词 · 已加入背诵 {memorizedCount}</small>{/if}</h1>
+      <h1 class="page-title">词汇 <Guide id="words"/> {#if words.length > 0}<small>{words.length} 词 · 已加入背诵 {memorizedCount}</small>{/if}</h1>
       <p class="page-subtitle">
         {#if words.length > 0}
           已收藏的单词会在网页阅读与部分 HTML 文章中自动标出点缀色下划线（PDF 暂不支持）；标记「已加入背诵」后会同步到所有词书。
@@ -269,7 +270,7 @@
       </p>
     </div>
   </header>
-  <h2 style="font-size:19px;margin-bottom:14px">我标记的生词</h2>
+  <WordSections active="saved" />
   {#if words.length > 0}
     <div class="toolbar" data-tour="words-filters">
       <div class="search-box">
@@ -572,7 +573,7 @@
 
 <style>
   .page {
-    max-width: var(--content-max, 1680px);
+    max-width: var(--content-document);
     width: 100%;
     margin: 0 auto;
     padding: var(--page-top-pad, 24px) var(--page-gutter, 48px) 72px;

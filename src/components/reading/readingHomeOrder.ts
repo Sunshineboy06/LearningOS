@@ -40,7 +40,7 @@ function latestActive(articles: ArticleSummary[]): number {
 
 const FOLDER_RANK: Record<ReadingHomeFolderKind, number> = { course: 0, english: 1, custom: 2 };
 
-/** Order the reading home grid: non-empty course folders > English folder > custom folders > loose articles. */
+/** Order the reading home grid: course folders > English folder > custom folders > loose articles. */
 export function orderReadingHomeItems(
   articles: ArticleSummary[],
   spaces: StudySpace[],
@@ -66,7 +66,6 @@ export function orderReadingHomeItems(
   const folders: ReadingHomeFolderItem[] = [];
   for (const space of spaces) {
     const list = bySpace.get(space.id) ?? [];
-    if (!list.length) continue;
     folders.push({
       kind: 'folder', id: courseFolderId(space.id), folderKind: 'course', title: space.name,
       count: list.length, updatedAt: latestActive(list), articles: list
@@ -85,10 +84,10 @@ export function orderReadingHomeItems(
     });
   }
   for (const folder of folderState.folders) {
-    const list = otherArticles.filter((article) => customFolderForArticle(article, folderState)?.id === folder.id);
+    const list = live.filter((article) => customFolderForArticle(article, folderState)?.id === folder.id);
     if (!list.length) continue;
     folders.push({
-      kind: 'folder', id: folder.id, folderKind: 'custom', title: folder.name,
+      kind: 'folder', id: folder.id, folderKind: folder.purpose === 'english' ? 'english' : 'custom', title: folder.name,
       count: list.length, updatedAt: latestActive(list), articles: list
     });
   }

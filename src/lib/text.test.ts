@@ -50,6 +50,9 @@ it('retrieves the full sentence with abbreviations and a decimal', () => {
     expect(sentenceAt(text, text.indexOf(word))).toBe(subject);
   }
   expect(sentenceAt(text, text.indexOf('Next'))).toBe('“Next one!”');
+
+  const news = 'In the U.S. market, Acme Inc. reported steady growth in Jan. 2026.';
+  expect(sentenceAt(news, news.indexOf('Acme'))).toBe(news);
 });
 
 it('counts whole words and highlights plain dictionary forms written with typographic punctuation', () => {

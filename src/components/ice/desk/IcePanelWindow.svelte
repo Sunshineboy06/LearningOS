@@ -732,6 +732,7 @@
                     request={priorUserText(snapshot?.messages, msgIndex)}
                     reply={msg.content}
                     busy={busy}
+                    failed={msg.status === 'failed' || msg.status === 'cancelled'}
                     onOpenFile={(path) => (previewPath = path)}
                     onContinue={(prompt) => void send(prompt)}
                   />
@@ -774,6 +775,7 @@
                   steps={turn.steps ?? []}
                   model={currentModelName()}
                   busy={busy}
+                  failed={turn.phase === 'error' || turn.phase === 'stopped'}
                   onOpenFile={(path) => (previewPath = path)}
                   onContinue={(prompt) => void send(prompt)}
                 />

@@ -45,10 +45,15 @@ export function syncThemeColor(): void {
   meta.content = paper;
 }
 
+function applyTheme(theme: ThemeId) {
+  const dark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+  document.documentElement.dataset.theme = theme === 'auto' ? (dark ? 'dark' : 'light') : theme;
+  syncThemeColor();
+}
+
 export function setTheme(theme: ThemeId): void {
   if (typeof document !== 'undefined') {
-    document.documentElement.dataset.theme = theme;
-    syncThemeColor();
+    applyTheme(theme);
   }
   try {
     localStorage.setItem(THEME_KEY, theme);
@@ -60,9 +65,8 @@ export function setTheme(theme: ThemeId): void {
 export function initTheme(): ThemeId {
   const theme = getTheme();
   if (typeof document !== 'undefined') {
-    document.documentElement.dataset.theme = theme;
-    syncThemeColor();
-    window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', syncThemeColor);
+    applyTheme(theme);
+    window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => applyTheme(getTheme()));
   }
   return theme;
 }

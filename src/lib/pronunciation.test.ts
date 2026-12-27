@@ -117,7 +117,7 @@ describe('pronunciation scoring core', () => {
   it('requires the installed pack, non-empty text and non-empty audio before creating a worker', async () => {
     state.installed = false;
     await expect(pron.scorePronunciation(makeBlob(), 'Hello')).rejects.toThrow(
-      '请先在 设置 › 数据 › 本地功能包 安装英语发音评分包'
+      '请先在 设置 › AI 与模型 › 本地功能包 安装英语发音评分包'
     );
     expect(workers).toHaveLength(0);
 

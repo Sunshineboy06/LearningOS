@@ -246,7 +246,7 @@
             {#if modeBusy === mode}
               正在打开…
             {:else}
-              开始 <span aria-hidden="true">→</span>
+              开始
             {/if}
           </span>
         </button>

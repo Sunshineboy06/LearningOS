@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   snapshot: null as IceDeskSnapshot | null,
   sent: [] as IceDeskIntent[],
   mainToggled: 0,
+  scaleCalls: [] as number[],
   drag: vi.fn(async () => true),
   dragEnd: null as (() => void) | null,
   moved: null as ((x: number, y: number) => void) | null,
@@ -36,6 +37,17 @@ vi.mock('./deskTauri', () => ({
     mocks.mainToggled += 1;
   },
   setIceDeskHidden: async () => ({ hidden: true, petScale: 1, panelOpen: false }),
+  setIceDeskPetScale: async (scale: number, options?: { windowScale?: number; persist?: boolean }) => {
+    mocks.scaleCalls.push(scale);
+    return {
+      hidden: false,
+      petScale: scale,
+      petWindowScale: options?.windowScale ?? scale,
+      petAnchorOffsetX: 0,
+      petAnchorOffsetY: 0,
+      panelOpen: false
+    };
+  },
   setIceDeskHitRects: async (rects: Array<{ x: number; y: number; width: number; height: number }>) => {
     mocks.hitRects.push(rects);
   },
@@ -58,6 +70,7 @@ function snapshot(panelOpen: boolean): IceDeskSnapshot {
 beforeEach(() => {
   mocks.sent = [];
   mocks.mainToggled = 0;
+  mocks.scaleCalls = [];
   mocks.hitRects = [];
   mocks.patchHandler = null;
   mocks.hoverHandler = null;
@@ -374,5 +387,67 @@ describe('Ice click feedback', () => {
     mocks.dragEnd?.();
     await settle(300);
     expect(root.classList.contains('is-dragging')).toBe(false);
+  });
+
+  it('scales linearly with Ctrl+wheel and resets with Ctrl+0 while ignoring plain wheel events', async () => {
+    const makeWheel = (deltaY: number, ctrlKey: boolean) => {
+      const event = new WheelEvent('wheel', { deltaY, ctrlKey, cancelable: true, bubbles: true });
+      if (event.ctrlKey !== ctrlKey) {
+        Object.defineProperty(event, 'ctrlKey', { value: ctrlKey });
+      }
+      return event;
+    };
+    app = mount(IcePet, { target: document.body });
+    await settle(40);
+    const root = document.querySelector<HTMLElement>('[data-ice-pet-window]')!;
+
+    // Plain wheel without Ctrl does not scale the pet.
+    const plain = makeWheel(-120, false);
+    root.dispatchEvent(plain);
+    flushSync();
+    expect(plain.defaultPrevented).toBe(false);
+    expect(root.style.getPropertyValue('--pet-scale').trim()).toBe('1');
+    expect(mocks.scaleCalls).toEqual([]);
+
+    // Ctrl + wheel up grows linearly (no preset snapping) and prevents default webview zoom.
+    // Continuous wheel bursts pre-expand once and commit only after scrolling settles.
+    const grow = makeWheel(-120, true);
+    root.dispatchEvent(grow);
+    flushSync();
+    expect(grow.defaultPrevented).toBe(true);
+    expect(Number(root.style.getPropertyValue('--pet-scale'))).toBeGreaterThan(1);
+    expect(document.querySelector('[data-pet-scale-hint]')?.textContent).toContain('%');
+
+    root.dispatchEvent(makeWheel(-120, true));
+    root.dispatchEvent(makeWheel(-120, true));
+    flushSync();
+    // Only the initial pre-expansion IPC fires during the burst; no per-tick window resize spam.
+    expect(mocks.scaleCalls.length).toBeLessThanOrEqual(1);
+
+    await settle(320);
+    const grew = Number(root.style.getPropertyValue('--pet-scale'));
+    expect(grew).toBeGreaterThan(1.1);
+    expect(grew).toBeLessThan(1.3);
+    expect(mocks.scaleCalls.at(-1)).toBeCloseTo(grew, 2);
+
+    // Ctrl + wheel down shrinks linearly without firing resize spam mid-gesture.
+    const callsBeforeShrink = mocks.scaleCalls.length;
+    const shrink = makeWheel(200, true);
+    root.dispatchEvent(shrink);
+    flushSync();
+    expect(mocks.scaleCalls.length).toBe(callsBeforeShrink);
+    await settle(320);
+    const shrunk = Number(root.style.getPropertyValue('--pet-scale'));
+    expect(shrunk).toBeLessThan(grew);
+
+    // Ctrl + 0 restores default 100% and persists immediately.
+    const reset = new KeyboardEvent('keydown', { key: '0', ctrlKey: true, cancelable: true, bubbles: true });
+    if (!reset.ctrlKey) Object.defineProperty(reset, 'ctrlKey', { value: true });
+    window.dispatchEvent(reset);
+    flushSync();
+    expect(reset.defaultPrevented).toBe(true);
+    await settle(260);
+    expect(Number(root.style.getPropertyValue('--pet-scale'))).toBeCloseTo(1, 2);
+    expect(mocks.scaleCalls.at(-1)).toBe(1);
   });
 });

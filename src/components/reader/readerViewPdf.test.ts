@@ -317,4 +317,36 @@ describe('ReaderView PDF integration', () => {
       blobGetSpy.mockRestore();
     }
   });
+
+  it('exposes the exercise button in PDF view and opens/closes the exercise panel', async () => {
+    const article = await makePdfArticle();
+    app = mount(ReaderView, {
+      target: document.body,
+      props: {
+        articleId: article.id,
+        onBack: vi.fn(),
+        onGoSettings: vi.fn()
+      }
+    });
+    flushSync();
+    await vi.waitFor(() => expect(document.querySelector('.pdf-page-slot')).not.toBeNull(), {
+      timeout: 8000
+    });
+
+    const dockBtn = document.querySelector<HTMLButtonElement>('button[aria-label="打开或关闭文章练习"]');
+    expect(dockBtn).not.toBeNull();
+    dockBtn!.click();
+    flushSync();
+
+    await vi.waitFor(() => expect(document.querySelector('.pdf-exercises-sheet')).not.toBeNull(), {
+      timeout: 4000
+    });
+    await vi.waitFor(() => expect(document.querySelector('#reader-exercises')).not.toBeNull(), {
+      timeout: 4000
+    });
+
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    flushSync();
+    expect(document.querySelector('.pdf-exercises-sheet')).toBeNull();
+  });
 });

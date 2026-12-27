@@ -623,7 +623,7 @@ export function collectInteractiveControls(
     if (seen.has(el)) continue;
     seen.add(el);
     try {
-      if (el.closest('[data-ice-host], [data-ice-panel], [data-ice-pet], .companion, [data-ice-ignore]')) continue;
+      if (el.closest('[data-ice-host], [data-ice-panel], [data-ice-pet], [data-ice-entry], .companion, [data-ice-ignore]')) continue;
       const ancestor = el.parentElement?.closest(CONTROL_SELECTOR);
       if (ancestor && ancestor !== el) continue;
       if (!isElementRendered(el, ancestorHiddenCache)) continue;

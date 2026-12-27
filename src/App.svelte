@@ -120,7 +120,10 @@
     type FootprintsTab,
     type SettingsFocus
   } from './components/navigation';
+  import IceEntry from './components/ice/host/IceEntry.svelte';
+  let iceHost = $state<ReturnType<typeof IceHost>>();
   import IceHost from './components/ice/host/IceHost.svelte';
+  import { getIceDeskState, listenDeskState } from './components/ice/desk/deskTauri';
   import IceDeskBridge from './components/ice/desk/IceDeskBridge.svelte';
   import type { ResolvedIceNavigation } from './components/ice/host/effectQueue';
   import {
@@ -208,6 +211,26 @@
   let aiSetupOpen = $state(false);
   let privacyBackHash = $state('/settings');
   let wordsDueTotal = $state(0);
+  let deskPetHidden = $state(false);
+  let showIceEntry = $derived(route.name !== 'english' && (!desktopShell || deskPetHidden));
+  $effect(() => {
+    if (!desktopShell) return;
+    let disposed = false;
+    let received = false;
+    let stop: (() => void) | undefined;
+    void listenDeskState(state => {
+      received = true;
+      if (!disposed) deskPetHidden = state.hidden;
+    }).then(unlisten => {
+      if (disposed) unlisten();
+      else stop = unlisten;
+    }).catch(() => { if (!disposed) deskPetHidden = true; });
+    void getIceDeskState().then(state => {
+      if (!disposed && !received) deskPetHidden = state.hidden;
+    }).catch(() => { if (!disposed && !received) deskPetHidden = true; });
+    return () => { disposed = true; stop?.(); };
+  });
+
   let cardsDueTotal = $state(0);
   let unreadAlerts = $state(0);
   let settingsFocus = $state<SettingsFocus | null>(
@@ -484,7 +507,7 @@
     /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
   const cmdShortcutLabel = isMac ? '⌘K' : 'Ctrl K';
 
-  let currentSection = $derived(appRouteSection(route));
+  let currentSection = $derived(appRouteSection(route, readerOrigin.hash));
   let isAirHome = $derived(route.name === 'today');
   // Top-level pages keep the brand mark instead of repeating a back button after the user
   // has already arrived at a main page. Only drill-down pages show the global back control.
@@ -1396,7 +1419,7 @@
 
   const englishTabs: SubTab[] = [
     { key: 'english', name: 'english', label: '练', icon: 'pen', hash: '#/english' },
-    { key: 'vocab', name: 'words', label: '词', icon: 'words', hash: '#/words' }
+    { key: 'vocab', name: 'review', label: '词', icon: 'words', hash: '#/review' }
   ];
 
   const footprintTabs: SubTab[] = [
@@ -1726,6 +1749,9 @@
   {#if showSolarJourney}
     <SolarJourneyBackdrop phase={solarPhase} showSun={showSolarSun} />
   {/if}
+  {#if activeSpacesNavKey && !isReader && route.name !== 'lesson'}
+    <div class="space-scene" data-space={activeSpacesNavKey} aria-hidden="true"></div>
+  {/if}
 
   <!-- The page's own scrollbar gives way to a clear glass thumb at every width (not in the reader,
        which scrolls its own panes). -->
@@ -1785,6 +1811,7 @@
         <button type="button" class="tool" title="快速跳转与命令" aria-label="快速跳转与命令" data-tour="global-jump" onclick={() => (paletteOpen = true)}>
           <Icon name="command" size={17} />
         </button>
+        {#if showIceEntry}<IceEntry host={iceHost} compact />{/if}
         <a class="tool" href="#/ice-appearance" title="Ice 形象" aria-label="Ice 形象" data-tour="global-ice" aria-current={route.name === 'ice-appearance' ? 'page' : undefined}>
           <Icon name="sparkles" size={17} />
         </a>
@@ -1867,6 +1894,7 @@
         </div>
       </nav>
       <div class="utilities" data-tour="global-utilities">
+        {#if showIceEntry}<IceEntry host={iceHost} />{/if}
         <a class="destination" href="#/ice-appearance" aria-label="Ice 形象" data-tour="global-ice" aria-current={route.name === 'ice-appearance' ? 'page' : undefined} onmouseenter={() => warm('ice-appearance', '#/ice-appearance')} onfocus={() => warm('ice-appearance', '#/ice-appearance')}>
           <Icon name="sparkles" size={18} /><span>Ice 形象</span>
         </a>
@@ -1887,24 +1915,14 @@
       <div class="page-band" class:has-tabs={subTabs !== null} class:is-english={currentSection === 'english'}>
         {#if subTabs}
           <nav class="reading-tabs" class:is-english={currentSection === 'english'} aria-label={currentSection === 'english' ? '英语空间' : '足迹空间'}>
-            <div class="tabs-primary">
+            <div class="tabs-primary v-tabs">
               {#each subTabs as tab (tab.key)}
-                <a href={tab.hash} aria-current={tab.key === activeSubTabKey ? 'page' : undefined}
+                <a class="v-tab" href={tab.hash} aria-current={tab.key === activeSubTabKey ? 'page' : undefined}
                   onmouseenter={() => warm(tab.name, tab.hash)} onfocus={() => warm(tab.name, tab.hash)}>
                   <Icon name={tab.icon} size={currentSection === 'english' ? 17 : 16} />{tab.label}
                 </a>
               {/each}
             </div>
-            {#if currentSection === 'english' && activeSubTabKey !== 'english'}
-              <div class="tabs-secondary" role="group" aria-label="英语功能">
-                <a href="#/words" aria-current={route.name === 'words' ? 'page' : undefined}>
-                  <Icon name="words" size={14} />词本
-                </a>
-                <a href="#/review" aria-current={route.name === 'review' ? 'page' : undefined}>
-                  <Icon name="review" size={14} />背单词
-                </a>
-              </div>
-            {/if}
           </nav>
         {/if}
       </div>
@@ -1955,7 +1973,7 @@
         onArticleInfo={handleReaderArticleInfo}
       />
     {:else if route.name === 'spaces' && LoadedSpaces}
-      <LoadedSpaces
+      <LoadedSpaces {cardsDueTotal}
         onGoCards={(spaceId?: string) =>
           navigate(spaceId ? `/review?tab=cards&space=${encodeURIComponent(spaceId)}` : '/review?tab=cards')}
         onOpenSpace={openSpace}
@@ -2147,7 +2165,7 @@
 
   {#if companionHint}
     <div class="companion-hint" role="status" aria-live="polite">
-      这个页面没有侧边伴学面板。点击右下角的 Ice 悬浮球，或打开课堂、文章、考试后按 {COMPANION_SHORTCUT_LABEL} 呼出伴学。
+      这个页面没有侧边伴学面板。{route.name === 'english' ? '可以直接向英语 Coach 提问' : desktopShell && !deskPetHidden ? '点击桌面上的 Ice' : '点击导航栏的「呼出 Ice」'}，或打开课堂、文章、考试后按 {COMPANION_SHORTCUT_LABEL} 呼出伴学。
     </div>
   {/if}
 
@@ -2394,13 +2412,13 @@
     </button>
   </nav>
 
-  <!-- Root-level Ice host: survives route changes, owns the orb / floating panel and executes UI effects. -->
+  <!-- Root-level Ice host: survives route changes, owns the conversation panel and executes UI effects. -->
   {#if desktopShell}
     <IceDeskBridge />
   {/if}
   <!-- Global file-drop saver: any page accepts files dropped from the OS and asks where to file them. -->
   <FileDropSaver onNavigate={navigate} />
-  <IceHost route={route} onNavigate={navigateForIce} onBeforeNavigate={prepareIceNavigation} hideOrb={desktopShell} />
+  <IceHost route={route} onNavigate={navigateForIce} onBeforeNavigate={prepareIceNavigation} bind:this={iceHost} />
 </div>
 
 <style>
@@ -2413,6 +2431,23 @@
     position: relative;
     isolation: isolate;
   }
+  @media screen {
+    .space-scene {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background: center / cover no-repeat;
+      opacity: .44;
+      mask-image: linear-gradient(100deg, #000b, #0007 32%, #0007 65%, #000);
+    }
+    :global([data-theme='dark']) .space-scene { opacity: .28; }
+    .space-scene[data-space="today"] { background-image: url('./assets/scenes/today.webp'); }
+    .space-scene[data-space="spaces"] { background-image: url('./assets/scenes/courses.webp'); }
+    .space-scene[data-space="reading"] { background-image: url('./assets/scenes/reading.webp'); }
+    .space-scene[data-space="english"] { background-image: url('./assets/scenes/english.webp'); }
+    .space-scene[data-space="exam"] { background-image: url('./assets/scenes/exams.webp'); }
+    .space-scene[data-space="footprints"] { background-image: url('./assets/scenes/footprints.webp'); }
+  }
   .app-shell.has-titlebar {
     padding-top: var(--titlebar-h);
   }
@@ -2422,14 +2457,7 @@
   }
   .app-shell:not(.is-reader) {
     padding-left: var(--side);
-    --content-max: 1280px;
     --page-gutter: clamp(22px, 3.6vw, 58px);
-    --glass-fill: var(--paper-2);
-    --glass-fill-hover: var(--paper-2);
-    --glass-edge: color-mix(in srgb, var(--rule) 76%, transparent);
-    --glass-edge-hover: var(--rule-strong);
-    --glass-blur: 0px;
-    --radius-card: 16px;
     background: color-mix(in srgb, var(--paper) 46%, var(--paper-2));
   }
   .topbar {
@@ -2504,14 +2532,7 @@
     flex: none;
   }
   .reading-tabs { width: 100%; height: 100%; padding: 0; margin: 0; gap: 22px; }
-  .tabs-primary { display: flex; align-items: center; gap: 22px; height: 100%; }
-  .reading-tabs a { color: var(--ink-2); font-size: 14px; gap: 7px; padding: 10px 0; border-bottom: 2px solid transparent; }
-  .reading-tabs a[aria-current], .reading-tabs a:hover { color: var(--green-700); border-color: currentColor; font-weight: 600; }
-  .tabs-secondary { margin-left: auto; display: flex; align-items: center; gap: 6px; }
-  .tabs-secondary a { padding: 5px 12px; border: 0; border-radius: 10px; font-size: 13px; }
-  .tabs-secondary a[aria-current] { background: var(--green-wash); }
-
-  /* English space: bigger primary mode switch and a clearly visible bookshelf / discover switch. */
+  .tabs-primary { margin: 0; }
   .page-band.is-english {
     height: auto;
     min-height: 66px;
@@ -2519,66 +2540,6 @@
     padding-bottom: 6px;
   }
   .reading-tabs.is-english { gap: 12px; flex-wrap: wrap; height: auto; }
-  .reading-tabs.is-english .tabs-primary {
-    gap: 3px;
-    height: 44px;
-    padding: 4px;
-    border-radius: 999px;
-    border: 1px solid var(--rule);
-    background: color-mix(in srgb, var(--paper-2) 88%, transparent);
-    box-shadow: 0 2px 8px -6px color-mix(in srgb, var(--ink) 30%, transparent);
-  }
-  .reading-tabs.is-english .tabs-primary a {
-    height: 34px;
-    padding: 0 17px;
-    border: 0;
-    border-radius: 999px;
-    gap: 7px;
-    font-size: 15px;
-    font-weight: 650;
-    color: var(--ink-2);
-  }
-  .reading-tabs.is-english .tabs-primary a:hover:not([aria-current]) {
-    background: var(--surface-hover, var(--nav-hover));
-    color: var(--ink);
-    border-color: transparent;
-  }
-  .reading-tabs.is-english .tabs-primary a[aria-current] {
-    background: var(--btn-bg);
-    color: var(--btn-fg);
-    border-color: transparent;
-    box-shadow: 0 4px 12px -8px color-mix(in srgb, var(--btn-bg) 80%, transparent);
-  }
-  .reading-tabs.is-english .tabs-secondary {
-    gap: 3px;
-    padding: 4px;
-    height: 44px;
-    border-radius: 999px;
-    border: 1px solid var(--rule);
-    background: color-mix(in srgb, var(--paper-2) 88%, transparent);
-  }
-  .reading-tabs.is-english .tabs-secondary a {
-    height: 34px;
-    padding: 0 15px;
-    border: 0;
-    border-radius: 999px;
-    gap: 5px;
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--ink-2);
-  }
-  .reading-tabs.is-english .tabs-secondary a:hover:not([aria-current]) {
-    background: var(--surface-hover, var(--nav-hover));
-    color: var(--ink);
-    border-color: transparent;
-  }
-  .reading-tabs.is-english .tabs-secondary a[aria-current] {
-    background: var(--primary-wash);
-    color: var(--green-800);
-    font-weight: 700;
-    border-color: transparent;
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--green-700) 28%, transparent);
-  }
   .main-area {
     position: relative;
     flex: 1;
@@ -2586,7 +2547,7 @@
   }
 
   .view-loading {
-    max-width: 1180px;
+    max-width: var(--content-max);
     margin: 0 auto;
     padding: 64px 24px;
     text-align: center;
@@ -3041,10 +3002,8 @@
     .update-toast, .companion-hint { bottom: calc(var(--tabbar-height) + 12px + env(safe-area-inset-bottom)); }
     .page-band { padding: 0 12px; }
     .reading-tabs { gap: 6px; }
-    .tabs-primary { gap: 14px; }
+
     .reading-tabs a { font-size: 13px; gap: 4px; padding: 8px 0; }
-    .tabs-secondary { gap: 2px; }
-    .tabs-secondary a { padding: 4px 8px; font-size: 12px; }
     .bottom-tabs {
       position: fixed;
       left: 0;

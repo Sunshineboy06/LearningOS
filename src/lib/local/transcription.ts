@@ -105,7 +105,7 @@ export async function transcribeAudioBlob(
   const installed = (await list()).filter(p => p.state === 'installed').map(p => p.pack);
   const pack = installed.includes('asr-small') ? 'asr-small' : 'asr-base';
   if (!installed.includes(pack)) {
-    throw new Error('请先在设置 › 数据 › 本地功能包 安装语音转写功能包。');
+    throw new Error('请先在设置 › AI 与模型 › 本地功能包 安装语音转写功能包。');
   }
   if (!blob.size) throw new Error('没有录到声音，请重试。');
   onProgress?.({ stage: 'loading-model', done: 0, total: 0 });

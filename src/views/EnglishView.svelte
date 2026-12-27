@@ -29,7 +29,7 @@
     getEnglishCoachSession,
     getEnglishCoachHome,
     getLastEnglishCoachSession,
-    listArticles,
+    listArticles, classifyShelfArticle,
     listEnglishCoachSessions,
     readAloud,
     recordEnglishCoachPlaybackRange,
@@ -1408,7 +1408,7 @@
     try {
       const list = await listArticles();
       pickerArticles = list
-        .filter((article) => article.role === 'english-reading' && article.readability === 'ok')
+        .filter((article) => classifyShelfArticle(article) === 'english' && article.readability === 'ok')
         .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
     } catch (error) {
       pickerError = errorText(error, '读取英语阅读文章失败，请重试。');
@@ -2467,7 +2467,7 @@
     busy={pickerBusyId !== null || pasteBusy || pasteOcrBusy || generateBusy}
     wide
   >
-    <div class="material-tabs" role="tablist" aria-label="素材来源" data-tour="english-material-tabs">
+    <div class="material-tabs chapter-nav" role="tablist" aria-label="素材来源" data-tour="english-material-tabs">
       <button
         type="button"
         role="tab"
@@ -2791,7 +2791,7 @@
 
 <style>
   .english-coach-page {
-    max-width: var(--content-max, 1440px);
+    max-width: var(--content-wide);
     width: 100%;
     margin: 0 auto;
     padding: var(--page-top-pad, 20px) var(--page-gutter, 32px) 40px;
@@ -3488,16 +3488,14 @@
     padding: 14px 18px 22px;
   }
 
-  .history-filters,
-  .material-tabs {
+  .history-filters {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
     margin-bottom: 10px;
   }
 
-  .filter-chip,
-  .material-tab {
+  .filter-chip {
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -3512,8 +3510,7 @@
     font-weight: 600;
   }
 
-  .filter-chip.is-active,
-  .material-tab.is-active {
+  .filter-chip.is-active {
     background: var(--green-wash);
     border-color: color-mix(in srgb, var(--green-700) 35%, var(--rule));
     color: var(--green-800);

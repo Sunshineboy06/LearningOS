@@ -4,7 +4,6 @@
   import DiscoverPane from '../components/reading/DiscoverPane.svelte';
   import ReadingImport from '../components/reading/ReadingImport.svelte';
   import ReadingShelf from '../components/reading/ReadingShelf.svelte';
-  import FloatingWordsBackdrop from '../components/english/FloatingWordsBackdrop.svelte';
   import Icon, { type IconName } from '../components/Icon.svelte';
   import Guide from '../components/Guide.svelte';
   import { announceSubview } from '../components/tour/tour-events';
@@ -107,23 +106,22 @@
   let folder = $state<string | null>(
     untrack(() => normalizeFolder(initialFolder)) ?? folderFromHash()
   );
+  let importFolder = $state<string | null>(untrack(() => tab === 'import' ? folder : null));
   let importNamespace = $state<'reading' | 'english'>(
     untrack(() => normalizeFolder(initialFolder) ?? folderFromHash()) === 'english' ? 'english' : 'reading'
   );
 
   function setTab(next: ReadingHomeTab) {
-    if (next !== 'import') pickFileSignal = 0;
     if (tab === next && folder === null) return;
     tab = next;
     folder = null;
     onTabChange?.(next);
   }
 
-  let pickFileSignal = $state(0);
-
-  function openImport(options: { pickFile?: boolean } = {}) {
+  function openImport() {
+    if (tab === 'import') return;
+    importFolder = folder;
     importNamespace = folder === 'english' ? 'english' : 'reading';
-    if (options.pickFile) pickFileSignal += 1;
     setTab('import');
   }
 
@@ -299,16 +297,12 @@
 
 <svelte:window onkeydown={onBrowserKeydown} />
 
-<FloatingWordsBackdrop />
 
 <div class="reading-home">
   <header class="rh-head" data-tour="reading-head">
     <div class="rh-head-copy">
-      <p class="rh-kicker">阅读 · 你的书架与学习浏览器</p>
       <h1 class="page-title">阅读</h1>
-      <p class="rh-sub">
-        书架集中管理你的书籍、PDF、文章、课程资料和 Ice 生成的资料；课程资料按课程归入文件夹，英语资料归入「英语资料」文件夹，其余资料按最近打开排序。点右上角「添加资料」直接选择文件，也可在导入页粘贴正文或链接。
-      </p>
+      <p class="rh-sub">在书架整理课程、英语和个人资料，或用学习浏览器发现新内容。</p>
     </div>
     <div class="rh-head-actions">
       <Guide id={browserDialogOpen ? 'readingBrowserDialog' : activeSubviewTour} />
@@ -322,7 +316,7 @@
         class:is-active={tab === 'import'}
         aria-current={tab === 'import' ? 'page' : undefined}
         data-tour="reading-import"
-        onclick={() => openImport({ pickFile: true })}
+        onclick={() => openImport()}
       >
         <Icon name="upload" size={14} />添加资料
       </button>
@@ -331,7 +325,7 @@
 
   <div class="rh-tabs-wrap" data-tour="reading-tabs">
     <div
-      class="rh-tabs"
+      class="rh-tabs v-tabs"
       role="tablist"
       aria-label="阅读空间分区"
       tabindex="-1"
@@ -342,7 +336,7 @@
           type="button"
           role="tab"
           id={`rh-tab-${item.id}`}
-          class="rh-tab"
+          class="rh-tab v-tab"
           class:is-active={tab === item.id}
           aria-selected={tab === item.id}
           aria-controls={`rh-panel-${item.id}`}
@@ -368,7 +362,7 @@
     >
       <ReadingShelf
         onOpenArticle={onOpenArticle}
-        onGoImport={() => openImport({ pickFile: true })}
+        onGoImport={() => openImport()}
         onGoDiscover={() => setTab('discover')}
         onPreloadReader={onPreloadReader}
         initialFolder={folder}
@@ -407,9 +401,7 @@
       data-tour="reading-import-panel"
     >
       <ReadingImport
-        namespace={importNamespace}
-        {pickFileSignal}
-        onPickFileHandled={() => (pickFileSignal = 0)}
+        namespace={importNamespace} initialFolder={importFolder}
         onOpenArticle={onOpenArticle}
         onGoSettings={onGoSettings}
         onPreloadSettings={onPreloadSettings}
@@ -453,7 +445,7 @@
             <h2 id="rh-browser-title">学习浏览器</h2>
           </div>
           <button type="button" class="rh-browser-close" aria-label="关闭" onclick={closeBrowserDialog}>
-            ✕
+            <Icon name="close" size={16} />
           </button>
         </div>
         <p class="rh-browser-desc">
@@ -522,7 +514,7 @@
     position: relative;
     z-index: 1;
     width: 100%;
-    max-width: var(--content-max, 1440px);
+    max-width: var(--content-wide);
     margin: 0 auto;
     padding: var(--page-top-pad, 24px) var(--page-gutter) 72px;
     display: flex;
@@ -544,13 +536,7 @@
     flex: 1 1 300px;
   }
 
-  .rh-kicker {
-    margin: 0 0 2px;
-    font-size: 11.5px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    color: var(--ink-3);
-  }
+
 
   .rh-head h1 {
     margin: 0;
@@ -577,46 +563,13 @@
   }
 
   .rh-tabs-wrap {
-    border-bottom: 1px dashed var(--rule);
+
     min-width: 0;
   }
 
-  .rh-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    min-width: 0;
-  }
 
-  .rh-tab {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 8px 14px;
-    border-radius: 10px 10px 0 0;
-    border: 1px solid transparent;
-    border-bottom: 0;
-    color: var(--ink-2);
-    font-size: 14px;
-    font-weight: 600;
-    min-height: 38px;
-    transition:
-      background-color var(--duration-fast) ease,
-      color var(--duration-fast) ease,
-      border-color var(--duration-fast) ease;
-  }
 
-  .rh-tab:hover {
-    color: var(--ink);
-    background: var(--glass-fill);
-  }
 
-  .rh-tab.is-active {
-    color: var(--green-700);
-    background: var(--glass-fill);
-    border-color: var(--glass-edge);
-    box-shadow: inset 0 -2px 0 var(--green-700);
-  }
 
   .rh-tab:focus-visible {
     outline: 2px solid var(--accent);
@@ -737,7 +690,7 @@
     margin: 0;
     font-size: 12.5px;
     line-height: 1.5;
-    color: var(--red-700, #b42318);
+    color: var(--danger);
   }
 
   .rh-browser-quick {

@@ -109,7 +109,16 @@
     return 'day';
   }
 
-  let airSky = $state<AirSkyMood>(loadInitialAirSky());
+  const savedSky = loadInitialAirSky();
+  let manualSky = $state<AirSkyMood>();
+  let dark = $state(typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark');
+  let airSky = $derived(manualSky ?? (dark ? 'night' : savedSky));
+  onMount(() => {
+    const root = document.documentElement;
+    const observer = new MutationObserver(() => dark = root.dataset.theme === 'dark');
+    observer.observe(root, {attributes:true, attributeFilter:['data-theme']});
+    return () => observer.disconnect();
+  });
   const autoIntro = shouldAutoPlayAirIntro();
   let airIntroActive = $state(autoIntro);
   let airIntroPlayKey = $state(autoIntro ? 1 : 0);
@@ -121,7 +130,7 @@
   });
 
   function setAirSky(next: AirSkyMood) {
-    airSky = next;
+    manualSky = next;
     if (typeof window === 'undefined') return;
     try {
       window.localStorage.setItem(AIR_SKY_STORAGE_KEY, next);
@@ -460,7 +469,8 @@
     readingSlot?: boolean;
   };
 
-  let actions = $derived.by(() => {
+  let expanded = $state(false);
+  let allActions = $derived.by(() => {
     if (!data) return [];
     const {exam, home, flashcardsDue, readingArticle: book, readingPage, task, coachSession, unfinishedExam} = data;
     const result: Action[] = [];
@@ -602,6 +612,11 @@
     });
 
     result.sort((a, b) => a.rank - b.rank);
+    return result;
+  });
+  let actions = $derived.by(() => {
+    const result = allActions;
+    if (expanded || result.length <= ACTION_LIMIT) return result;
     const readingSlot = result.find((action) => action.readingSlot);
     if (readingSlot) {
       const others = result.filter((action) => action !== readingSlot).slice(0, ACTION_LIMIT - 1);
@@ -724,6 +739,11 @@
             onmouseenter={action.warm} onfocus={action.warm} onclick={action.open}><Icon name={action.icon} size={16} />{action.label}</button>
         </div>
       {/each}
+    {#if allActions.length > ACTION_LIMIT}
+      <button type="button" class="btn btn-ghost btn-sm" aria-expanded={expanded} onclick={() => expanded = !expanded}>
+        {expanded ? '收起' : `展开其余 ${allActions.length - ACTION_LIMIT} 项`}
+      </button>
+    {/if}
     {#if unavailable.length}
       <details class="tile-card" style="padding:12px 18px;margin-bottom:16px">
         <summary>缺原件 · {unavailable.length} 份资料未加入阅读安排</summary>
@@ -733,7 +753,7 @@
     </section>
   {/if}
   <div data-tour="today-reading">
-    <TodayReadingEntry onNavigate={onNavigate} onOpenArticle={onOpenArticle} primaryTaken={actions.length > 0} />
+    <TodayReadingEntry {starting} onNavigate={onNavigate} onOpenArticle={onOpenArticle} primaryTaken={actions.length > 0} />
   </div>
 </div>
 
@@ -783,7 +803,7 @@
   .action:last-child { padding-bottom:0; }
   @media(max-width:600px){ .lead { flex-direction:column; align-items:stretch; } }
   .today-page {
-    max-width: 1180px;
+    max-width: var(--content-max);
     margin: auto;
     padding: 34px var(--page-gutter) 52px;
     display: grid;

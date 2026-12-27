@@ -42,7 +42,7 @@ export const TOURS = {
       },
       {
         title: '今日推送与添加资料',
-        body: '今日推送会提前保存到本机，断网也能读；可以用学习浏览器打开，也可以直接精读。下方「添加资料 / 导入」支持粘贴正文、上传文件和导入网页。',
+        body: '今日推送会提前保存到本机，断网也能读；可以用学习浏览器打开，也可以直接精读。导入资料支持粘贴正文、上传文件和导入网页。',
         selector: '[data-tour="today-reading"]',
         placement: 'top'
       },
@@ -62,7 +62,7 @@ export const TOURS = {
       },
       {
         title: 'Ice：住在桌面上的个人学习管家',
-        body: '点击左下角「Ice 形象」可随时手动开关桌面陪伴形象、调整大小与切换皮肤；主页的悬浮球与课堂、阅读、备考里的快捷键（Ctrl + J）也能随时呼出 Ice 伴学。',
+        body: '点击左下角「Ice 形象」可随时手动开关桌面陪伴形象、调整大小与切换皮肤；隐藏桌宠后可从导航栏呼出 Ice，课堂、阅读和备考里可按 Ctrl + J 打开伴学。',
         selector: '[data-tour="global-ice"]',
         selectors: ['.utilities'],
         placement: 'bottom'
@@ -133,7 +133,7 @@ export const TOURS = {
       },
       {
         title: '发现与导入：让材料自然进来',
-        body: '发现页只放适合精读的英文来源；右上角「添加资料」会直接弹出文件选择并进入导入页，取消后也能粘贴正文、链接或用文档转换。所有内容先进入本机，之后可随时在阅读器里做译文、双语和问答。',
+        body: '发现页只放适合精读的英文来源；右上角「添加资料」打开导入页，可粘贴正文、链接或点「导入文件」。所有内容先进入本机，之后可随时在阅读器里做译文、双语和问答。',
         selector: '[data-tour="reading-import"]',
         selectors: ['.rh-import-btn'],
         placement: 'bottom'
@@ -543,7 +543,7 @@ export const TOURS = {
       },
       {
         title: '历史、词本与听读工具',
-        body: '顶部的「历史」保留每次练习；进入词本和背单词可以在英语空间的二级入口切换。练习工作区里的跟读录音、草稿、精听和表达库都会自动保存。',
+        body: '顶部的「历史」保留每次练习；点「词」可切换今日背词、生词本和我的词书。练习工作区里的跟读录音、草稿、精听和表达库都会自动保存。',
         selectors: ['.coach-nav-buttons', '.home-top-actions', '.reading-tabs'],
         placement: 'bottom'
       }
@@ -555,8 +555,8 @@ export const TOURS = {
     kicker: '课程',
     steps: [
       {
-        title: '课程总览',
-        body: '这里管理每门课的资料、课堂、学习规划、考试与掌握度。右上角「新建课程」填写课程名、门类、学期、考试日期和目标分。',
+        title: '我的课程',
+        body: '这里管理每门课的资料、课堂、学习规划、考试与掌握度。点「新建课程」填写课程名和门类，建好后进入课程页添加考试。',
         selector: '[data-tour="spaces-create"]',
         selectors: ['[data-tour="spaces-head"]', '.page-head'],
         placement: 'bottom'
@@ -681,8 +681,8 @@ export const TOURS = {
     kicker: '英语 / 背单词',
     steps: [
       {
-        title: '今日复习、学新词、我的词书',
-        body: '三个分页分别处理到期复习、每天的新词计划和词书管理。顶部标题旁的「怎么用」可以随时重看这份导览。',
+        title: '今日背词、生词本、我的词书',
+        body: '在今日背词学新词或复习到期单词，生词本保留原句，我的词书管理学习计划。顶部标题旁的「怎么用」可以随时重看这份导览。',
         selector: '[data-tour="vocab-tabs"]',
         selectors: ['.v-tabs'],
         placement: 'bottom'
@@ -1100,7 +1100,7 @@ export const TOURS = {
     steps: [
       {
         title: '书架工具栏：搜索、文件夹与整理',
-        body: '书架顶部可以搜索标题或正文、新建自定义文件夹，也能快速切换课程资料与英语资料。资料默认按最近阅读排序，课程资料会自动归到对应课程文件夹。',
+        body: '新建时选择课程、英语或个人专题。课程文件夹与课程一一对应，英语专题也会出现在英语阅读中。打开个人专题后可转为课程，遇到同名课程需确认并入。',
         selector: '[data-tour="reading-shelf-toolbar"]',
         selectors: ['.shelf-toolbar', '[data-tour="reading-shelf"]'],
         placement: 'bottom'
@@ -2268,6 +2268,13 @@ export const TOURS = {
         placement: 'bottom'
       },
       {
+        title: '本地功能包',
+        body: '语义检索、语音转写和发音评分等小模型只在你点「安装」时按需下载；装好后断网可用，数据不会上传。',
+        selector: '[data-tour="settings-local-models"]',
+        selectors: ['[data-tour="settings-local"]', '.settings-card'],
+        placement: 'bottom'
+      },
+      {
         title: '模型档位与应用',
         body: '模型档位决定对话、翻译、出题等任务分别使用哪个模型；也可以单独调整每个 AI 功能的首选服务商。',
         selector: '[data-tour="settings-model-tiers"]',
@@ -2296,24 +2303,17 @@ export const TOURS = {
     kicker: '设置 / 数据',
     steps: [
       {
-        title: '本地功能包',
-        body: '语义检索、语音转写和发音评分等小模型只在你点「安装」时按需下载；装好后断网可用，数据不会上传。',
-        selector: '[data-tour="settings-local-models"]',
-        selectors: ['[data-tour="settings-local"]', '.settings-card'],
-        placement: 'bottom'
-      },
-      {
         title: '应用更新与离线词典',
         body: '桌面端可以检查应用更新并查看更新记录；离线词典和部分离线资源也会在这里显示安装与缓存状态。',
         selector: '[data-tour="settings-update"]',
-        selectors: ['[data-tour="settings-local"]', '.settings-card'],
+        selectors: ['[data-tour="settings-backup"]', '.settings-card'],
         placement: 'bottom'
       },
       {
         title: '账户与同步状态',
         body: '这里显示当前账户与同步状态；不登录也可以完整使用本地功能，数据默认保存在这台电脑。',
         selector: '[data-tour="settings-account"]',
-        selectors: ['[data-tour="settings-local"]', '.settings-card'],
+        selectors: ['[data-tour="settings-backup"]', '.settings-card'],
         placement: 'bottom'
       },
       {

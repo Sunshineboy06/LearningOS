@@ -5,7 +5,15 @@ export interface IceDeskStateView {
   petX?: number;
   petY?: number;
   petScale?: number;
+  petWindowScale?: number;
+  petAnchorOffsetX?: number;
+  petAnchorOffsetY?: number;
   panelOpen: boolean;
+}
+
+export interface SetIceDeskPetScaleOptions {
+  windowScale?: number;
+  persist?: boolean;
 }
 
 export interface IceDeskHitRect {
@@ -57,8 +65,18 @@ export async function setIceDeskHidden(hidden: boolean): Promise<IceDeskStateVie
   return invokeDeskTauri<IceDeskStateView>('ice_desk_set_hidden', { hidden });
 }
 
-export async function setIceDeskPetScale(scale: number): Promise<IceDeskStateView> {
-  return invokeDeskTauri<IceDeskStateView>('ice_desk_set_pet_scale', { scale });
+export async function setIceDeskPetScale(
+  scale: number,
+  options?: SetIceDeskPetScaleOptions
+): Promise<IceDeskStateView> {
+  const args: Record<string, unknown> = { scale };
+  if (typeof options?.windowScale === 'number' && Number.isFinite(options.windowScale)) {
+    args.windowScale = options.windowScale;
+  }
+  if (typeof options?.persist === 'boolean') {
+    args.persist = options.persist;
+  }
+  return invokeDeskTauri<IceDeskStateView>('ice_desk_set_pet_scale', args);
 }
 
 export async function setIceDeskHitRects(rects: IceDeskHitRect[]): Promise<void> {

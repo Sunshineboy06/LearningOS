@@ -592,13 +592,13 @@
     />
 
     <!-- 四个分页导航：课堂 / 资料 / 知识 / 练习 -->
-    <div class="tab-nav" role="tablist" aria-label="课程模块导航" data-tour="space-detail-tabs">
+    <div class="tab-nav v-tabs" role="tablist" aria-label="课程模块导航" data-tour="space-detail-tabs">
       {#each TABS as tab (tab.id)}
         <button
           type="button"
           role="tab"
           aria-selected={!plannerOpen && activeTab === tab.id}
-          class="tab-btn"
+          class="tab-btn v-tab"
           class:is-active={!plannerOpen && activeTab === tab.id}
           onclick={() => switchTab(tab.id)}
         >
@@ -657,7 +657,7 @@
 
 <style>
   .detail-page {
-    max-width: var(--content-max, 1680px);
+    max-width: var(--content-wide);
     width: 100%;
     margin: 0 auto;
     padding: var(--page-top-pad, 24px) var(--page-gutter, 48px) 80px;
@@ -797,39 +797,9 @@
   .summary { font-size: 13px; color: var(--ink-2); }
   .summary summary { cursor: pointer; width: fit-content; }
   .kpi-strip { display: flex; flex-wrap: wrap; gap: 8px 24px; padding: 12px 0; }
-  .tab-nav {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    overflow-x: auto;
-    padding: 5px;
-    border-radius: 14px;
-    border: 1px solid var(--rule);
-    background: var(--paper-2);
-  }
 
-  .tab-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 8px 12px;
-    border-radius: 10px;
-    font-size: 13.5px;
-    font-weight: 600;
-    color: var(--ink-2);
-    white-space: nowrap;
-    transition: all var(--duration-fast) ease;
-  }
 
-  .tab-btn:hover {
-    color: var(--ink);
-    background: color-mix(in srgb, var(--card) 60%, transparent);
-  }
 
-  .tab-btn.is-active {
-    background: var(--primary-wash);
-    color: var(--green-700);
-  }
 
   .tab-badge {
     padding: 1px 6px;

@@ -99,12 +99,96 @@ describe('AI exercise generation', () => {
     ['vocab sense type', 7, { items: [{ word: 'window', gloss: 5 }] }],
     ['vocab unrelated context', 7, { items: [{ word: 'window', gloss: '窗户', sentence: sentences[0] }] }]
   ])('rejects invalid %s twice without leaving a set', async (_name, index, override) => {
-    const invalid = fixtures.map((fixture, i) => i === index ? { ...fixture, ...override } : fixture);
-    const fetcher = fakeAi(() => exerciseReply(invalid));
+    const broken = { ...fixtures[index], ...override };
+    const kind = broken.kind;
+    const batch = kind === 'discussion' || kind === 'vocab' ? [broken] : [broken, broken, broken];
+    const fetcher = fakeAi(() => exerciseReply(batch));
     const { id } = await articleFrom();
-    await expect(generateExercises(id)).rejects.toMatchObject({ name: 'AiError', code: 'parse' });
+    await expect(generateExercises(id, { kinds: [kind], count: 3 })).rejects.toMatchObject({ name: 'AiError', code: 'parse' });
     expect(fetcher).toHaveBeenCalledTimes(2);
     expect(await listExerciseSets(id)).toEqual([]);
+  });
+
+  it('drops a single malformed question while keeping the remaining valid exercises', async () => {
+    const withOneBroken = fixtures.map((fixture, i) => (i === 1 ? { ...fixture, answer: 'true' } : fixture));
+    const fetcher = fakeAi(() => exerciseReply(withOneBroken));
+    const { id } = await articleFrom();
+    const set = await generateExercises(id);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(set.exercises).toHaveLength(7);
+    expect(set.exercises.some((ex) => ex.kind === 'truefalse')).toBe(false);
+    expect(set.exercises.map((ex) => ex.id)).toEqual(['1', '2', '3', '4', '5', '6', '7']);
+  });
+
+  it('accepts prose-wrapped JSON, grounded paraphrased choices/false statements, lemmatized vocab, and abbreviations', async () => {
+    const richParagraphs = [
+      'In the U.S. economy, Dr. Smith noted that students studied “deep reading” — a slow habit.',
+      'The report from Acme Inc. showed steady growth across urban campuses.',
+      'Researchers urged teachers to protect quiet study time.'
+    ];
+    const richFixtures = [
+      {
+        kind: 'choice',
+        prompt: '文章提到学生培养了什么习惯？',
+        options: ['Slow and attentive reading', 'Speed skimming', 'Group debates'],
+        answer: 0,
+        evidence: 'students studied “deep reading” — a slow habit.'
+      },
+      {
+        kind: 'truefalse',
+        prompt: '判断正误。',
+        statement: 'Researchers did not urge teachers to protect quiet study time.',
+        answer: false,
+        evidence: richParagraphs[2]
+      },
+      {
+        kind: 'gapfill',
+        prompt: '填空。',
+        text: 'The report from Acme Inc. showed {{1}} growth across urban campuses.',
+        blanks: [{ answer: 'steady' }]
+      },
+      {
+        kind: 'matching',
+        prompt: '配对。',
+        left: ['economy', 'campus'],
+        right: ['校园', '经济'],
+        answer: [1, 0]
+      },
+      {
+        kind: 'order',
+        prompt: '按原文排序。',
+        items: [richParagraphs[2], richParagraphs[0], richParagraphs[1]],
+        answer: [1, 2, 0]
+      },
+      {
+        kind: 'dictation',
+        prompt: '听写原句。',
+        answer: 'In the U.S. economy, Dr. Smith noted that students studied "deep reading" - a slow habit.'
+      },
+      {
+        kind: 'discussion',
+        prompt: 'How do you protect quiet reading time?',
+        reference: 'I silence notifications for thirty minutes.'
+      },
+      {
+        kind: 'vocab',
+        prompt: '生词表。',
+        items: [
+          { word: 'study', gloss: '学习', sentence: richParagraphs[0] },
+          { word: 'nonexistent', gloss: '无效词条' }
+        ]
+      }
+    ];
+    const wrapped = `<think>plan 8 exercises</think>\n好的，以下是根据正文生成的练习：\n\`\`\`json\n${JSON.stringify({ exercises: richFixtures })}\n\`\`\``;
+    const fetcher = fakeAi(() => reply(wrapped));
+    const article = await articleFrom(richParagraphs);
+    const set = await generateExercises(article.id);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(set.exercises).toHaveLength(8);
+    const vocab = set.exercises.find((ex) => ex.kind === 'vocab');
+    expect(vocab && vocab.kind === 'vocab' ? vocab.items : []).toEqual([
+      { word: 'study', gloss: '学习', sentence: richParagraphs[0] }
+    ]);
   });
 
   it('retries malformed JSON once, accepts a grounded false statement, and clamps the requested count', async () => {

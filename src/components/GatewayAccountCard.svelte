@@ -88,16 +88,8 @@
     <h3>使用模型账号</h3>
   </div>
   <p>请使用自己的账号并遵守平台条款。第三方接入可能被平台限制。登录后默认优先使用账号额度，学习内容会发送给所选服务商。</p>
-  <p>服务商顺序可调整：多个模型账号同时可用时，默认使用排在最前面的服务商。</p>
-  {#each priority as id, index (id)}
+  {#each priority as id (id)}
     <div class="priority">
-      <div class="priority-head">
-        <span>优先 {index + 1}</span>
-        <button type="button" class="btn btn-sm" disabled={index === 0}
-          aria-label={'上移 ' + gatewayNames[id]} onclick={() => move(index, -1)}>上移</button>
-        <button type="button" class="btn btn-sm" disabled={index === priority.length - 1}
-          aria-label={'下移 ' + gatewayNames[id]} onclick={() => move(index, 1)}>下移</button>
-      </div>
       <GatewayProviderCard
         id={id}
         name={gatewayNames[id]}
@@ -107,6 +99,19 @@
     </div>
   {/each}
 
+  <details><summary>平台排序与请求日志</summary>
+  <p>服务商顺序可调整：多个模型账号同时可用时，默认使用排在最前面的服务商。</p>
+  {#each priority as id, index (id)}
+    <div class="priority">
+      <div class="priority-head">
+        <span>优先 {index + 1} · {gatewayNames[id]}</span>
+        <button type="button" class="btn btn-sm" disabled={index === 0}
+          aria-label={'上移 ' + gatewayNames[id]} onclick={() => move(index, -1)}>上移</button>
+        <button type="button" class="btn btn-sm" disabled={index === priority.length - 1}
+          aria-label={'下移 ' + gatewayNames[id]} onclick={() => move(index, 1)}>下移</button>
+      </div>
+    </div>
+  {/each}
   <div class="logs-toggle">
     <button type="button" class="btn btn-sm" onclick={toggleLogs}><Icon name="note" size={16} />
       {logsOpen ? '收起请求日志' : '请求日志'}
@@ -157,6 +162,7 @@
       {/each}
     </section>
   {/if}
+  </details>
 </div>
 
 <style>

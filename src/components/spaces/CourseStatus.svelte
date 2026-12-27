@@ -162,7 +162,7 @@
       </span>
     {/if}
     {#if !isEmptyCourse}
-      <span class="week-open">打开规划 →</span>
+      <span class="week-open">打开规划</span>
     {/if}
   </button>
 </section>

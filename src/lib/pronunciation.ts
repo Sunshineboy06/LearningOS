@@ -196,7 +196,7 @@ export async function scorePronunciation(
   if (signal?.aborted) throw abortError();
   const installed = (await list()).find((pack) => pack.pack === PRONUNCIATION_PACK);
   if (!installed || installed.state !== 'installed') {
-    throw new Error('请先在 设置 › 数据 › 本地功能包 安装英语发音评分包');
+    throw new Error('请先在 设置 › AI 与模型 › 本地功能包 安装英语发音评分包');
   }
   const cleanText = typeof text === 'string' ? text.trim() : '';
   if (!cleanText) throw new Error('请输入要评测的英文文本');

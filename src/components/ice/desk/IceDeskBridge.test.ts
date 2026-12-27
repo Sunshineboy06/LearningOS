@@ -484,4 +484,77 @@ describe('IceDeskBridge quick-panel parity', () => {
     expect(lastSnapshot()?.messages?.length).toBe(45);
     expect(lastSnapshot()?.messages?.at(-1)?.content).toHaveLength(6000);
   });
+
+  it('preserves failed status and avoids slicing mid-formula on very long messages', async () => {
+    const session = await createChatSession({ origin: 'ice', title: '长公式对话' });
+    const longBody = '解析正文段落。\n\n'.repeat(2800) + '$$\n\\iint_D (3x+2y)d\\sigma = \\frac{20}{3}\n$$';
+    await db.chatMessages.bulkAdd([
+      {
+        id: 'm-u1',
+        sessionId: session.id,
+        role: 'user',
+        content: '写详细解析',
+        sourceMode: 'chat',
+        thinkingMode: 'deep',
+        createdAt: 1
+      },
+      {
+        id: 'm-a1',
+        sessionId: session.id,
+        role: 'assistant',
+        content: longBody,
+        status: 'complete',
+        sourceMode: 'chat',
+        thinkingMode: 'deep',
+        createdAt: 2
+      },
+      {
+        id: 'm-u2',
+        sessionId: session.id,
+        role: 'user',
+        content: '导出 PDF',
+        sourceMode: 'chat',
+        thinkingMode: 'deep',
+        createdAt: 3
+      },
+      {
+        id: 'm-a2',
+        sessionId: session.id,
+        role: 'assistant',
+        content: 'PDF 生成失败',
+        status: 'failed',
+        sourceMode: 'chat',
+        thinkingMode: 'deep',
+        createdAt: 4
+      },
+      {
+        id: 'm-u3',
+        sessionId: session.id,
+        role: 'user',
+        content: '换 HTML 吧',
+        sourceMode: 'chat',
+        thinkingMode: 'deep',
+        createdAt: 5
+      },
+      {
+        id: 'm-a3',
+        sessionId: session.id,
+        role: 'assistant',
+        content: '已改用 HTML 生成完成。',
+        status: 'complete',
+        sourceMode: 'chat',
+        thinkingMode: 'deep',
+        createdAt: 6
+      }
+    ]);
+    app = mount(IceDeskBridge, { target: document.body });
+    await settle(90);
+    mocks.handler?.({ type: 'select_session', sessionId: session.id });
+    await waitFor(async () => (lastSnapshot()?.messages?.length === 6 ? ({} as any) : undefined));
+    const msgs = lastSnapshot()?.messages ?? [];
+    const clipped = msgs[1].content;
+    expect((clipped.match(/\$\$/g) ?? []).length % 2).toBe(0);
+    expect(msgs[3].status).toBe('failed');
+    expect(msgs[5].status).toBe('complete');
+  });
 });

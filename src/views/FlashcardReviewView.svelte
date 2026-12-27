@@ -2,7 +2,6 @@
   import { onDestroy } from 'svelte';
   import StudyArt from '../components/StudyArt.svelte';
   import Icon from '../components/Icon.svelte';
-  import BorderTrail from '../components/motion/BorderTrail.svelte';
   import Tilt from '../components/motion/Tilt.svelte';
   import SafeMarkdown from '../components/SafeMarkdown.svelte';
   import { formatDueDelta } from '../components/format';
@@ -247,7 +246,7 @@
   {:else if current}
     {#key `${current.id}-${cardKey}`}
       <Tilt class="review-tilt" maxTilt={4} label="当前复习闪卡">
-      <BorderTrail class="review-trail" active={!revealed} radius="16px" label="当前复习闪卡">
+      <div class="review-trail" role="group" aria-label="当前复习闪卡">
       <section class="review-card is-flashcard" aria-label="知识闪卡" data-tour="flashcards-card">
         <div class="card-top">
           <h2 class="card-front">{current.front}</h2>
@@ -317,7 +316,7 @@
           </div>
         {/if}
       </section>
-      </BorderTrail>
+      </div>
       </Tilt>
     {/key}
   {:else if reviewedCards > 0}

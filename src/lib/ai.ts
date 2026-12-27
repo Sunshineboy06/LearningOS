@@ -125,13 +125,65 @@ function httpErrorSummary(status: number, providerError: string): string {
   return `AI 服务返回错误（HTTP ${status}）`;
 }
 
-export function parseAiJson(content: string): Record<string, unknown> | undefined {
-  const json = content.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i)?.[1] ?? content;
+function extractBalancedJsonObject(text: string): string | undefined {
+  const start = text.indexOf('{');
+  if (start < 0) return undefined;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === '{') {
+      depth += 1;
+    } else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) return text.slice(start, i + 1);
+    }
+  }
+  return undefined;
+}
+
+function parseJsonObject(raw: string): Record<string, unknown> | undefined {
   try {
-    return asRecord(JSON.parse(json));
+    const parsed = JSON.parse(raw);
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : undefined;
   } catch {
     return undefined;
   }
+}
+
+export function parseAiJson(content: string): Record<string, unknown> | undefined {
+  const stripped = content.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  if (!stripped) return undefined;
+
+  const direct = parseJsonObject(stripped);
+  if (direct) return direct;
+
+  const fenced = stripped.match(/```(?:json)?\s*([\s\S]*?)\s*```/i)?.[1];
+  if (fenced) {
+    const parsed = parseJsonObject(fenced.trim());
+    if (parsed) return parsed;
+  }
+
+  const candidate = extractBalancedJsonObject(stripped);
+  if (candidate) {
+    return parseJsonObject(candidate);
+  }
+  return undefined;
 }
 
 const isLoopback = (host: string) => host === 'localhost' || host === '127.0.0.1' || host === '[::1]';

@@ -147,6 +147,7 @@
 </script>
 
 <script lang="ts">
+  import Icon from '../Icon.svelte';
   import {
     collectHtmlBlocks,
     parseReadableHtml,
@@ -295,7 +296,7 @@
       <img {...attrsFor(node)} alt={String(node.attrs.alt ?? '')} />
     {:else if node.attrs.remoteBlocked}
       <span class="remote-image" role="note">
-        <span class="remote-image-mark" aria-hidden="true">🖼</span>
+        <span class="remote-image-mark" aria-hidden="true"><Icon name="image" size={18} /></span>
         <span>{String(node.attrs.alt || '图片')}（离线阅读不加载外部图片或本地文件）</span>
       </span>
     {/if}

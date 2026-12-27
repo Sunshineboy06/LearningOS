@@ -122,11 +122,12 @@ export function routeToAppPathOnly(route: AppRoute): string {
 }
 
 /** Same section grouping App.svelte used before the reading split, plus the reading section. */
-export function appRouteSection(r: AppRoute): AppSectionKey | null {
+export function appRouteSection(r: AppRoute, origin?: string): AppSectionKey | null {
   if (r.name === 'today') return 'today';
   if (r.name === 'reading' || r.name === 'library' || r.name === 'sites') return 'reading';
   if (r.name === 'review' && r.tab === 'cards') return 'spaces';
-  if (r.name === 'read' || r.name === 'words' || r.name === 'review' || r.name === 'english') {
+  if (r.name === 'read') return origin ? appRouteSection(parseAppHash(origin)) ?? 'reading' : 'reading';
+  if (r.name === 'words' || r.name === 'review' || r.name === 'english') {
     return 'english';
   }
   if (r.name === 'spaces' || r.name === 'space-detail' || r.name === 'lesson') return 'spaces';

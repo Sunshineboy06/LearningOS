@@ -101,12 +101,20 @@ describe('IceAppearanceView', () => {
     await vi.waitFor(() => expect(document.querySelector('[role="alert"]')?.textContent).toContain('切换 Ice 形象显示状态失败'));
     expect(toggle.getAttribute('aria-checked')).toBe('false');
 
-    const largeBtn = Array.from(document.querySelectorAll<HTMLButtonElement>('.scale-chip')).find(
-      (b) => b.textContent?.trim() === '特大'
-    )!;
-    largeBtn.click();
-    await vi.waitFor(() => expect(largeBtn.getAttribute('aria-pressed')).toBe('true'));
-    expect(mocks.scaleCalls).toEqual([1.5]);
+    const slider = document.querySelector<HTMLInputElement>('.scale-slider')!;
+    expect(slider).not.toBeNull();
+    slider.value = '1.37';
+    slider.dispatchEvent(new Event('change', { bubbles: true }));
+    flushSync();
+    await vi.waitFor(() => expect(mocks.scaleCalls).toEqual([1.37]));
+    expect(document.querySelector('[data-pet-scale-value]')?.textContent).toBe('137%');
+
+    const resetBtn = document.querySelector<HTMLButtonElement>('.scale-reset')!;
+    expect(resetBtn.disabled).toBe(false);
+    resetBtn.click();
+    flushSync();
+    await vi.waitFor(() => expect(mocks.scaleCalls).toEqual([1.37, 1]));
+    expect(document.querySelector('[data-pet-scale-value]')?.textContent).toBe('100%');
   });
 
   it('displays all five skins and persists user selection in the appearance page', () => {

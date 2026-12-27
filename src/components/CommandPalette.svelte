@@ -118,7 +118,7 @@
     {
       id: 'page-reading',
       group: 'pages',
-      title: '英语 · 书架',
+      title: '阅读 · 书架',
       subtitle: '导入外刊与学术 PDF、继续阅读、语境查词',
       meta: '#/reading',
       keywords: 'library read shelf 阅读 书架 文章 导入 英语',
@@ -164,16 +164,6 @@
       keywords: 'review flashcards srs fsrs 知识闪卡 闪卡 复习 记忆 间隔重复',
       icon: 'note',
       run: () => go('#/review?tab=cards')
-    },
-    {
-      id: 'page-sites',
-      group: 'pages',
-      title: '发现好文章',
-      subtitle: '精选英语阅读与学术资讯来源，一键配合书签导入',
-      meta: '#/sites',
-      keywords: 'sites discover explore 发现 站点 网站 推荐 英语源',
-      icon: 'compass',
-      run: () => go('#/sites')
     },
     {
       id: 'page-words',

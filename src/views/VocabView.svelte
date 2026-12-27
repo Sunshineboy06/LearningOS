@@ -1,4 +1,5 @@
 <script lang="ts">
+  import WordSections from '../components/english/WordSections.svelte';
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import Icon from '../components/Icon.svelte';
   import Guide from '../components/Guide.svelte';
@@ -608,39 +609,15 @@
 <svelte:window onkeydown={handleKeyDown} />
 
 <div class="page vocab" data-tour={tab === 'books' ? 'vocab-books-page' : tab === 'learn' ? 'vocab-learn' : 'vocab-review'}>
-  <header class="page-head" data-tour="vocab-head"><h1 class="page-title">背单词 <Guide id={vocabSubviewTour}/></h1></header>
-  <div class="v-tabs" role="tablist" aria-label="背单词" data-tour="vocab-tabs">
-    <button
-      type="button"
-      class="v-tab"
-      role="tab"
-      aria-selected={tab !== 'books'}
-      onclick={() => selectTab(tab === 'review' ? 'review' : 'learn')}
-    >背单词</button>
-    <button
-      type="button"
-      class="v-tab"
-      role="tab"
-      aria-selected={tab === 'books'}
-      onclick={() => selectTab('books')}
-    >我的词书</button>
-  </div>
+  <header class="page-head" data-tour="vocab-head"><h1 class="page-title">词汇 <Guide id={vocabSubviewTour}/></h1></header>
+  <WordSections active={tab === 'books' ? 'books' : 'learn'} select={selectTab} />
   {#if tab !== 'books'}
-    <div class="study-mode-switch" role="group" aria-label="学习方式" data-tour="vocab-study-modes">
-      <button
-        type="button"
-        class="study-mode-btn"
-        class:is-active={tab === 'learn'}
-        aria-pressed={tab === 'learn'}
-        onclick={() => selectTab('learn')}
-      >学新词</button>
-      <button
-        type="button"
-        class="study-mode-btn"
-        class:is-active={tab === 'review'}
-        aria-pressed={tab === 'review'}
-        onclick={() => selectTab('review')}
-      >今日复习{#if today.dueCount > 0}<span class="study-mode-count">{today.dueCount}</span>{/if}</button>
+    <div class="study-mode-switch" data-tour="vocab-study-modes">
+      <strong class="study-mode-label">{tab === 'learn' ? '学新词' : '今日复习'}</strong>
+      <button type="button" class="btn btn-sm btn-ghost study-mode-btn" onclick={() => selectTab(tab === 'learn' ? 'review' : 'learn')}>
+        {tab === 'learn' ? '今日复习' : '学新词'}
+        {#if tab === 'learn' && today.dueCount > 0}<span class="study-mode-count">{today.dueCount}</span>{/if}
+      </button>
     </div>
   {/if}
 
@@ -699,7 +676,7 @@
                 {#if goalBusy === card.id}
                   正在添加…
                 {:else}
-                  选择并开始背 <span aria-hidden="true">→</span>
+                  选择并开始背
                 {/if}
               </span>
             </button>
@@ -1153,7 +1130,7 @@
 
 <style>
   .vocab {
-    max-width: 940px;
+    max-width: var(--content-document);
     width: 100%;
     margin: 0 auto;
     padding: var(--page-top-pad, 24px) var(--page-gutter, 24px) 72px;
@@ -1167,46 +1144,7 @@
     font: 700 var(--page-title-size, 34px) / var(--page-title-line, 1.2) var(--font-display);
   }
 
-  .v-tabs {
-    margin-bottom: 14px;
-  }
-
-  .study-mode-switch {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 4px;
-    margin-bottom: 18px;
-    border: 1px solid var(--rule);
-    border-radius: 12px;
-    background: var(--paper-2);
-  }
-
-  .study-mode-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 12px;
-    border: 0;
-    border-radius: 8px;
-    background: transparent;
-    color: var(--ink-2);
-    font: inherit;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  .study-mode-btn:hover {
-    color: var(--ink);
-  }
-
-  .study-mode-btn.is-active {
-    background: var(--card);
-    color: var(--green-800);
-    box-shadow: var(--shadow);
-  }
-
+  .study-mode-switch { display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; }
   .study-mode-count {
     padding: 0 6px;
     border-radius: 99px;

@@ -1,7 +1,8 @@
 import type { WordHit } from './types';
 
 const WORD = /[A-Za-z]+(?:['’\u2010\u2011-][A-Za-z]+)*/g;
-const ABBREVIATION = /\b(?:e\.g|i\.e|et\s+al|figs?|dr|mr|mrs|ms|prof|no|vs)\.$/i;
+const ABBREVIATION =
+  /(?:\b(?:e\.g|i\.e|et\s+al|figs?|dr|mr|mrs|ms|prof|no|vs|inc|ltd|corp|jr|sr|st|etc|vol|pp|eq|sen|rep|gov|jan|feb|mar|apr|aug|sept?|oct|nov|dec|a\.m|p\.m|u\.s|u\.k|ph\.d)\.$|\b(?:[A-Za-z]\.){2,}$)/i;
 const SENTENCE_END = /[.!?]+["'”’\])}]*(?=\s|$)/g;
 
 function caretAt(document: Document, x: number, y: number): { node: Node; offset: number } | null {

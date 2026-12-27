@@ -4,7 +4,7 @@
     deleteArticle,
     getArticle,
     listArticles,
-    listSpaces,
+    listSpaces, onSpacesChanged,
     onArticlesChanged,
     type Article,
     type ArticleKind,
@@ -27,12 +27,13 @@
     COURSE_FOLDER_ID,
     COURSE_UNFILED_FOLDER_ID,
     ENGLISH_FOLDER_ID,
-    assignArticleToCustomFolder,
+    createShelfCourse, moveShelfArticle, convertShelfFolder,
     classifyShelfArticle,
     courseFolderId,
     createCustomFolder,
     customFolderForArticle,
     deleteCustomFolder,
+    onReadingFoldersChanged,
     readShelfFolderState,
     renameCustomFolder,
     writeShelfFolderState,
@@ -136,7 +137,8 @@
 
   let courseArticles = $derived(articles.filter((article) => classifyShelfArticle(article) === 'course'));
   let englishArticles = $derived(articles.filter((article) => classifyShelfArticle(article) === 'english'));
-  let otherArticles = $derived(articles.filter((article) => classifyShelfArticle(article) === 'other'));
+  let purpose = $state<'course' | 'english' | 'other'>('other');
+  let folderBusy = $state(false);
 
   let courseFolders = $derived.by((): CourseShelfFolder[] => {
     const known = new Set(spaces.map((space) => space.id));
@@ -185,8 +187,8 @@
   let customArticlesByFolder = $derived.by(() => {
     const map = new Map<string, ArticleSummary[]>();
     for (const folder of folderState.folders) map.set(folder.id, []);
-    for (const article of otherArticles) {
-      const assigned = folderState.assignments[article.id];
+    for (const article of articles) {
+      const assigned = customFolderForArticle(article, folderState)?.id;
       if (assigned && map.has(assigned)) map.get(assigned)!.push(article);
     }
     return map;
@@ -215,7 +217,7 @@
       folders.push({
         kind: 'folder',
         id: folder.id,
-        folderKind: 'custom',
+        folderKind: folder.purpose === 'english' ? 'english' : 'custom',
         title: folder.name,
         count: 0,
         updatedAt: folder.createdAt,
@@ -452,24 +454,44 @@
     setFolder(folderId);
   }
 
-  function moveArticle(articleId: string, folderId: string) {
-    const next = assignArticleToCustomFolder(folderState, articleId, folderId || null);
-    if (next === folderState) return;
-    folderState = next;
-    writeShelfFolderState(next);
+  function selectedFolder(article: ArticleSummary) {
+    const kind = classifyShelfArticle(article);
+    if (kind === 'course') return courseFolders.find(f => f.spaceId === article.spaceId)?.id ?? COURSE_UNFILED_FOLDER_ID;
+    return customFolderForArticle(article, folderState)?.id ?? (kind === 'english' ? ENGLISH_FOLDER_ID : '');
+  }
+
+  async function runFolderAction(action: () => Promise<void>) {
+    if (folderBusy) return;
+    folderBusy = true;
+    folderError = '';
+    try { await action(); }
+    catch (err) { folderError = err instanceof Error ? err.message : '操作失败，请重试'; }
+    finally { folderBusy = false; }
+  }
+
+  function convertFolder(folder: CustomShelfFolder) {
+    void runFolderAction(async () => {
+      const existing = spaces.find(s => s.name.trim().replace(/\s+/g, ' ').toLowerCase() === folder.name.toLowerCase());
+      if (existing && !window.confirm(`已有同名课程「${existing.name}」，将文件夹中的资料全部并入该课程？`)) return;
+      const course = await convertShelfFolder(folder.id, existing?.id);
+      await load();
+      setFolder(courseFolderId(course.id));
+    });
   }
 
   function onFolderSelectChange(articleId: string, event: Event) {
     const select = event.currentTarget as HTMLSelectElement;
     if (select.value === '__new') {
-      select.value = folderState.assignments[articleId] ?? '';
+      select.value = selectedFolder(articles.find(a => a.id === articleId)!);
       creatingFolder = true;
       pendingMoveArticleId = articleId;
       newFolderName = '';
       folderError = '';
       return;
     }
-    moveArticle(articleId, select.value);
+    const target = select.value;
+    select.value = selectedFolder(articles.find(a => a.id === articleId)!);
+    void runFolderAction(() => moveShelfArticle(articleId, target));
   }
 
   function startCreateFolder() {
@@ -488,21 +510,24 @@
 
   function submitCreateFolder(e: SubmitEvent) {
     e.preventDefault();
-    const result = createCustomFolder(folderState, newFolderName);
-    if (result.error || !result.folder) {
-      folderError = result.error ?? '创建文件夹失败';
+    const pending = pendingMoveArticleId;
+    if (purpose === 'course') {
+      void runFolderAction(async () => {
+        const course = await createShelfCourse(newFolderName);
+        const target = courseFolderId(course.id);
+        cancelCreateFolder();
+        if (pending) await moveShelfArticle(pending, target);
+        await load();
+        setFolder(target);
+      });
       return;
     }
-    let nextState = result.state;
-    if (pendingMoveArticleId) {
-      nextState = assignArticleToCustomFolder(nextState, pendingMoveArticleId, result.folder.id);
-    }
-    folderState = nextState;
-    writeShelfFolderState(nextState);
-    creatingFolder = false;
-    pendingMoveArticleId = null;
-    newFolderName = '';
-    folderError = '';
+    const result = createCustomFolder(folderState, newFolderName, Date.now(), purpose);
+    if (!result.folder) { folderError = result.error ?? '创建失败'; return; }
+    if (!writeShelfFolderState(result.state)) { folderError = '无法保存文件夹，请检查本地存储空间'; return; }
+    const target = result.folder.id;
+    cancelCreateFolder();
+    if (pending) void runFolderAction(() => moveShelfArticle(pending, target));
   }
 
   function startRenameFolder() {
@@ -527,8 +552,7 @@
       folderError = result.error;
       return;
     }
-    folderState = result.state;
-    writeShelfFolderState(result.state);
+    if (!writeShelfFolderState(result.state)) { folderError = '无法保存新名称'; return; }
     renamingFolder = false;
     renameFolderName = '';
     folderError = '';
@@ -537,8 +561,7 @@
   function confirmDeleteFolder() {
     if (!activeCustomFolder) return;
     const next = deleteCustomFolder(folderState, activeCustomFolder.id);
-    folderState = next;
-    writeShelfFolderState(next);
+    if (!writeShelfFolderState(next)) { folderError = '无法保存删除操作'; return; }
     confirmingFolderDelete = false;
     setFolder(null);
   }
@@ -585,9 +608,15 @@
     const unsub = onArticlesChanged(() => {
       if (alive) void load();
     });
+    const unsubSpaces = onSpacesChanged(() => { if (alive) void load(); });
+    const unsubFolders = onReadingFoldersChanged(() => {
+      if (alive) folderState = readShelfFolderState();
+    });
     return () => {
       alive = false;
       unsub();
+      unsubFolders();
+      unsubSpaces();
     };
   });
 </script>
@@ -655,22 +684,28 @@
       <span>{materialCountLabel(article)}</span>
       <span>{articleOriginLabel(article)}</span>
     </div>
-    {#if classifyShelfArticle(article) === 'other'}
+
       <div class="book-folder-row">
         <select
           class="folder-select"
           aria-label={`归入文件夹：${article.title}`}
-          value={folderState.assignments[article.id] ?? ''}
+          value={selectedFolder(article)} disabled={folderBusy}
           onchange={(e) => onFolderSelectChange(article.id, e)}
         >
-          <option value="">未分类</option>
-          {#each folderState.folders as folder (folder.id)}
-            <option value={folder.id}>{folder.name}</option>
-          {/each}
+          <optgroup label="课程资料">
+            {#each courseFolders as f}<option value={f.id} disabled={!f.spaceId}>{f.name}</option>{/each}
+          </optgroup>
+          <optgroup label="英语资料">
+            <option value={ENGLISH_FOLDER_ID}>英语资料</option>
+            {#each folderState.folders.filter(f => f.purpose === 'english') as f}<option value={f.id}>{f.name}</option>{/each}
+          </optgroup>
+          <optgroup label="个人专题">
+            <option value="">未分类</option>
+            {#each folderState.folders.filter(f => f.purpose !== 'english') as f}<option value={f.id}>{f.name}</option>{/each}
+          </optgroup>
           <option value="__new">＋ 新建文件夹…</option>
         </select>
       </div>
-    {/if}
     <div class="bar" aria-hidden="true">
       <i style="width: {Math.round(readingProgress(article) * 100)}%"></i>
     </div>
@@ -682,7 +717,7 @@
     <div class="shelf-title-wrap">
       <h2>我的书架</h2>
       <p class="shelf-sub">
-        课程资料、英语资料和自定义文件夹都在这里；课程与非空文件夹优先，其余资料按最近打开排序，搜索会覆盖整个书架。
+        课程资料自动同步，其他资料可按专题整理。
       </p>
     </div>
     <div class="shelf-tools">
@@ -695,10 +730,10 @@
           placeholder="搜索全部书架资料"
           bind:value={query}
         />
+      {/if}
         <button type="button" class="btn btn-sm" onclick={startCreateFolder}>
           <Icon name="folder" size={14} />新建文件夹
         </button>
-      {/if}
     </div>
   </div>
 
@@ -713,14 +748,19 @@
         placeholder="给文件夹起个名字，例如：论文写作"
         bind:value={newFolderName}
       />
-      <button type="submit" class="btn btn-sm btn-primary">创建</button>
+      <select aria-label="文件夹用途" class="field-input folder-purpose" bind:value={purpose}>
+        <option value="course">课程学习资料（同步建课）</option>
+        <option value="english">英语学习资料</option>
+        <option value="other">自由阅读 / 个人专题</option>
+      </select>
+      <button disabled={folderBusy} type="submit" class="btn btn-sm btn-primary">创建</button>
       <button type="button" class="btn btn-sm" onclick={cancelCreateFolder}>取消</button>
       {#if pendingMoveArticleId}
         <span class="folder-form-hint">创建后会把这篇资料放进去</span>
       {/if}
     </form>
   {/if}
-  {#if folderError && (creatingFolder || renamingFolder)}
+  {#if folderError}
     <div class="alert alert-error" role="alert">{folderError}</div>
   {/if}
 
@@ -731,7 +771,7 @@
       <span>{loadError}</span>
       <button type="button" class="btn btn-sm" onclick={() => void load()}>重试</button>
     </div>
-  {:else if articles.length === 0}
+  {:else if articles.length === 0 && !folderViewOpen && !spaces.length && !folderState.folders.length}
     <div class="empty-state tile-card">
       <p class="empty-title">阅读空间还是空的</p>
       <p class="empty-desc">
@@ -756,8 +796,10 @@
           <h3><Icon name="folder" size={18} />{activeFolderName}</h3>
           <p>{activeFolderDescription}</p>
         </div>
+        <button type="button" class="btn btn-sm btn-primary" onclick={onGoImport}>添加资料到此文件夹</button>
         {#if activeCustomFolder}
           <div class="folder-actions">
+            <button type="button" class="btn btn-sm" disabled={folderBusy} onclick={() => activeCustomFolder && convertFolder(activeCustomFolder)}>转为课程</button>
             {#if !renamingFolder}
               <button type="button" class="btn btn-sm" onclick={startRenameFolder}>
                 <Icon name="pen" size={14} />重命名
@@ -795,7 +837,7 @@
         </form>
       {:else if confirmingFolderDelete && activeCustomFolder}
         <div class="folder-delete-confirm" role="group" aria-label="确认删除文件夹">
-          <span>删除「{activeCustomFolder.name}」不会删除资料，里面的资料会回到未分类。</span>
+          <span>删除「{activeCustomFolder.name}」不会删除资料，里面的资料会回到{activeCustomFolder.purpose === 'english' ? '英语资料' : '未分类'}。</span>
           <div class="folder-confirm-btns">
             <button type="button" class="btn btn-sm btn-danger" onclick={confirmDeleteFolder}>
               确认删除
@@ -895,7 +937,7 @@
           <p class="empty-desc">
             {#if activeCourseFolder}
               {#if activeCourseFolder.spaceId}
-                在「课程」空间的「{activeCourseFolder.name}」导入教材、课件、笔记或习题后，会自动出现在这个文件夹里。
+                在此添加资料后，会同步到课程「{activeCourseFolder.name}」。
               {:else}
                 没有对应课程或课程已移除的资料会出现在这里。
               {/if}
@@ -1018,6 +1060,8 @@
     border-radius: 12px;
     background: var(--paper-2);
   }
+
+  .folder-purpose { width: auto; max-width: 100%; }
 
   .folder-name-input {
     flex: 1 1 180px;

@@ -38,6 +38,7 @@ export type ArticleMetaPatch = Partial<
     ArticleSummary,
     | 'spaceId'
     | 'sourceType'
+    | 'readingNamespace'
     | 'roleOverride'
     | 'studyStatus'
     | 'lastPage'
@@ -214,6 +215,7 @@ export async function updateArticleMeta(
     const next: ArticleSummary = {
       ...existing,
       ...('roleOverride' in patch ? { roleOverride: patch.roleOverride } : {}),
+      ...('readingNamespace' in patch ? { readingNamespace: patch.readingNamespace } : {}),
       title: nextTitle,
       wordCount: nextWordCount,
       ...(patch.spaceId !== undefined ? { spaceId: patch.spaceId || undefined } : {}),

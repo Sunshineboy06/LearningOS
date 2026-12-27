@@ -129,4 +129,31 @@ describe('ArtifactReview', () => {
     expect(button).toBeTruthy();
     expect(button.disabled).toBe(true);
   });
+
+  it('suppresses acceptance card on failed replies while preserving chips for already generated files', () => {
+    mountReview({
+      request: '给我生成第四次课程测试讲义，一个小时速通版',
+      reply: 'PDF 生成失败',
+      failed: true,
+      onContinue: () => {}
+    });
+    expect(document.querySelector('[data-artifact-review]')).toBeNull();
+
+    if (app) unmount(app);
+    app = null;
+    document.body.innerHTML = '';
+
+    mountReview({
+      request: '给我生成第四次课程测试讲义，一个小时速通版',
+      reply: 'PDF 生成失败',
+      steps: [writeStep],
+      failed: true,
+      onContinue: () => {}
+    });
+    const card = document.querySelector<HTMLElement>('[data-artifact-review]')!;
+    expect(card).not.toBeNull();
+    expect(card.textContent).toContain('已生成文件');
+    expect(card.textContent).not.toContain('产出验收');
+    expect(card.querySelector('[data-artifact-continue]')).toBeNull();
+  });
 });

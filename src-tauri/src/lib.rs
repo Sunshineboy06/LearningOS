@@ -54,8 +54,8 @@ const PET_WINDOW: &str = "ice-pet";
 const PANEL_WINDOW: &str = "ice-panel";
 const PET_WIDTH: f64 = 164.0;
 const PET_HEIGHT: f64 = 224.0;
-const PET_SCALE_MIN: f64 = 0.75;
-const PET_SCALE_MAX: f64 = 1.5;
+const PET_SCALE_MIN: f64 = 0.5;
+const PET_SCALE_MAX: f64 = 2.0;
 const PET_SCALE_DEFAULT: f64 = 1.0;
 const PANEL_WIDTH: f64 = 420.0;
 const PANEL_HEIGHT: f64 = 660.0;
@@ -82,7 +82,82 @@ struct IceDeskStateView {
     pet_x: Option<f64>,
     pet_y: Option<f64>,
     pet_scale: f64,
+    pet_window_scale: f64,
+    pet_anchor_offset_x: f64,
+    pet_anchor_offset_y: f64,
     panel_open: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct PetScaleBounds {
+    target_x: f64,
+    target_y: f64,
+    new_w: f64,
+    new_h: f64,
+    anchor_offset_x: f64,
+    anchor_offset_y: f64,
+    logical_pet_x: f64,
+    logical_pet_y: f64,
+}
+
+fn compute_pet_scale_bounds(
+    cur_x: f64,
+    cur_y: f64,
+    cur_w: f64,
+    cur_h: f64,
+    prev_offset_x: f64,
+    prev_offset_y: f64,
+    next_scale: f64,
+    window_scale: f64,
+    monitor_bounds: Option<(f64, f64, f64, f64)>,
+) -> PetScaleBounds {
+    let next = next_scale.clamp(PET_SCALE_MIN, PET_SCALE_MAX);
+    let win_scale = window_scale.clamp(next, PET_SCALE_MAX);
+    let anchor_r = cur_x + cur_w - prev_offset_x;
+    let anchor_b = cur_y + cur_h - prev_offset_y;
+    let new_w = PET_WIDTH * win_scale;
+    let new_h = PET_HEIGHT * win_scale;
+    let mut target_x = anchor_r - new_w;
+    let mut target_y = anchor_b - new_h;
+    if let Some((left, top, width, height)) = monitor_bounds {
+        let max_x = (left + width - new_w - 8.0).max(left);
+        let max_y = (top + height - new_h - 8.0).max(top);
+        target_x = target_x.clamp(left, max_x);
+        target_y = target_y.clamp(top, max_y);
+    }
+    let pet_w = PET_WIDTH * next;
+    let pet_h = PET_HEIGHT * next;
+    let settled = (win_scale - next).abs() < 1e-4;
+    let (anchor_offset_x, anchor_offset_y) = if settled {
+        (0.0, 0.0)
+    } else {
+        let max_pad_x = (new_w - pet_w).max(0.0);
+        let max_pad_y = (new_h - pet_h).max(0.0);
+        (
+            ((target_x + new_w) - anchor_r).clamp(0.0, max_pad_x),
+            ((target_y + new_h) - anchor_b).clamp(0.0, max_pad_y),
+        )
+    };
+    let logical_pet_x = if settled {
+        target_x
+    } else {
+        target_x + new_w - anchor_offset_x - pet_w
+    };
+    let logical_pet_y = if settled {
+        target_y
+    } else {
+        target_y + new_h - anchor_offset_y - pet_h
+    };
+    PetScaleBounds {
+        target_x,
+        target_y,
+        new_w,
+        new_h,
+        anchor_offset_x,
+        anchor_offset_y,
+        logical_pet_x,
+        logical_pet_y,
+    }
 }
 
 fn normalized_pet_scale(prefs: &IceDeskPrefs) -> f64 {
@@ -112,16 +187,30 @@ fn panel_logical_size(prefs: &IceDeskPrefs) -> (f64, f64) {
     (width, height)
 }
 
-fn desk_state_view(app: &AppHandle, prefs: &IceDeskPrefs) -> IceDeskStateView {
+fn desk_state_view(app: &AppHandle, state: &IceDeskState, prefs: &IceDeskPrefs) -> IceDeskStateView {
     let panel_open = app
         .get_webview_window(PANEL_WINDOW)
         .and_then(|w| w.is_visible().ok())
         .unwrap_or(false);
+    let pet_scale = normalized_pet_scale(prefs);
+    let pet_window_scale = state
+        .pet_window_scale
+        .lock()
+        .map(|s| s.clamp(pet_scale, PET_SCALE_MAX))
+        .unwrap_or(pet_scale);
+    let (pet_anchor_offset_x, pet_anchor_offset_y) = state
+        .pet_anchor_offset
+        .lock()
+        .map(|o| *o)
+        .unwrap_or((0.0, 0.0));
     IceDeskStateView {
         hidden: prefs.hidden,
         pet_x: prefs.pet_x,
         pet_y: prefs.pet_y,
-        pet_scale: normalized_pet_scale(prefs),
+        pet_scale,
+        pet_window_scale,
+        pet_anchor_offset_x,
+        pet_anchor_offset_y,
         panel_open,
     }
 }
@@ -200,6 +289,9 @@ struct IceDeskState {
     last_panel_size_save: Mutex<Instant>,
     pet_dragging: AtomicBool,
     pet_drag_seq: AtomicU64,
+    pet_scale_preview: AtomicBool,
+    pet_window_scale: Mutex<f64>,
+    pet_anchor_offset: Mutex<(f64, f64)>,
 }
 
 const BOGUS_POSITION_THRESHOLD: f64 = -10_000.0;
@@ -657,6 +749,9 @@ fn save_pet_position_from_window(window: &tauri::Window, position: &tauri::Physi
     let Some(state) = app.try_state::<IceDeskState>() else {
         return;
     };
+    if state.pet_scale_preview.load(Ordering::Acquire) {
+        return;
+    }
     let scale = window.scale_factor().unwrap_or(1.0).max(0.5);
     let x = position.x as f64 / scale;
     let y = position.y as f64 / scale;
@@ -814,7 +909,7 @@ fn set_ice_desk_hidden(app: &AppHandle, state: &IceDeskState, hidden: bool) -> I
         }
     }
     let prefs = state.prefs.lock().map(|p| p.clone()).unwrap_or_default();
-    let view = desk_state_view(app, &prefs);
+    let view = desk_state_view(app, state, &prefs);
     let _ = app.emit("ice-desk:state", &view);
     view
 }
@@ -884,7 +979,7 @@ fn ice_desk_get_state(
         return Err("当前窗口不能读取 Ice 桌面状态".into());
     }
     let prefs = state.prefs.lock().map(|p| p.clone()).map_err(|_| "状态不可用")?;
-    Ok(desk_state_view(&app, &prefs))
+    Ok(desk_state_view(&app, &state, &prefs))
 }
 
 #[tauri::command]
@@ -1256,6 +1351,8 @@ fn ice_desk_set_pet_scale(
     app: AppHandle,
     state: tauri::State<IceDeskState>,
     scale: f64,
+    window_scale: Option<f64>,
+    persist: Option<bool>,
 ) -> Result<IceDeskStateView, String> {
     if !matches!(webview.label(), "main" | PET_WINDOW | PANEL_WINDOW) {
         return Err("当前窗口不能调整 Ice 桌宠大小".into());
@@ -1264,6 +1361,13 @@ fn ice_desk_set_pet_scale(
         return Err("Ice 桌宠大小无效".into());
     }
     let next = scale.clamp(PET_SCALE_MIN, PET_SCALE_MAX);
+    let requested_win_scale = window_scale
+        .filter(|s| s.is_finite())
+        .unwrap_or(next)
+        .clamp(next, PET_SCALE_MAX);
+    let should_persist = persist.unwrap_or(true);
+    let is_preview = (requested_win_scale - next).abs() >= 1e-4 || !should_persist;
+    state.pet_scale_preview.store(is_preview, Ordering::Release);
     if let Ok(mut prefs) = state.prefs.lock() {
         prefs.pet_scale = Some(next);
     }
@@ -1271,36 +1375,86 @@ fn ice_desk_set_pet_scale(
         let scale_factor = pet.scale_factor().unwrap_or(1.0).max(0.5);
         let old_pos = pet.outer_position().ok();
         let old_size = pet.outer_size().ok();
-        let new_w = PET_WIDTH * next;
-        let new_h = PET_HEIGHT * next;
-        let _ = pet.set_size(LogicalSize::new(new_w, new_h));
         if let (Some(old_pos), Some(old_size)) = (old_pos, old_size) {
-            let old_x = old_pos.x as f64 / scale_factor;
-            let old_y = old_pos.y as f64 / scale_factor;
-            let old_w = old_size.width as f64 / scale_factor;
-            let old_h = old_size.height as f64 / scale_factor;
-            let mut target_x = old_x + old_w - new_w;
-            let mut target_y = old_y + old_h - new_h;
-            if let Ok(Some(monitor)) = pet.current_monitor() {
+            let cur_x = old_pos.x as f64 / scale_factor;
+            let cur_y = old_pos.y as f64 / scale_factor;
+            let cur_w = old_size.width as f64 / scale_factor;
+            let cur_h = old_size.height as f64 / scale_factor;
+            let (prev_ox, prev_oy) = state
+                .pet_anchor_offset
+                .lock()
+                .map(|o| *o)
+                .unwrap_or((0.0, 0.0));
+            let monitor_bounds = pet.current_monitor().ok().flatten().map(|monitor| {
                 let m_scale = monitor.scale_factor().max(0.5);
-                let left = monitor.position().x as f64 / m_scale + 8.0;
-                let top = monitor.position().y as f64 / m_scale + 8.0;
-                let width = monitor.size().width as f64 / m_scale;
-                let height = monitor.size().height as f64 / m_scale;
-                target_x = target_x.clamp(left, (left + width - new_w - 8.0).max(left));
-                target_y = target_y.clamp(top, (top + height - new_h - 8.0).max(top));
+                (
+                    monitor.position().x as f64 / m_scale + 8.0,
+                    monitor.position().y as f64 / m_scale + 8.0,
+                    monitor.size().width as f64 / m_scale,
+                    monitor.size().height as f64 / m_scale,
+                )
+            });
+            let bounds = compute_pet_scale_bounds(
+                cur_x,
+                cur_y,
+                cur_w,
+                cur_h,
+                prev_ox,
+                prev_oy,
+                next,
+                requested_win_scale,
+                monitor_bounds,
+            );
+            let phys_x = (bounds.target_x * scale_factor).round() as i32;
+            let phys_y = (bounds.target_y * scale_factor).round() as i32;
+            let phys_w = (bounds.new_w * scale_factor).round().max(1.0) as i32;
+            let phys_h = (bounds.new_h * scale_factor).round().max(1.0) as i32;
+            let needs_bounds_update = (phys_x - old_pos.x).abs() >= 1
+                || (phys_y - old_pos.y).abs() >= 1
+                || (phys_w - old_size.width as i32).abs() >= 1
+                || (phys_h - old_size.height as i32).abs() >= 1;
+            if needs_bounds_update {
+                let atomic_ok = win::set_window_bounds(
+                    pet_hwnd_ptr(&pet),
+                    phys_x,
+                    phys_y,
+                    phys_w,
+                    phys_h,
+                );
+                if !atomic_ok {
+                    let _ = pet.set_size(LogicalSize::new(bounds.new_w, bounds.new_h));
+                    let _ = pet.set_position(LogicalPosition::new(bounds.target_x, bounds.target_y));
+                }
             }
-            let _ = pet.set_position(LogicalPosition::new(target_x, target_y));
+            if let Ok(mut ws) = state.pet_window_scale.lock() {
+                *ws = requested_win_scale;
+            }
+            if let Ok(mut off) = state.pet_anchor_offset.lock() {
+                *off = (bounds.anchor_offset_x, bounds.anchor_offset_y);
+            }
             if let Ok(mut prefs) = state.prefs.lock() {
-                prefs.pet_x = Some(target_x);
-                prefs.pet_y = Some(target_y);
+                prefs.pet_x = Some(bounds.logical_pet_x);
+                prefs.pet_y = Some(bounds.logical_pet_y);
+            }
+        } else {
+            let _ = pet.set_size(LogicalSize::new(
+                PET_WIDTH * requested_win_scale,
+                PET_HEIGHT * requested_win_scale,
+            ));
+            if let Ok(mut ws) = state.pet_window_scale.lock() {
+                *ws = requested_win_scale;
+            }
+            if let Ok(mut off) = state.pet_anchor_offset.lock() {
+                *off = (0.0, 0.0);
             }
         }
     }
-    persist_ice_prefs(&state);
+    if should_persist {
+        persist_ice_prefs(&state);
+    }
     let view = {
         let prefs = state.prefs.lock().map(|p| p.clone()).unwrap_or_default();
-        desk_state_view(&app, &prefs)
+        desk_state_view(&app, &state, &prefs)
     };
     let _ = app.emit("ice-desk:state", &view);
     Ok(view)
@@ -1462,6 +1616,26 @@ mod win {
                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
                 );
             }
+        }
+    }
+
+    pub fn set_window_bounds(hwnd: *mut c_void, x: i32, y: i32, width: i32, height: i32) -> bool {
+        if hwnd.is_null() || width <= 0 || height <= 0 {
+            return false;
+        }
+        const SWP_NOZORDER: u32 = 0x0004;
+        const SWP_NOACTIVATE: u32 = 0x0010;
+        const SWP_NOOWNERZORDER: u32 = 0x0200;
+        unsafe {
+            SetWindowPos(
+                hwnd,
+                std::ptr::null_mut(),
+                x,
+                y,
+                width,
+                height,
+                SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
+            ) != 0
         }
     }
 
@@ -1709,6 +1883,15 @@ mod win {
     }
 
     pub fn apply_tool_window_style(_hwnd: *mut std::ffi::c_void) {}
+    pub fn set_window_bounds(
+        _hwnd: *mut std::ffi::c_void,
+        _x: i32,
+        _y: i32,
+        _width: i32,
+        _height: i32,
+    ) -> bool {
+        false
+    }
     pub fn ensure_topmost_noactivate(_hwnd: *mut std::ffi::c_void) {}
     pub fn is_fullscreen_app_active(_pet_hwnd: *mut std::ffi::c_void) -> bool {
         false
@@ -1930,6 +2113,41 @@ fn pet_scale_defaults_to_one_and_clamps_to_supported_range() {
     prefs.pet_scale = Some(1.25);
     assert_eq!(normalized_pet_scale(&prefs), 1.25);
     assert_eq!(pet_logical_size(&prefs), (PET_WIDTH * 1.25, PET_HEIGHT * 1.25));
+}
+
+#[test]
+fn pet_scale_bounds_keep_bottom_right_anchor_and_settle_cleanly() {
+    let monitor = Some((8.0, 8.0, 1920.0, 1040.0));
+    // Pre-expand from 1.0x to 2.0x while scaling to 1.05x: bottom-right stays at (1764, 924).
+    let expanded = compute_pet_scale_bounds(1600.0, 700.0, PET_WIDTH, PET_HEIGHT, 0.0, 0.0, 1.05, 2.0, monitor);
+    assert!((expanded.target_x + expanded.new_w - 1764.0).abs() < 1e-6);
+    assert!((expanded.target_y + expanded.new_h - 924.0).abs() < 1e-6);
+    assert_eq!(expanded.anchor_offset_x, 0.0);
+    assert_eq!(expanded.anchor_offset_y, 0.0);
+
+    // Settling to 1.3x tightens the window while preserving the exact same bottom-right anchor.
+    let settled = compute_pet_scale_bounds(
+        expanded.target_x,
+        expanded.target_y,
+        expanded.new_w,
+        expanded.new_h,
+        expanded.anchor_offset_x,
+        expanded.anchor_offset_y,
+        1.3,
+        1.3,
+        monitor,
+    );
+    assert!((settled.target_x + settled.new_w - 1764.0).abs() < 1e-6);
+    assert!((settled.target_y + settled.new_h - 924.0).abs() < 1e-6);
+    assert_eq!(settled.anchor_offset_x, 0.0);
+    assert_eq!(settled.anchor_offset_y, 0.0);
+
+    // Near top-left corner, pre-expansion compensates clamped edges via anchor offset instead of jumping.
+    let corner = compute_pet_scale_bounds(8.0, 8.0, PET_WIDTH, PET_HEIGHT, 0.0, 0.0, 1.05, 2.0, monitor);
+    assert_eq!(corner.target_x, 8.0);
+    assert_eq!(corner.target_y, 8.0);
+    assert!(corner.anchor_offset_x > 100.0);
+    assert!(corner.anchor_offset_y > 100.0);
 }
 
 #[test]
@@ -2664,6 +2882,7 @@ pub fn run() {
                 .unwrap_or_else(|_| data_dir.join("config"));
             let desk_path = desk_config_dir.join("ice-desk.json");
             let desk_prefs = load_ice_prefs(&desk_path);
+            let initial_pet_scale = normalized_pet_scale(&desk_prefs);
             app.manage(IceDeskState {
                 prefs: Mutex::new(desk_prefs),
                 snapshot: Mutex::new(None),
@@ -2673,6 +2892,9 @@ pub fn run() {
                 last_panel_size_save: Mutex::new(Instant::now() - Duration::from_secs(5)),
                 pet_dragging: AtomicBool::new(false),
                 pet_drag_seq: AtomicU64::new(0),
+                pet_scale_preview: AtomicBool::new(false),
+                pet_window_scale: Mutex::new(initial_pet_scale),
+                pet_anchor_offset: Mutex::new((0.0, 0.0)),
             });
             let desk_state = app.state::<IceDeskState>();
             ensure_ice_windows(app.handle(), &desk_state);

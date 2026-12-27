@@ -212,7 +212,7 @@
         target: {
           folderState: state,
           customFolderId: folder.id,
-          namespace: 'reading',
+          namespace: folder.purpose === 'english' ? 'english' : 'reading',
           label: `「${folder.name}」`,
           destination: `/reading?tab=shelf&folder=${encodeURIComponent(folder.id)}`
         }
@@ -250,7 +250,7 @@
         try {
           const article = await importFile(file, {
             ...(target.namespace ? { readingNamespace: target.namespace } : {}),
-            ...(target.spaceId ? { spaceId: target.spaceId } : {})
+            ...(target.spaceId ? { spaceId: target.spaceId } : {sourceType: 'article' as const})
           });
           if (target.customFolderId) {
             state = assignArticleToCustomFolder(state, article.id, target.customFolderId);
@@ -610,7 +610,7 @@
         {/if}
 
         <div class="dialog-foot">
-          <span class="foot-hint">文件已放进书架，可继续拖入其他文件</span>
+          <span class="foot-hint">{folderChoice.startsWith(SPACE_PREFIX) ? '资料已同步到课程页和阅读书架' : '文件已放进书架，可继续拖入其他文件'}</span>
           <div class="foot-btns">
             <button type="button" class="btn btn-sm" onclick={goToShelf}>
               <Icon name="library" size={15} />在书架中查看

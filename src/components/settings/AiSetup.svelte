@@ -42,7 +42,9 @@
 </script>
 
 <section class="tile-card setup">
-  {#if activePreset !== 'hfut-ai4s'}<HfutHelperStatus />{/if}
+  {#if activePreset !== 'hfut-ai4s'}
+    <details><summary>校内工具与连接状态</summary><HfutHelperStatus /></details>
+  {/if}
   <div class="login-row">
     <div>
       <h2>用账号登录</h2>

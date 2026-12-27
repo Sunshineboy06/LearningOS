@@ -798,7 +798,7 @@
 
 <style>
   .page {
-    max-width: var(--content-max, 1680px);
+    max-width: var(--content-max);
     width: 100%;
     margin: 0 auto;
     padding: var(--page-top-pad, 24px) var(--page-gutter, 48px) 72px;

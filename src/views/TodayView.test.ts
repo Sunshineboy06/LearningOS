@@ -112,7 +112,7 @@ afterEach(() => {
 });
 
 describe('TodayView reading entry card', () => {
-  it('keeps the existing Today actions and adds 今日推送/独立阅读 + 添加资料/导入 entries', async () => {
+  it('keeps daily reading and a single first-day import action', async () => {
     const onOpenArticle = vi.fn();
     const onOpenSpace = vi.fn();
     const onNavigate = vi.fn();
@@ -131,7 +131,7 @@ describe('TodayView reading entry card', () => {
     expect(entry).toBeTruthy();
     expect(entry?.textContent).toContain('今日推送 · 独立阅读');
     expect(entry?.textContent).toContain('每日推送未开启');
-    expect(entry?.textContent).toContain('添加资料');
+    expect(entry?.textContent).not.toContain('添加资料');
     expect(entry?.textContent).not.toContain('英语板块');
 
     button('去开启', entry as ParentNode).click();
@@ -144,9 +144,7 @@ describe('TodayView reading entry card', () => {
       Array.from(entry!.querySelectorAll('button')).some((b) => b.textContent?.includes('打开今日推送'))
     ).toBe(false);
 
-    button('添加资料 / 导入', entry as ParentNode).click();
-    expect(onNavigate).toHaveBeenLastCalledWith('/reading?tab=import');
-
+    expect(entry?.querySelector('.tr-add-import')).toBeNull();
     button('导入第一份资料').click();
     expect(onNavigate).toHaveBeenLastCalledWith('/reading?tab=import');
 
@@ -322,6 +320,12 @@ describe('TodayView 接着来 digest integration', () => {
     });
     const rows = actionTexts();
     expect(rows).toHaveLength(5);
+    button('展开其余').click();
+    flushSync();
+    expect(actionTexts().length).toBeGreaterThan(5);
+    button('收起').click();
+    flushSync();
+    expect(actionTexts()).toEqual(rows);
     expect(rows[0]).toContain('冲刺备考');
     expect(rows[rows.length - 1]).toContain('继续阅读');
     button('继续阅读').click();

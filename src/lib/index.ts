@@ -1390,4 +1390,24 @@ export {
   dismissIceTask,
   onIceTasksChanged
 } from './ice/tasks';
+export {
+  ENGLISH_FOLDER_ID,
+  COURSE_FOLDER_PREFIX,
+  COURSE_FOLDER_ID,
+  COURSE_UNFILED_FOLDER_ID,
+  courseFolderId,
+  courseSpaceIdFromFolder,
+  sanitizeFolderName,
+  readShelfFolderState,
+  writeShelfFolderState,
+  createCustomFolder,
+  renameCustomFolder,
+  deleteCustomFolder,
+  assignArticleToCustomFolder,
+  classifyShelfArticle,
+  customFolderForArticle,
+  createShelfCourse, moveShelfArticle, convertShelfFolder,
+  onReadingFoldersChanged
+} from './reading-folders';
+export type { CustomShelfFolder, ShelfFolderState, ShelfArticleCategory } from './reading-folders';
 export type { ListIceTasksOptions } from './ice/tasks';

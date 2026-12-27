@@ -6,6 +6,25 @@ import { internalPrefix } from '../storage/api';
 import type { IceToolStep } from '../types';
 import { capability } from './manifest';
 
+function collapseRepeatedDraftLines(text: string): string {
+  const lines = text.split('\n');
+  const out: string[] = [];
+  let prevKey = '';
+  let run = 0;
+  for (const line of lines) {
+    const key = line.replace(/\s+/g, '');
+    if (key.length >= 6 && key.length <= 160 && key === prevKey) {
+      run++;
+      if (run >= 2) continue;
+    } else if (key.length > 0) {
+      prevKey = key;
+      run = 1;
+    }
+    out.push(line);
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n');
+}
+
 const KEY_PREFIX = `${internalPrefix}ice-resume:`;
 const INDEX_KEY = `${internalPrefix}ice-resume-index`;
 export const ICE_RESUME_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -306,7 +325,7 @@ function sanitizeDraft(value: unknown): IceResumeDraft | undefined {
       }).slice(-MAX_DRAFT_STEPS)
     : [];
   const draft: IceResumeDraft = {
-    text: raw.text.slice(0, MAX_DRAFT_CHARS),
+    text: collapseRepeatedDraftLines(raw.text.slice(0, MAX_DRAFT_CHARS)),
     status,
     updatedAt: raw.updatedAt,
     ...(typeof raw.contextTokens === 'number' && Number.isFinite(raw.contextTokens)

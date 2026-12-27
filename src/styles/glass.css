@@ -7,8 +7,8 @@
 .lg,
 .lg-fallback {
   --lg-tint: color-mix(in srgb, var(--glass-fill) 28%, transparent);
-  --lg-hi: color-mix(in srgb, #ffffff 78%, var(--glass-edge));
-  --lg-lo: color-mix(in srgb, #ffffff 26%, transparent);
+  --lg-hi: color-mix(in srgb, var(--glass-highlight) 78%, var(--glass-edge));
+  --lg-lo: color-mix(in srgb, var(--glass-highlight) 26%, transparent);
   --lg-shadow: 0 8px 26px rgba(16, 32, 54, 0.14), 0 1px 3px rgba(16, 32, 54, 0.1);
   position: relative;
   isolation: isolate;
@@ -18,7 +18,7 @@
   box-shadow:
     inset 1.2px 1.2px 0 -0.2px var(--lg-hi),
     inset -1px -1px 0 -0.2px var(--lg-lo),
-    inset 0 0 0 1px color-mix(in srgb, #ffffff 16%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--glass-highlight) 16%, transparent),
     var(--lg-shadow);
   transform: translate(var(--lg-dx, 0), var(--lg-dy, 0)) scale(var(--lg-sx, 1), var(--lg-sy, 1));
   transition:
@@ -36,8 +36,8 @@
   border-radius: inherit;
   pointer-events: none;
   background:
-    radial-gradient(120% 80% at 12% 0%, color-mix(in srgb, #ffffff 30%, transparent), transparent 55%),
-    linear-gradient(180deg, color-mix(in srgb, #ffffff 10%, transparent), transparent 40%);
+    radial-gradient(120% 80% at 12% 0%, color-mix(in srgb, var(--glass-highlight) 30%, transparent), transparent 55%),
+    linear-gradient(180deg, color-mix(in srgb, var(--glass-highlight) 10%, transparent), transparent 40%);
   opacity: 0.9;
 }
 

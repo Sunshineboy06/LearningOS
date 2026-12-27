@@ -2382,6 +2382,7 @@
                   steps={idx === lastAssistantIndex && messages[messages.length - 1]?.role === 'assistant' ? iceSteps : []}
                   model={msg.model ?? ''}
                   busy={sending || withdrawing}
+                  failed={msg.status === 'failed' || msg.status === 'cancelled'}
                   onOpenFile={(path) => (previewPath = path)}
                   onContinue={(prompt) => void handleSend(prompt)}
                 />

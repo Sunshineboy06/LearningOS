@@ -180,6 +180,9 @@ export function iceStepAction(step: Pick<IceToolStep, 'name' | 'title' | 'args' 
   if (name === 'files.delete') return `正在删除${quoted || '文件'}`;
   if (name === 'files.export_pdf') return `正在生成 PDF${quoted ? ' ' + quoted : ''}`;
   if (name === 'library.save_markdown' || name === 'library.import') return `正在保存${quoted || '资料'}到资料库`;
+  if (name === 'library.list_folders') return '正在查看阅读文件夹';
+  if (name === 'library.create_folder') return `正在创建阅读文件夹${quoted}`;
+  if (name === 'library.move_to_folder') return `正在归档到阅读文件夹${typeof args.folderName === 'string' && args.folderName.trim() ? `「${args.folderName.trim()}」` : ''}`;
   if (name === 'study.save') return `正在保存${quoted || '内容'}到学习空间`;
   if (name === 'study.undo') return '正在撤销上次覆盖保存';
   if (name === 'library.read_article') return `正在读取${quoted || '资料'}`;
@@ -212,6 +215,9 @@ export function iceStepDoneLabel(step: IceToolStep): string {
   if (step.name === 'files.search' || step.name === 'library.search_articles' || step.name === 'notes.search') return `搜索 ${short || '内容'}`;
   if (step.name === 'files.export_pdf') return `生成 PDF${short ? ' ' + short : ''}`;
   if (step.name === 'library.save_markdown' || step.name === 'library.import') return `保存到资料库${short ? ' ' + short : ''}`;
+  if (step.name === 'library.list_folders') return '查看阅读文件夹';
+  if (step.name === 'library.create_folder') return `创建阅读文件夹${typeof args.name === 'string' && args.name.trim() ? `「${args.name.trim()}」` : ''}`;
+  if (step.name === 'library.move_to_folder') return `归档到阅读文件夹${typeof args.folderName === 'string' && args.folderName.trim() ? `「${args.folderName.trim()}」` : ''}`;
   if (step.name === 'study.save') return `保存${short ? ' ' + short : ''}`;
   if (step.name === 'study.undo') return '撤销覆盖保存';
   if (step.name === 'notes.create') return `写入知识库${short ? ' ' + short : ''}`;

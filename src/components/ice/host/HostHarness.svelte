@@ -2,6 +2,8 @@
   // Test-only harness (not imported by production code). Simulates App's route commit and the
   // minimal reading/coach DOM the host interacts with.
   import { flushSync, untrack } from 'svelte';
+  import IceEntry from './IceEntry.svelte';
+  let host = $state<ReturnType<typeof IceHost>>();
   import IceHost from './IceHost.svelte';
   import { parseAppHash, type AppRoute } from './routes';
   import type { ResolvedIceNavigation } from './effectQueue';
@@ -15,7 +17,7 @@
     pending?: string;
     navigateDelayMs?: number;
     ignoreNavigation?: boolean;
-    hideOrb?: boolean;
+    hideEntry?: boolean;
     keyboard?: boolean;
     loadPanel?: () => Promise<{ default: typeof import('../../CompanionPanel.svelte')['default'] }>;
     onNavigateSpy?: (hashPath: string) => void;
@@ -32,7 +34,7 @@
     pending,
     navigateDelayMs = 0,
     ignoreNavigation = false,
-    hideOrb = false,
+    hideEntry = false,
     keyboard = true,
     loadPanel,
     onNavigateSpy,
@@ -147,11 +149,11 @@
   {/if}
 </div>
 
-<IceHost
+{#if !hideEntry && route.name !== 'english'}<nav><IceEntry {host} /></nav>{/if}
+<IceHost bind:this={host}
   {route}
   {actions}
   {pending}
-  {hideOrb}
   {keyboard}
   {loadPanel}
   onNavigate={onNavigate}

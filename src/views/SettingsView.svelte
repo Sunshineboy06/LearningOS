@@ -62,7 +62,6 @@
   import Guide from '../components/Guide.svelte';
   import GlassSwitch from '../components/glass/GlassSwitch.svelte';
   import { isCompanionEnabled, setCompanionEnabled } from '../components/companionPref';
-  import { getIceDeskState, setIceDeskPetScale } from '../components/ice/desk/deskTauri';
   import { resetOnboardingForReplay } from '../components/onboarding/onboarding';
   import { resetTourProgress } from '../components/tour/tour-state';
   import { announceSubview, requestTour } from '../components/tour/tour-events';
@@ -70,7 +69,7 @@
 
   type Group = 'account' | 'reading' | 'bookmarklet' | 'ai' | 'local' | 'backup' | 'trash' | 'appearance' | 'about';
   const groups = [
-    ['ai', 'AI'],
+    ['ai', 'AI 与模型'],
     ['reading', '阅读与语音'],
     ['backup', '数据'],
     ['trash', '回收站'],
@@ -155,7 +154,7 @@
   );
 
   let active = $derived(
-    group === 'appearance' || group === 'ai' || group === 'about' || group === 'trash'
+    group === 'local' ? 'ai' : group === 'appearance' || group === 'ai' || group === 'about' || group === 'trash'
       ? group
       : group === 'reading' || group === 'bookmarklet'
         ? 'reading'
@@ -197,42 +196,6 @@
   // App auto-update (desktop only).
   const UPDATE_CHECK_KEY = 'lo.updateCheck';
   let desktopApp = $state(isDesktopShell());
-  const PET_SCALE_OPTIONS = [
-    { value: 0.75, label: '小' },
-    { value: 1, label: '标准' },
-    { value: 1.25, label: '大' },
-    { value: 1.5, label: '特大' }
-  ] as const;
-
-  let petScale = $state(1);
-  let petBusy = $state(false);
-  let petStateLoaded = false;
-  $effect(() => {
-    if (!desktopApp || petStateLoaded) return;
-    petStateLoaded = true;
-    void getIceDeskState()
-      .then((state) => {
-        if (typeof state.petScale === 'number' && Number.isFinite(state.petScale)) {
-          petScale = state.petScale;
-        }
-      })
-      .catch(() => {});
-  });
-
-  async function changePetScale(scale: number) {
-    if (petBusy) return;
-    const previous = petScale;
-    petScale = scale;
-    petBusy = true;
-    try {
-      const state = await setIceDeskPetScale(scale);
-      petScale = typeof state.petScale === 'number' && Number.isFinite(state.petScale) ? state.petScale : scale;
-    } catch {
-      petScale = previous;
-    } finally {
-      petBusy = false;
-    }
-  }
   let appVersion = $state('');
   let autoCheckUpdate = $state(readAutoCheckUpdate());
   let checkingUpdate = $state(false);
@@ -989,6 +952,17 @@
 <div class="page">
   <header class="page-head" data-tour="settings-head">
     <h1 class="page-title">设置 <Guide id={subviewGuideId}/></h1>
+    <nav class="quick-anchors v-tabs" aria-label="设置分区" data-tour="settings-groups">
+      {#each groups as [id, label]}
+        <a class="anchor-chip v-tab" href={`#/settings?tab=${id}`}
+          aria-current={active === id ? 'page' : undefined}>
+          {label}
+        </a>
+      {/each}
+    </nav>
+  </header>
+
+  <div class="sections" hidden={active !== 'appearance'} data-tour="settings-appearance">
     <section class="tile-card settings-card" aria-label="称呼与问候">
       <div class="field-group">
         <label class="field-label" for="nickname">怎么称呼你</label>
@@ -1007,17 +981,6 @@
       </div>
     </section>
 
-    <nav class="quick-anchors" aria-label="设置分区" data-tour="settings-groups">
-      {#each groups as [id, label]}
-        <a class="anchor-chip" href={`#/settings?tab=${id}`}
-          aria-current={active === id ? 'page' : undefined}>
-          {label}
-        </a>
-      {/each}
-    </nav>
-  </header>
-
-  <div class="sections" hidden={active !== 'appearance'} data-tour="settings-appearance">
     <!-- Appearance / Theme Section -->
     <section class="tile-card settings-card" aria-labelledby="theme-heading">
       <div class="section-head">
@@ -1114,27 +1077,6 @@
         >默认开启伴学栏与适时提示</GlassSwitch>
       </div>
       <p class="muted-note">关闭后，普通问答、已有图形和主动发起的「试着回忆 / 考考我 / 三分钟回忆」仍可随时使用；你手动收起过的侧栏会继续保持收起。</p>
-      {#if desktopApp}
-        <div class="pet-size-row">
-          <span class="pet-size-label">Ice 桌宠大小</span>
-          <div class="pet-size-options" role="group" aria-label="Ice 桌宠大小">
-            {#each PET_SCALE_OPTIONS as option (option.value)}
-              <button
-                type="button"
-                class="btn btn-sm"
-                class:is-active={Math.abs(petScale - option.value) < 0.01}
-                aria-pressed={Math.abs(petScale - option.value) < 0.01}
-                title={`${option.label}（${Math.round(option.value * 100)}%）`}
-                disabled={petBusy}
-                onclick={() => void changePetScale(option.value)}
-              >
-                {option.label}
-              </button>
-            {/each}
-          </div>
-        </div>
-        <p class="muted-note">Ice 形象的显示开关在首页左下角的消息提醒上方；这里的大小只影响桌面 Ice 宠物，空闲时精灵会自动降频，尽量不占用电脑资源。</p>
-      {/if}
     </section>
   </div>
   <div class="sections" hidden={active !== 'reading'}>
@@ -1200,6 +1142,7 @@
   </div>
   <div class="sections" hidden={active !== 'ai'} data-tour="settings-ai">
     {#if active === 'ai'}<div data-tour="settings-ai-setup"><AiSetup /></div>{/if}
+    <div id="local-section" data-tour="settings-local"><div data-tour="settings-local-models"><LocalModelsCard /></div></div>
     <details class="advanced" bind:open={advancedOpen}>
       <summary>高级</summary>
     <div data-tour="settings-model-tiers"><ModelTiersCard /></div>
@@ -1708,8 +1651,7 @@
     {/if}
     </details>
   </div>
-  <div class="sections" id="local-section" hidden={active !== 'backup'} data-tour="settings-local">
-    <div data-tour="settings-local-models"><LocalModelsCard /></div>
+  <div class="sections" hidden={active !== 'backup'}>
     <!-- Offline & Install Section -->
     <section class="tile-card settings-card" aria-labelledby="offline-heading">
       <div class="section-head">
@@ -2336,7 +2278,7 @@
   .update-version { font-size: 13.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
   #nickname { max-width: 22rem; }
   .page {
-    max-width: var(--content-max, 1680px);
+    max-width: var(--content-max);
     width: 100%;
     margin: 0 auto;
     padding: var(--page-top-pad, 24px) var(--page-gutter, 48px) 72px;
@@ -2346,21 +2288,7 @@
     margin-bottom: 22px;
   }
 
-  .quick-anchors {
-    display: flex;
-    gap: 6px;
-    flex-wrap: wrap;
-    margin-top: 18px;
-  }
-  .anchor-chip {
-    font-size: 14px;
-    text-decoration: none;
-    padding: 8px 14px;
-    border-radius: 9px;
-    color: var(--ink-2);
-  }
-  .anchor-chip:hover { background: var(--nav-hover); }
-  .anchor-chip[aria-current] { background: var(--btn-bg); color: var(--btn-fg); }
+  .quick-anchors { margin: 18px 0 0; }
   .sections[hidden] { display: none; }
   @media (max-width: 600px) {
     .quick-anchors { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -3031,8 +2959,4 @@
   .skipped-originals li { display:flex; justify-content:space-between; gap:12px; }
   .skipped-originals li span:first-child { min-width:0; overflow-wrap:anywhere; }
   .skipped-originals li span:last-child { white-space:nowrap; opacity:.8; }
-  .pet-size-row { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:10px; }
-  .pet-size-label { font-size:13px; font-weight:600; color:var(--ink-2); }
-  .pet-size-options { display:flex; flex-wrap:wrap; gap:6px; }
-  .pet-size-options .btn.is-active { background:var(--btn-bg); border-color:transparent; color:var(--btn-fg); }
 </style>

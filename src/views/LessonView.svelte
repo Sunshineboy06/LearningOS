@@ -1345,7 +1345,7 @@
   .board-input { min-height: 320px !important; font-family: var(--mono, ui-monospace, monospace); font-size: 13px; }
   .segments { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--paper-2); border: 1px solid var(--rule);
     white-space: pre-wrap; font-size: 13px; line-height: 1.6; max-height: 220px; overflow: auto; }
-  .segments mark { background: #fde68a; color: inherit; border-radius: 3px; padding: 0 2px; }
+  .segments mark { background: var(--warning-wash); color: var(--warning); border-radius: 3px; padding: 0 2px; }
   .low-note { margin: 0; }
   .preview { padding: 12px 14px; border-radius: 8px; background: var(--paper-2); border: 1px solid var(--rule); min-height: 120px; overflow: auto; }
 

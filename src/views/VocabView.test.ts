@@ -405,10 +405,10 @@ describe('VocabView', () => {
     mountView({ tab: 'words' });
 
     await vi.waitFor(() =>
-      expect(document.querySelector('.v-tab[aria-selected="true"]')?.textContent).toBe('背单词')
+      expect(document.querySelector('.word-section[aria-current="page"]')?.textContent).toBe('今日背词')
     );
     expect(
-      document.querySelector('.study-mode-btn.is-active')?.textContent
+      document.querySelector('.study-mode-label')?.textContent
     ).toContain('今日复习');
     expect(mocks.dueWords).toHaveBeenCalled();
     expect(mocks.dueFlashcards).not.toHaveBeenCalled();
@@ -433,17 +433,17 @@ describe('VocabView', () => {
     flushSync();
     await vi.waitFor(() => expect(text()).toContain('你主要用英语做什么？'));
     expect(
-      [...document.querySelectorAll('.v-tabs .v-tab')].map((node) => node.textContent?.trim())
-    ).toEqual(['背单词', '我的词书']);
+      [...document.querySelectorAll('.chapter-nav .word-section')].map((node) => node.textContent?.trim())
+    ).toEqual(['今日背词', '生词本', '我的词书']);
 
     // Address-driven change while the component is already mounted, without a remount.
     harness.setRouteTab('words');
     flushSync();
     await vi.waitFor(() =>
-      expect(document.querySelector('.v-tab[aria-selected="true"]')?.textContent).toBe('背单词')
+      expect(document.querySelector('.word-section[aria-current="page"]')?.textContent).toBe('今日背词')
     );
     expect(
-      document.querySelector('.study-mode-btn.is-active')?.textContent
+      document.querySelector('.study-mode-label')?.textContent
     ).toContain('今日复习');
     await vi.waitFor(() => expect(text()).toContain('词本里还没有单词'));
     expect(text()).not.toContain('你主要用英语做什么？');
@@ -451,15 +451,15 @@ describe('VocabView', () => {
     harness.setRouteTab('books');
     flushSync();
     await vi.waitFor(() =>
-      expect(document.querySelector('.v-tab[aria-selected="true"]')?.textContent).toBe('我的词书')
+      expect(document.querySelector('.word-section[aria-current="page"]')?.textContent).toBe('我的词书')
     );
 
     // Internal tab clicks report the public address tab back to App.
     const tabButton = (label: string) =>
-      [...document.querySelectorAll<HTMLButtonElement>('.v-tab, .study-mode-btn')].find((node) =>
+      [...document.querySelectorAll<HTMLElement>('.word-section, .study-mode-btn')].find((node) =>
         node.textContent?.includes(label)
       )!;
-    click(tabButton('背单词'));
+    click(tabButton('今日背词'));
     expect(harness.lastTabChange()).toBe('learn');
     click(tabButton('今日复习'));
     expect(harness.lastTabChange()).toBe('words');
@@ -623,7 +623,7 @@ describe('VocabView', () => {
     mountView();
     await vi.waitFor(() => expect(text()).toContain('四级真题高频词'));
 
-    click(button(document, '我的词书'));
+    click(document.querySelector('a.word-section[href="#/review?tab=books"]')!);
     await vi.waitFor(() => expect(document.querySelector('.my-books')).not.toBeNull());
     expect(text()).toContain('是否加入背诵全局同步');
     const myBook = document.querySelector('.my-books .my-book')!;
@@ -663,11 +663,11 @@ describe('VocabView', () => {
     await vi.waitFor(() =>
       expect(document.querySelector('.book-bar-title')?.textContent).toBe('四级大纲词')
     );
-    expect(document.querySelector('.v-tab[aria-selected="true"]')?.textContent).toBe('背单词');
-    expect(document.querySelector('.study-mode-btn.is-active')?.textContent).toContain('学新词');
+    expect(document.querySelector('.word-section[aria-current="page"]')?.textContent).toBe('今日背词');
+    expect(document.querySelector('.study-mode-label')?.textContent).toContain('学新词');
 
     // Remove the active book after confirming; core picks the next one.
-    click(button(document, '我的词书'));
+    click(document.querySelector('a.word-section[href="#/review?tab=books"]')!);
     await vi.waitFor(() => expect(document.querySelector('.my-books')).not.toBeNull());
     const confirmMock = vi.fn((_message: string) => false);
     vi.stubGlobal('confirm', confirmMock);
@@ -702,7 +702,7 @@ describe('VocabView', () => {
     expect(text()).toContain('去我的词书选择');
     click(button(document, '去我的词书选择'));
     await vi.waitFor(() =>
-      expect(document.querySelector('.v-tab[aria-selected="true"]')?.textContent).toBe('我的词书')
+      expect(document.querySelector('.word-section[aria-current="page"]')?.textContent).toBe('我的词书')
     );
     await vi.waitFor(() => expect(document.querySelector('.my-books')).not.toBeNull());
   });
@@ -723,10 +723,10 @@ describe('VocabView', () => {
     // Switching to 今日复习 stops audio and renders ReviewView.
     click(button(document, '去复习'));
     await vi.waitFor(() =>
-      expect(document.querySelector('.v-tab[aria-selected="true"]')?.textContent).toBe('背单词')
+      expect(document.querySelector('.word-section[aria-current="page"]')?.textContent).toBe('今日背词')
     );
     expect(
-      document.querySelector('.study-mode-btn.is-active')?.textContent
+      document.querySelector('.study-mode-label')?.textContent
     ).toContain('今日复习');
     expect(mocks.stopSpeaking).toHaveBeenCalled();
     await vi.waitFor(() => expect(text()).toContain('词本里还没有单词'));

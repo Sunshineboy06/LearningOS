@@ -20,7 +20,7 @@ export interface LiquidOptions {
 }
 
 export function liquidSupported(): boolean {
-  return false;
+  return typeof CSS !== 'undefined' && (CSS.supports?.('backdrop-filter', 'blur(1px)') || CSS.supports?.('-webkit-backdrop-filter', 'blur(1px)')) === true;
 }
 
 function reducedMotion(): boolean {
@@ -29,7 +29,8 @@ function reducedMotion(): boolean {
 
 export function liquid(node: HTMLElement, initial: LiquidOptions = {}) {
   let opts = initial;
-  node.classList.add('lg', 'lg-fallback');
+  node.classList.add('lg');
+  node.classList.toggle('lg-fallback', !liquidSupported());
 
   let pressed = false;
   let listening = false;

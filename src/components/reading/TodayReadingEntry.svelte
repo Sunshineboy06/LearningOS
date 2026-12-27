@@ -10,6 +10,7 @@
     onOpenBrowser?: (item: BookshelfItem) => void | Promise<void>;
     client?: Pick<BookshelfClient, 'getDaily' | 'refresh'>;
     autoCheck?: boolean;
+    starting?: boolean;
     primaryTaken?: boolean;
   }
 
@@ -19,7 +20,7 @@
     onOpenBrowser,
     client = realBookshelfClient,
     autoCheck = true,
-    primaryTaken = false
+    starting = false, primaryTaken = false
   }: Props = $props();
 
   let daily = $state<BookshelfDaily | null>(null);
@@ -172,6 +173,7 @@
     </div>
   </div>
 
+  {#if !starting}
   <div class="tr-import">
     <div class="tr-import-copy">
       <strong>添加资料</strong>
@@ -185,6 +187,7 @@
       <Icon name="upload" size={14} />添加资料 / 导入
     </button>
   </div>
+  {/if}
 </section>
 
 <style>

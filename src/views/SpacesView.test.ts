@@ -115,3 +115,11 @@ describe('SpacesView course cards and load failure', () => {
     expect(text()).not.toContain('课程加载失败');
   });
 });
+
+it('到期闪卡行动条进入全部课程复习', () => {
+  const onGoCards = vi.fn();
+  app = mount(SpacesView, {target:document.body, props:{onOpenSpace:vi.fn(),onGoCards,cardsDueTotal:7}});
+  flushSync();
+  button(document, '7 张闪卡到期').click();
+  expect(onGoCards).toHaveBeenCalledWith();
+});

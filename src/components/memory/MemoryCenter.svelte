@@ -1216,7 +1216,7 @@
     {/if}
 
     <div class="mc-bar">
-      <div class="mc-tabs" role="tablist" aria-label="记忆视图">
+      <div class="mc-tabs chapter-nav" role="tablist" aria-label="记忆视图">
         {#each TABS as item, index (item.key)}
           {@const count = tabCount(item.key)}
           <button
@@ -1879,36 +1879,6 @@
     flex-wrap: wrap;
     padding-bottom: 10px;
     border-bottom: 1px solid color-mix(in srgb, var(--rule) 75%, transparent);
-  }
-  .mc-tabs {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    flex-wrap: wrap;
-  }
-  .mc-tab {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 7px 12px;
-    border: none;
-    border-radius: 9px;
-    background: transparent;
-    color: var(--ink-2);
-    font-size: 14px;
-    font-weight: 500;
-    cursor: pointer;
-    transition: background-color 150ms ease, color 150ms ease;
-  }
-  .mc-tab:hover {
-    background: color-mix(in srgb, var(--ink) 5%, transparent);
-    color: var(--ink);
-  }
-  .mc-tab.is-active {
-    background: var(--glass-fill-hover, rgba(255, 255, 255, 0.86));
-    color: var(--ink);
-    font-weight: 600;
   }
   .tab-count {
     font-size: 11.5px;

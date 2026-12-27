@@ -222,6 +222,7 @@ describe('DOM context helpers', () => {
         <div style="display: none"><button type="button">隐藏按钮</button></div>
       </div>
       <div data-ice-host><button type="button">Ice 内部</button></div>
+      <nav><button type="button" data-ice-entry>呼出 Ice</button></nav>
       <section class="companion"><button type="button">伴学内部</button></section>
       <dialog open><button type="button">确认导入</button></dialog>
     `;
@@ -249,6 +250,7 @@ describe('DOM context helpers', () => {
     expect(byLabel.get('删除')).toMatchObject({ role: 'button', state: '已禁用', disabled: true });
     expect(byLabel.has('隐藏按钮')).toBe(false);
     expect(byLabel.has('Ice 内部')).toBe(false);
+    expect(byLabel.has('呼出 Ice')).toBe(false);
     expect(byLabel.has('伴学内部')).toBe(false);
   });
 

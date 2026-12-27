@@ -25,7 +25,6 @@
   import { aiReady } from '../aiReady';
   import Icon from '../Icon.svelte';
   import Guide from '../Guide.svelte';
-  import BorderTrail from '../motion/BorderTrail.svelte';
   import SafeMarkdown from '../SafeMarkdown.svelte';
   import VoiceInputButton from '../VoiceInputButton.svelte';
   import { triggerVoiceShortcut } from '../voiceShortcut';
@@ -248,7 +247,7 @@
         </div>
       </header>
       {#if current.layer === 'raw'}
-        <p class="v-hint promote-hint">从问答存进知识库的内容先放在「待整理」；确认有用后再整理为知识。可以先点「编辑」修改标题和正文。</p>
+        <details class="v-hint promote-hint"><summary>怎么整理问答笔记？</summary>从问答存进知识库的内容先放在「待整理」；确认有用后再整理为知识。</details>
       {/if}
       {#if error}<p class="alert alert-error" role="alert">{error}</p>{/if}
       {#if notice}<p class="v-hint" role="status">{notice}</p>{/if}
@@ -299,7 +298,7 @@
     只收沉淀下来的东西：原始对话自动留存；「小结」由你按需生成；正式的「知识」要经你确认，AI 只能在后面追加，不会改你写的内容。
     全部是开放的 Markdown + LaTeX，可以导出到 Obsidian。
   </p>
-  <p class="v-hint promote-hint">从问答存进知识库的内容先放在「待整理」；确认有用后再整理为知识。</p>
+  <details class="v-hint promote-hint"><summary>怎么整理问答笔记？</summary>从问答存进知识库的内容先放在「待整理」；确认有用后再整理为知识。</details>
   <div class="toolbar" data-tour="notes-toolbar">
     <input class="v-input search" type="search" bind:value={query} placeholder="搜笔记" aria-label="搜索笔记" />
     <select class="v-input narrow" bind:value={spaceFilter} aria-label="按课程筛选">
@@ -332,7 +331,7 @@
       <ul class="v-list">
         {#each proposals as p (p.id)}
           <li class="proposal">
-            <BorderTrail class="proposal-trail" active={true} radius="12px" label="待确认补充">
+            <div class="proposal-trail" role="group" aria-label="待确认补充">
             <div class="proposal-head">
               <strong>{p.noteId ? `补充到《${titleOf[p.noteId] ?? p.title}》` : `新建《${p.title}》`}</strong>
               <span class="spacer"></span>
@@ -340,7 +339,7 @@
               <button type="button" class="btn btn-sm btn-ghost" onclick={() => dismissNoteProposal(p.id)}>不要</button>
             </div>
             <div class="preview small"><SafeMarkdown source={p.appendMarkdown} compact={true} diagrams={true} /></div>
-            </BorderTrail>
+            </div>
           </li>
         {/each}
       </ul>

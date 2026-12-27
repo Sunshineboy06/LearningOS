@@ -30,7 +30,6 @@
     shapeEntry
   } from '../components/english/dictionary/senses';
   import LearnerExtension from '../components/english/dictionary/LearnerExtension.svelte';
-  import BorderTrail from '../components/motion/BorderTrail.svelte';
   import Tilt from '../components/motion/Tilt.svelte';
   import { openWordInCoach } from '../components/english/coach/handoff';
 
@@ -304,7 +303,7 @@
       {:else if currentWord}
     {#key `${currentWord.word}-${cardKey}`}
       <Tilt class="review-tilt" maxTilt={4} label="当前复习词卡">
-      <BorderTrail class="review-trail" active={!revealed} radius="4px 16px 16px 16px" label="当前复习卡片">
+      <div class="review-trail" role="group" aria-label="当前复习卡片">
       <section class="review-card" aria-label="复习卡片" data-tour="vocab-review-card">
         <div class="card-top">
           <div class="word-title-row">
@@ -454,7 +453,7 @@
           </div>
         {/if}
       </section>
-      </BorderTrail>
+      </div>
       </Tilt>
     {/key}
       {/if}

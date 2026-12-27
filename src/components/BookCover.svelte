@@ -282,7 +282,6 @@
     font-weight: 700;
     letter-spacing: 0.12em;
     color: #007fa8;
-    text-transform: uppercase;
   }
 
   .file-loading-title {

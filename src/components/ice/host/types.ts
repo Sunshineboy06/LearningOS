@@ -45,17 +45,6 @@ export interface IceAuthorizationRequest {
   params: Record<string, unknown>;
 }
 
-/** Context passed to a custom Ice orb visual when the caller provides a visual snippet. */
-export interface IceOrbVisualProps {
-  phase: 'idle' | 'running' | 'done' | 'error';
-  open: boolean;
-  dragging: boolean;
-  side: 'left' | 'right';
-  stepLabel: string;
-  stepIndex: number;
-  stepCount: number;
-}
-
 export type IceAuthorizationDecision =
   | { approved: true; scope: 'once' | 'session'; choice?: string }
   | { approved: false; message?: string };

@@ -3135,7 +3135,7 @@ export interface IceDeskSnapshot {
   /** Recent top-level conversations for the quick panel history list. */
   history?: Array<{ id: string; title: string; updatedAt: number }>;
   /** Earlier messages of the selected conversation, before any active turn. */
-  messages?: Array<{ id: string; role: 'user' | 'assistant'; content: string; createdAt: number }>;
+  messages?: Array<{ id: string; role: 'user' | 'assistant'; content: string; createdAt: number; status?: ChatTurnStatus }>;
 }
 export type IceDeskPatch =
   | { epoch: number; seq: number; kind: 'snapshot'; snapshot: IceDeskSnapshot }

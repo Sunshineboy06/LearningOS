@@ -45,6 +45,7 @@ function register(name: Name, title: string, signature = '', write = false, effe
     if (key === 'action' && name === 'browser.navigate') properties[key] = { type: 'string', enum: ['back', 'forward', 'reload'] };
     if (key === 'direction' && name === 'browser.scroll') properties[key] = { type: 'string', enum: ['up', 'down', 'top', 'bottom'] };
     if (key === 'section' && name === 'nav.open_reading') properties[key] = { type: 'string', enum: ['daily', 'shelf', 'discover', 'import'] };
+    if (key === 'target' && name === 'library.move_to_folder') properties[key] = { type: 'string', enum: ['english', 'unfiled'] };
   }
   catalog.set(name, {
     name, title, description: title, group: name.split('.')[0] as IceCapability['group'],
@@ -136,8 +137,11 @@ register('plan.update_task', '修改学习任务标题、截止日期或状态',
 register('plan.cancel_task', '取消学习任务', 'spaceId? taskId', true);
 register('english.handoff_to_coach', '创建英语精读会话并打开', 'title text', true, ['navigate']);
 register('english.list_coach_sessions', '英语会话目录');
-register('library.import', '把正文保存到应用资料库/课程资料；Markdown 自动按渲染资料保存', 'title text spaceId? courseName?', true);
-register('library.save_markdown', '把整理好的 Markdown 或 HTML 直接保存到资料库/课程资料（可按课程名归入课程，打开即渲染排版，不需要手动复制）', 'title? markdown? html? workspacePath? format? spaceId? courseName? source? open?', true);
+register('library.import', '把正文保存到应用资料库/课程资料/阅读书架文件夹；Markdown 自动按渲染资料保存', 'title text spaceId? courseName? folderId? folderName?', true);
+register('library.save_markdown', '把整理好的 Markdown 或 HTML 直接保存到资料库、课程资料或阅读书架文件夹（打开即渲染排版，不需要手动复制）', 'title? markdown? html? workspacePath? format? spaceId? courseName? folderId? folderName? source? open?', true);
+register('library.list_folders', '列出阅读区书架的全部文件夹（课程文件夹、英语资料与自定义文件夹及各自资料数）');
+register('library.create_folder', '在阅读区书架新建自定义分类文件夹（同名则直接返回已有文件夹）', 'name', true);
+register('library.move_to_folder', '把资料放入阅读区书架的指定文件夹（支持自定义文件夹 folderId/folderName，没有时自动新建；也支持课程 spaceId/courseName、英语资料 target="english" 或移回根目录 target="unfiled"）', 'articleId folderId? folderName? spaceId? courseName? target?', true);
 register('library.read_article', '分页读取应用内资料或课程资料正文（供读取后生成总结/讲义/模拟题）', 'articleId offset? limit?');
 register('library.search_articles', '在应用资料库/课程资料中搜索关键词', 'query spaceId? limit?');
 register('library.import_url', '从网页链接导入文章到阅读空间', 'url title?', true);
@@ -287,7 +291,7 @@ const AUTO_ENABLE_RULES: ReadonlyArray<{ pattern: RegExp; groups?: readonly stri
   { pattern: /打开|进入|跳到|跳转|前往|切到|切换到|回到|导航|定位到|页面|界面|首页/, groups: ['nav'] },
   { pattern: /高亮|滚动|点击|勾选|聚焦/, groups: ['ui'] },
   { pattern: /安装|依赖|npm|pip/, groups: ['deps'] },
-  { pattern: /资料|文章|文献|阅读|导入|资料库|教材|电子书|找书|搜书|zlib|zlibrary/, groups: ['library'] },
+  { pattern: /资料|文章|文献|阅读|导入|资料库|教材|电子书|找书|搜书|zlib|zlibrary|文件夹|书架|分类/, groups: ['library'] },
   { pattern: /浏览器|网页|网址|链接|网站|视频|上网|联网|网上搜|百度|谷歌|必应|维基/, names: ['library.search_books', 'library.open_in_browser', 'library.open_browser', 'browser.read', 'browser.click', 'browser.fill', 'browser.navigate', 'browser.find', 'browser.scroll', 'browser.close'] },
   { pattern: /后台任务|定时任务|后台执行|稍后执行|到点|预约任务|定时执行|过.{1,4}(?:分钟|小时)|每天.{0,8}(?:帮|执行|整理|提醒)/, groups: ['background'] },
   { pattern: /笔记|知识库/, groups: ['notes'] },
@@ -342,7 +346,7 @@ const GROUP_KEYWORDS: Record<string, readonly string[]> = {
   footprints: ['足迹', '提问记录', '我问过', '之前问', '历史问题', '问题库'],
   bookshelf: ['推送', '每日', '周刊', '外刊', '资讯', '书架', '订阅'],
   settings: ['设置', '配置', '主题', '服务商', '账号', '登录', '版本', '升级', '记忆开关'],
-  library: ['资料', '文章', '文献', '阅读', '导入', '资料库', '教材', '电子书', '找书', '搜书', 'zlib', 'zlibrary', '网页', '网址', '链接', '网站', '视频', '浏览器'],
+  library: ['资料', '文章', '文献', '阅读', '导入', '资料库', '教材', '电子书', '找书', '搜书', 'zlib', 'zlibrary', '网页', '网址', '链接', '网站', '视频', '浏览器', '文件夹', '书架', '分类'],
   browser: ['浏览器', '网页', '页面', '点击', '填写', '输入框', '下拉', '滚动', '链接', '网址', '视频', '关闭', '上网', '联网'],
   background: ['后台任务', '定时任务', '定时', '后台', '稍后', '到点', '预约'],
   files: ['文件', '工作区', 'pdf', '导出', '讲义', '文档', '报告', '手册', '提纲', '排版', '重排', '乱码', 'markdown', 'html', '模板'],
@@ -384,7 +388,7 @@ function chineseBigrams(text: string): string[] {
 const PAGE_CAPABILITY_NAMES: Partial<Record<IcePageContext['page'], readonly string[]>> = {
   review: ['review.get_due', 'review.list_flashcards', 'review.create_flashcard', 'review.update_flashcard', 'review.delete_flashcard', 'nav.open_review'],
   words: ['vocab.list_books', 'vocab.today', 'vocab.add_book', 'vocab.remove_book', 'vocab.set_active_book', 'vocab.set_daily_new', 'vocab.learn_word', 'vocab.set_memorized', 'dictionary.lookup', 'dictionary.list_wordbooks', 'nav.open_words'],
-  reading: ['bookshelf.get_daily', 'bookshelf.discover', 'bookshelf.get_settings', 'bookshelf.set_settings', 'bookshelf.refresh', 'bookshelf.import_url', 'bookshelf.remove', 'library.search_books', 'library.open_in_browser', 'browser.read', 'browser.click', 'browser.fill', 'browser.navigate', 'browser.find', 'browser.scroll', 'nav.open_reading'],
+  reading: ['bookshelf.get_daily', 'bookshelf.discover', 'bookshelf.get_settings', 'bookshelf.set_settings', 'bookshelf.refresh', 'bookshelf.import_url', 'bookshelf.remove', 'library.list_articles', 'library.list_folders', 'library.create_folder', 'library.move_to_folder', 'library.search_books', 'library.open_in_browser', 'browser.read', 'browser.click', 'browser.fill', 'browser.navigate', 'browser.find', 'browser.scroll', 'nav.open_reading'],
   english: ['english.list_coach_sessions', 'english.handoff_to_coach', 'english.open_coach', 'vocab.list_books', 'vocab.today', 'vocab.learn_word', 'vocab.set_memorized', 'nav.open_english_coach'],
   exam: ['exam.list_plans', 'exam.get_plan', 'exam.get_overview', 'exam.get_drill', 'exam.create_plan', 'exam.update_plan', 'exam.generate_outline', 'exam.save_outline', 'exam.create_questions', 'wrongs.list', 'wrongs.add', 'wrongs.resolve', 'nav.open_exam'],
   footprints: ['footprints.list_inquiries', 'footprints.search', 'memory.list', 'memory.search', 'notes.search', 'notes.get', 'trash.list', 'nav.open_footprints'],

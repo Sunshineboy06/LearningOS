@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { complete, streamComplete, explainInContext, setAiSettings, testAiConnection } from './ai';
+import { complete, streamComplete, explainInContext, parseAiJson, setAiSettings, testAiConnection } from './ai';
 import * as aiProviders from './ai-providers';
 import { withImages } from './study-ai';
 import { AiError } from './types';
@@ -220,5 +220,15 @@ describe('AI completions', () => {
     await result;
     expect(caller.signal.aborted).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('extracts JSON objects from fenced blocks, think tags, and surrounding prose while rejecting non-objects', () => {
+    expect(parseAiJson('{"ok":true}')).toEqual({ ok: true });
+    expect(parseAiJson('好的，结果如下：\n```json\n{"meaning":"巩固"}\n```\n请查收')).toEqual({ meaning: '巩固' });
+    expect(parseAiJson('<think>reasoning {not json}</think>\n{"exercises":[1,2]}')).toEqual({ exercises: [1, 2] });
+    expect(parseAiJson('Here is JSON: {"note":"brace } in string","ok":1} thanks.')).toEqual({ note: 'brace } in string', ok: 1 });
+    expect(parseAiJson('[1, 2, 3]')).toBeUndefined();
+    expect(parseAiJson('not JSON')).toBeUndefined();
+    expect(parseAiJson('broken {')).toBeUndefined();
   });
 });

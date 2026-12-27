@@ -46,7 +46,7 @@ export function isCompanionShortcut(e: KeyboardEvent): boolean {
 }
 
 // Page-embedded companions register a small controller so the root Ice host can keep only
-// one chat surface open at a time and stay folded as the orb while AI is working.
+// one chat surface open at a time and stay folded while AI is working.
 export interface CompanionPanelControl {
   isOpen: () => boolean;
   setOpen: (open: boolean) => void;

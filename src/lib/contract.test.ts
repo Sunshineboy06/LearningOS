@@ -138,7 +138,11 @@ const FUNCTIONS = [
   'formatBackgroundRecurrenceLabel', 'startIceBackgroundRunner', 'tickIceBackgroundTasks',
   'listIceTasks', 'getIceTask', 'revalidateIceTask', 'cancelIceTask', 'dismissIceTask', 'onIceTasksChanged',
   // Ice document format choice
-  'explicitDocumentFormats', 'recommendDocumentFormat'
+  'explicitDocumentFormats', 'recommendDocumentFormat',
+  // Reading shelf folders
+  'courseFolderId', 'courseSpaceIdFromFolder', 'sanitizeFolderName', 'readShelfFolderState',
+  'writeShelfFolderState', 'createCustomFolder', 'renameCustomFolder', 'deleteCustomFolder',
+  'assignArticleToCustomFolder', 'classifyShelfArticle', 'customFolderForArticle', 'onReadingFoldersChanged', 'createShelfCourse', 'moveShelfArticle', 'convertShelfFolder'
 ] as const;
 
 describe('public contract', () => {

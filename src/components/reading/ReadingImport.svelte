@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import {
-    bookmarkletSource,
+    listSpaces, type StudySpace, bookmarkletSource,
     createArticle,
     importFile,
     importFromUrl,
@@ -10,7 +10,7 @@
   } from '../../lib';
   import Icon from '../Icon.svelte';
   import {
-    ENGLISH_FOLDER_ID,
+    ENGLISH_FOLDER_ID, courseFolderId, courseSpaceIdFromFolder, COURSE_UNFILED_FOLDER_ID,
     assignArticleToCustomFolder,
     createCustomFolder,
     readShelfFolderState,
@@ -22,7 +22,9 @@
   const NEW_FOLDER = '__new';
 
   interface ImportTarget {
-    importNamespace: 'reading' | 'english';
+    importNamespace?: 'reading' | 'english';
+    spaceId?: string;
+    sourceType?: 'article' | 'notes';
     folderState?: ShelfFolderState;
     folderId?: string;
     createdFolder?: boolean;
@@ -34,11 +36,8 @@
     onPreloadSettings?: () => void;
     onGoReview?: () => void;
     onPreloadReview?: () => void;
+    initialFolder?: string | null;
     namespace?: 'reading' | 'english';
-    /** Increment to open the file picker after this panel mounts (or from its header button). */
-    pickFileSignal?: number;
-    /** Called once the picker request above has been handled, so it is never replayed on remount. */
-    onPickFileHandled?: () => void;
   }
 
   let {
@@ -47,9 +46,7 @@
     onPreloadSettings,
     onGoReview,
     onPreloadReview,
-    namespace = 'reading',
-    pickFileSignal = 0,
-    onPickFileHandled
+    initialFolder, namespace = 'reading',
   }: Props = $props();
 
   let quickInput = $state('');
@@ -60,9 +57,9 @@
   let importStatus = $state('');
   let importError = $state('');
   let fileInputEl = $state<HTMLInputElement | null>(null);
-  let lastPickSignal = 0;
   let showImportHint = $state(false);
-  let folderChoice = $state<string>(untrack(() => namespace === 'english' ? ENGLISH_FOLDER_ID : ''));
+  let spaces = $state<StudySpace[]>([]);
+  let folderChoice = $state<string>(untrack(() => initialFolder ?? (namespace === 'english' ? ENGLISH_FOLDER_ID : '')));
   let newFolderName = $state('');
   let folderState = $state<ShelfFolderState>({ folders: [], assignments: {} });
   let syncedNamespace = untrack(() => namespace);
@@ -75,6 +72,8 @@
   });
 
   let folderHint = $derived.by(() => {
+    const course = spaces.find(s => courseFolderId(s.id) === folderChoice);
+    if (course) return `同步到课程「${course.name}」和阅读书架`;
     if (folderChoice === NEW_FOLDER) return '导入时创建新文件夹并归入';
     if (folderChoice === ENGLISH_FOLDER_ID) return '导入到书架「英语资料」文件夹';
     if (folderChoice) {
@@ -120,12 +119,16 @@
       return { target: { importNamespace: 'english' } };
     }
     if (folderChoice) {
-      if (state.folders.some((folder) => folder.id === folderChoice)) {
+      const spaceId = courseSpaceIdFromFolder(folderChoice);
+      if (spaceId && spaces.some(s => s.id === spaceId)) return { target: { spaceId } };
+      if (folderChoice === COURSE_UNFILED_FOLDER_ID) return { target: {sourceType: 'notes'} };
+      const folder = state.folders.find(f => f.id === folderChoice);
+      if (folder) {
         return {
-          target: { importNamespace: 'reading', folderState: state, folderId: folderChoice }
+          target: { importNamespace: folder.purpose === 'english' ? 'english' : 'reading', folderState: state, folderId: folderChoice }
         };
       }
-      folderChoice = '';
+      return { error: '文件夹不可用，请重新选择' };
     }
     return { target: { importNamespace: 'reading' } };
   }
@@ -133,8 +136,8 @@
   function commitImportTarget(target: ImportTarget, articleId: string) {
     if (!target.folderId || !target.folderState) return;
     const next = assignArticleToCustomFolder(target.folderState, articleId, target.folderId);
+    if (!writeShelfFolderState(next)) throw new Error('资料已导入书架，但无法保存文件夹归属，请检查本地存储空间');
     folderState = next;
-    writeShelfFolderState(next);
     if (target.createdFolder) {
       folderChoice = target.folderId;
       newFolderName = '';
@@ -143,6 +146,7 @@
 
   onMount(() => {
     refreshFolderState();
+    void listSpaces({includeArchived:true}).then(list => spaces = list).catch(() => importError = '课程读取失败');
     try {
       if (!localStorage.getItem(IMPORT_HINT_KEY)) {
         showImportHint = true;
@@ -163,18 +167,6 @@
     }
   }
 
-  $effect(() => {
-    const token = pickFileSignal;
-    if (token === lastPickSignal) return;
-    const input = fileInputEl;
-    if (!input) return;
-    lastPickSignal = token;
-    if (token > 0) {
-      input.click();
-      onPickFileHandled?.();
-    }
-  });
-
   const desktop = isDesktopShell();
   let webUrl = $state('');
   let webImporting = $state(false);
@@ -192,7 +184,12 @@
       .map((paragraph) => ({ type: 'p' as const, text: paragraph }));
   }
 
-  async function createReadingText(rawText: string, title: string, importNamespace: 'reading' | 'english') {
+  function importOptions(target: ImportTarget) {
+    if (target.spaceId) return {spaceId: target.spaceId};
+    return {readingNamespace: target.importNamespace, sourceType: target.sourceType ?? 'article' as const};
+  }
+
+  async function createReadingText(rawText: string, title: string, target: ImportTarget) {
     const blocks = textToBlocks(rawText);
     if (blocks.length === 0) throw new Error('请先粘贴要阅读的正文，或选择文件导入。');
     const firstLine = blocks[0].text.slice(0, 60);
@@ -200,7 +197,7 @@
       title: title.trim() || firstLine || '未命名资料',
       kind: 'text',
       blocks,
-      readingNamespace: importNamespace
+      ...importOptions(target)
     });
   }
 
@@ -231,7 +228,7 @@
       const article = await createReadingText(
         rawText,
         showAdvancedImport ? pasteTitle : '',
-        target.importNamespace
+        target
       );
       commitImportTarget(target, article.id);
       quickInput = '';
@@ -260,7 +257,7 @@
     const isPdf = file.name.toLowerCase().endsWith('.pdf');
     importStatus = isPdf ? `正在解析 PDF「${file.name}」…` : `正在导入「${file.name}」…`;
     try {
-      const article = await importFile(file, { readingNamespace: target.importNamespace });
+      const article = await importFile(file, importOptions(target));
       commitImportTarget(target, article.id);
       onOpenArticle(article.id, article.lastPage);
     } catch (err) {
@@ -294,7 +291,7 @@
     webImporting = true;
     importStatus = '正在读取链接…';
     try {
-      const article = await importFromUrl(url, { readingNamespace: target.importNamespace });
+      const article = await importFromUrl(url, importOptions(target));
       commitImportTarget(target, article.id);
       webUrl = '';
       onOpenArticle(article.id);
@@ -348,6 +345,8 @@
       disabled={importing}
     >
       <option value="">未分类</option>
+      {#each spaces as space}<option value={courseFolderId(space.id)}>课程 · {space.name}</option>{/each}
+      {#if initialFolder === COURSE_UNFILED_FOLDER_ID}<option value={COURSE_UNFILED_FOLDER_ID}>未归属课程</option>{/if}
       <option value={ENGLISH_FOLDER_ID}>英语资料</option>
       {#each folderState.folders as folder (folder.id)}
         <option value={folder.id}>{folder.name}</option>
@@ -566,7 +565,7 @@
   </form>
 
   <p class="import-note">
-    课程课件请到 <a href="#/spaces">课程空间</a> 导入，会自动归入书架里对应课程的文件夹；上方可选择分类文件夹，新文件夹会随导入创建。英语阅读材料导入后可归入书架「<a href="#/reading?tab=shelf&folder=english">英语资料</a>」文件夹。
+    选择课程后，资料会同时出现在课程页与阅读书架。
   </p>
 </section>
 
@@ -927,9 +926,6 @@
     overflow-wrap: anywhere;
   }
 
-  .import-note a {
-    color: var(--green-700);
-  }
 
   @media (max-width: 719px) {
     .import-head h2 {

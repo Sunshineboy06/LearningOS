@@ -16,21 +16,24 @@
     setIceDeskHidden,
     setIceDeskPetScale
   } from '../components/ice/desk/deskTauri';
+  import {
+    PET_SCALE_DEFAULT,
+    PET_SCALE_MAX,
+    PET_SCALE_MIN,
+    PET_SCALE_STEP,
+    formatPetScalePercent,
+    normalizePetScale
+  } from '../components/ice/desk/petScale';
 
   const desktopApp = isDesktopShell();
   const choices = Object.keys(generalSkins) as Choice[];
 
-  const PET_SCALE_OPTIONS = [
-    { value: 0.75, label: '小' },
-    { value: 1, label: '标准' },
-    { value: 1.25, label: '大' },
-    { value: 1.5, label: '特大' }
-  ] as const;
-
   let visible = $state(desktopApp);
-  let petScale = $state(1);
+  let petScale = $state(PET_SCALE_DEFAULT);
   let busy = $state(false);
   let scaleBusy = $state(false);
+  let scaleTimer: ReturnType<typeof setTimeout> | undefined;
+  let pendingScale: number | null = null;
   let toggleError = $state('');
   let prefs = $state(preferences());
   let skinSaveFailed = $state(false);
@@ -51,8 +54,8 @@
     const applyDeskState = (state: { hidden: boolean; petScale?: number }) => {
       if (!alive) return;
       visible = !state.hidden;
-      if (typeof state.petScale === 'number' && Number.isFinite(state.petScale)) {
-        petScale = state.petScale;
+      if (typeof state.petScale === 'number' && Number.isFinite(state.petScale) && pendingScale === null && !scaleBusy) {
+        petScale = normalizePetScale(state.petScale);
       }
     };
 
@@ -69,6 +72,10 @@
 
     return () => {
       alive = false;
+      if (scaleTimer) {
+        clearTimeout(scaleTimer);
+        scaleTimer = undefined;
+      }
       stopWatching();
       unsubscribe();
     };
@@ -89,19 +96,47 @@
     }
   }
 
-  async function handleScaleChange(scale: number) {
-    if (!desktopApp || scaleBusy || petScale === scale) return;
-    const previous = petScale;
-    petScale = scale;
+  let pendingPersist = true;
+
+  async function flushScaleChange() {
+    if (!desktopApp || scaleBusy || pendingScale === null) return;
+    const target = pendingScale;
+    const persist = pendingPersist;
+    pendingScale = null;
     scaleBusy = true;
     try {
-      const state = await setIceDeskPetScale(scale);
-      petScale = typeof state.petScale === 'number' && Number.isFinite(state.petScale) ? state.petScale : scale;
+      const state = persist
+        ? await setIceDeskPetScale(target, { persist: true })
+        : await setIceDeskPetScale(target, { windowScale: PET_SCALE_MAX, persist: false });
+      if (pendingScale === null && typeof state.petScale === 'number' && Number.isFinite(state.petScale)) {
+        petScale = normalizePetScale(state.petScale);
+      }
     } catch {
-      petScale = previous;
+      // Keep current slider position; next sync or adjustment recovers.
     } finally {
       scaleBusy = false;
+      if (pendingScale !== null) void flushScaleChange();
     }
+  }
+
+  function handleScaleInput(scale: number, immediate = false) {
+    if (!desktopApp) return;
+    const next = normalizePetScale(scale);
+    petScale = next;
+    pendingScale = next;
+    pendingPersist = immediate;
+    if (scaleTimer) {
+      clearTimeout(scaleTimer);
+      scaleTimer = undefined;
+    }
+    if (immediate) {
+      void flushScaleChange();
+      return;
+    }
+    scaleTimer = setTimeout(() => {
+      scaleTimer = undefined;
+      void flushScaleChange();
+    }, 16);
   }
 
   let performanceSkin = $state<Choice | null>(null);
@@ -183,15 +218,31 @@
         {/if}
         {#if desktopApp}
           <div class="scale-row">
-            <span>显示大小</span>
-            <div class="scale-group" role="group" aria-label="Ice 形象大小">
-              {#each PET_SCALE_OPTIONS as opt (opt.value)}
-                <button type="button" class="scale-chip"
-                  aria-pressed={Math.abs(petScale - opt.value) < 0.01}
-                  disabled={scaleBusy} onclick={() => void handleScaleChange(opt.value)}>
-                  {opt.label}
-                </button>
-              {/each}
+            <div class="scale-meta">
+              <label for="ice-appearance-scale">显示大小</label>
+              <span class="scale-hint">桌宠上按住 Ctrl + 滚轮也可线性调节</span>
+            </div>
+            <div class="scale-control">
+              <input
+                id="ice-appearance-scale"
+                class="scale-slider"
+                type="range"
+                min={PET_SCALE_MIN}
+                max={PET_SCALE_MAX}
+                step={PET_SCALE_STEP}
+                value={petScale}
+                aria-label="Ice 形象大小"
+                aria-valuetext={formatPetScalePercent(petScale)}
+                oninput={(e) => handleScaleInput(Number((e.currentTarget as HTMLInputElement).value))}
+                onchange={(e) => handleScaleInput(Number((e.currentTarget as HTMLInputElement).value), true)}
+              />
+              <span class="scale-value" data-pet-scale-value>{formatPetScalePercent(petScale)}</span>
+              <button
+                type="button"
+                class="scale-reset"
+                disabled={Math.abs(petScale - PET_SCALE_DEFAULT) < 0.005}
+                onclick={() => handleScaleInput(PET_SCALE_DEFAULT, true)}
+              >重置</button>
             </div>
           </div>
         {/if}
@@ -210,7 +261,7 @@
     color: var(--ink);
     padding: 0 clamp(18px, 5%, 72px) 28px;
   }
-  .room { max-width: 1070px; margin-inline: auto; }
+  .room { max-width: var(--content-max); margin-inline: auto; }
   h1, h2, p { margin: 0; }
   .topline, footer, .scale-row {
     display: flex;
@@ -221,7 +272,7 @@
   }
   .topline { margin-bottom: 20px; }
   h1, .desk-state { display: flex; align-items: center; gap: 13px; }
-  h1 { font-size: 20px; font-weight: 720; letter-spacing: -.4px; }
+  h1 { font-size: var(--page-title-size); font-weight: 720; letter-spacing: -.4px; }
   .ice-cube {
     width: 27px;
     height: 27px;
@@ -348,16 +399,19 @@
     border-radius: 50%;
   }
   .scale-row { padding-top: 20px; border-top: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); font-size: 15px; font-weight: 650; }
-  .scale-group { display: flex; gap: 6px; }
-  .scale-chip { background: var(--glass-fill); border-radius: 22px; font-size: 14px; font-weight: 500; padding: 9px clamp(12px,1.55cqw,18px); }
-  .scale-chip[aria-pressed="true"] { background: var(--accent); color: light-dark(white, #112749); }
-  .scale-chip:disabled { cursor: wait; }
+  .scale-meta { display: flex; flex-direction: column; gap: 2px; }
+  .scale-hint { font-size: 12px; font-weight: 450; color: var(--ink-2); }
+  .scale-control { display: flex; align-items: center; gap: 10px; flex: 1 1 220px; max-width: 320px; }
+  .scale-slider { flex: 1; accent-color: var(--accent); cursor: pointer; }
+  .scale-value { min-width: 44px; text-align: right; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+  .scale-reset { background: var(--glass-fill); border-radius: 16px; font-size: 12.5px; font-weight: 500; padding: 5px 11px; color: var(--ink-2); }
+  .scale-reset:disabled { opacity: 0.45; cursor: default; }
   button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
   .inline-alert { margin-block: 8px; font-size: 14px; color: light-dark(#9f2936,#ffaebb); }
   footer { color: var(--ink-2); margin-top: 17px; padding-inline: 8px; font-size: 13px; }
   @media (hover:hover) and (prefers-reduced-motion:no-preference) {
-    .skin-card, .scale-chip { transition: transform .18s ease; }
-    .skin-card:hover, .scale-chip:enabled:hover { transform: translateY(-2px); }
+    .skin-card, .scale-reset { transition: transform .18s ease; }
+    .skin-card:hover, .scale-reset:enabled:hover { transform: translateY(-2px); }
   }
   @container (max-width: 730px) {
     .wardrobe { grid-template-columns: minmax(0,1fr); }
@@ -369,8 +423,7 @@
     .skin-card img { height: 80px; }
     .skin-badge { width: 17px; height: 17px; top: 6px; right: 6px; }
     .skin-name { font-size: 13px; }
-    .scale-group { flex: 1; }
-    .scale-chip { flex: 1; white-space: nowrap; }
+    .scale-control { max-width: none; width: 100%; }
     footer { font-size: 12px; padding: 0; }
   }
   @media (max-width: 800px) {

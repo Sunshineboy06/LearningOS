@@ -378,7 +378,7 @@
 </script>
 
 {#snippet windowTabs()}
-  <div class="window-tabs" role="group" aria-label="统计时间窗口">
+  <div class="window-tabs chapter-nav" role="group" aria-label="统计时间窗口">
     {#each WINDOWS as w (w.days)}
       <button
         type="button"
@@ -1027,7 +1027,7 @@
 
 <style>
   .page {
-    max-width: var(--content-max, 1680px);
+    max-width: var(--content-wide);
     width: 100%;
     margin: 0 auto;
     padding: 28px var(--page-gutter, 48px) 72px;
@@ -1144,36 +1144,9 @@
     flex-wrap: wrap;
   }
 
-  .window-tabs {
-    display: inline-flex;
-    padding: 3px;
-    border-radius: 10px;
-    background: var(--paper-2);
-    border: 1px solid var(--rule);
-    gap: 2px;
-  }
 
-  .window-btn {
-    padding: 6px 12px;
-    border-radius: 7px;
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--ink-2);
-    transition:
-      background-color var(--duration-fast) ease,
-      color var(--duration-fast) ease;
-  }
 
-  .window-btn:hover {
-    color: var(--ink);
-  }
 
-  .window-btn.is-active {
-    background: var(--card);
-    color: var(--green-800);
-    font-weight: 600;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
-  }
 
   .block-gap {
     margin-bottom: 4px;

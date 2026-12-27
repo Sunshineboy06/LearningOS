@@ -35,7 +35,7 @@
     },
     notes: {
       title: '知识库',
-      sub: '已经沉淀下来的笔记与总结，随时可回溯出处或自由编辑。'
+      sub: '整理学习笔记，随时回看出处。'
     },
     timeline: {
       title: '时间线',
@@ -153,7 +153,7 @@
 
 <style>
   .footprints {
-    max-width: 960px;
+    max-width: var(--content-document);
   }
   .footprints-head {
     display: flex;

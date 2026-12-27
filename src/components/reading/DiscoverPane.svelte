@@ -152,8 +152,6 @@
     </div>
     {#if standalone}
       <a class="btn btn-sm" href="#/reading?tab=daily">回到阅读空间</a>
-    {:else}
-      <a class="btn btn-sm" href="#/sites">完整发现页</a>
     {/if}
   </header>
 

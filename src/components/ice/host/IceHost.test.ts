@@ -42,7 +42,7 @@ interface MountOptions {
   ignoreNavigation?: boolean;
   navigateDelayMs?: number;
   pending?: string;
-  hideOrb?: boolean;
+  hideEntry?: boolean;
   keyboard?: boolean;
   loadPanel?: () => Promise<PanelModule>;
 }
@@ -62,7 +62,7 @@ function mountHost(options: MountOptions) {
       ignoreNavigation: options.ignoreNavigation ?? false,
       navigateDelayMs: options.navigateDelayMs ?? 0,
       pending: options.pending,
-      hideOrb: options.hideOrb ?? false,
+      hideEntry: options.hideEntry,
       keyboard: options.keyboard ?? true,
       loadPanel: options.loadPanel,
       onNavigateSpy: (hashPath: string) => navigated.push(hashPath),
@@ -80,12 +80,6 @@ function mountHost(options: MountOptions) {
     navigated,
     before
   };
-}
-
-function pointer(type: string, init: Record<string, unknown>): Event {
-  const Ctor: typeof PointerEvent | typeof MouseEvent =
-    typeof PointerEvent !== 'undefined' ? PointerEvent : MouseEvent;
-  return new Ctor(type, { bubbles: true, ...init } as PointerEventInit);
 }
 
 beforeEach(() => {
@@ -288,14 +282,14 @@ describe('root Ice host', () => {
     }
   });
 
-  it('mounts a liquid-glass orb and publishes the reading page context', async () => {
+  it('mounts a navigation entry and publishes the reading page context', async () => {
     const host = mountHost({ initialRoute: { name: 'reading', tab: 'shelf' } });
     await settle();
 
-    const orb = document.querySelector<HTMLButtonElement>('[data-ice-orb]');
-    expect(orb).toBeTruthy();
-    expect(orb!.getAttribute('aria-expanded')).toBe('false');
-    expect(orb!.getAttribute('aria-label')).toContain('Ice');
+    const entry = document.querySelector<HTMLButtonElement>('[data-ice-entry]');
+    expect(entry).toBeTruthy();
+    expect(entry!.getAttribute('aria-expanded')).toBe('false');
+    expect(entry!.getAttribute('aria-label')).toContain('Ice');
     expect(document.querySelector('[data-ice-coach]')).toBeFalsy();
 
     // Core's snapshot keeps the route path and stores the active tab separately.
@@ -318,14 +312,15 @@ describe('root Ice host', () => {
     expect(typeof host.getHandler()).toBe('function');
   });
 
-  it('hides the duplicate orb on desktop while keeping UI effects available', async () => {
+  it('allows omitting the entry on desktop while keeping UI effects available', async () => {
     const host = mountHost({
       initialRoute: { name: 'reading', tab: 'shelf' },
-      hideOrb: true
+      hideEntry: true
     });
     await settle();
 
     expect(document.querySelector('[data-ice-orb]')).toBeFalsy();
+    expect(document.querySelector('[data-ice-entry]')).toBeNull();
     expect(document.querySelector('[data-ice-host]')).toBeTruthy();
     expect(typeof host.getHandler()).toBe('function');
 
@@ -343,18 +338,18 @@ describe('root Ice host', () => {
     mountHost({ initialRoute: { name: 'today' } });
     await settle();
 
-    const orb = document.querySelector<HTMLButtonElement>('[data-ice-orb]')!;
-    orb.click();
+    const entry = document.querySelector<HTMLButtonElement>('[data-ice-entry]')!;
+    entry.click();
     flushSync();
     await waitForElement('[data-panel-stub]');
-    expect(orb.getAttribute('aria-expanded')).toBe('true');
+    expect(entry.getAttribute('aria-expanded')).toBe('true');
     expect(document.querySelector('[data-ice-panel]')!.classList.contains('is-open')).toBe(true);
     expect(document.querySelector('[data-ice-panel]')!.getAttribute('aria-hidden')).toBeNull();
     expect(localStorage.getItem('lo.iceHost.expanded.v1')).toBe('1');
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     flushSync();
-    expect(orb.getAttribute('aria-expanded')).toBe('false');
+    expect(entry.getAttribute('aria-expanded')).toBe('false');
     expect(document.querySelector('[data-ice-panel]')!.classList.contains('is-hidden')).toBe(true);
     expect(document.querySelector('[data-ice-panel]')!.getAttribute('aria-hidden')).toBe('true');
     // The panel stays mounted so the conversation / draft survives collapsing.
@@ -362,19 +357,20 @@ describe('root Ice host', () => {
     expect(localStorage.getItem('lo.iceHost.expanded.v1')).toBe('0');
 
     // The panel's own close button collapses too.
-    orb.click();
+    entry.click();
     flushSync();
     const close = await waitForElement<HTMLButtonElement>('[data-panel-close]');
     close.click();
     flushSync();
-    expect(orb.getAttribute('aria-expanded')).toBe('false');
+    expect(entry.getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('hides both the Ice orb and any duplicate floating Coach entry on the English Coach route', async () => {
+  it('hides both the Ice entry and any duplicate floating Coach entry on the English Coach route', async () => {
     mountHost({ initialRoute: { name: 'english' } });
     await settle();
 
     expect(document.querySelector('[data-ice-orb]')).toBeFalsy();
+    expect(document.querySelector('[data-ice-entry]')).toBeNull();
     expect(document.querySelector('[data-ice-coach]')).toBeFalsy();
     expect(getIcePageContext()).toMatchObject({
       route: '#/english',
@@ -383,24 +379,12 @@ describe('root Ice host', () => {
     });
   });
 
-  it('remembers the draggable orb position and snaps it to the nearest edge', async () => {
+  it('ignores retired position preferences and never creates a floating control', async () => {
+    localStorage.setItem('lo.iceHost.orbPos.v1', '{"side":"left","top":120}');
     mountHost({ initialRoute: { name: 'today' } });
     await settle();
-
-    const orb = document.querySelector<HTMLButtonElement>('[data-ice-orb]')!;
-    const startTop = parseFloat(orb.style.top);
-    orb.dispatchEvent(pointer('pointerdown', { clientX: 900, clientY: 100, button: 0, pointerType: 'mouse' }));
-    orb.dispatchEvent(pointer('pointermove', { clientX: 300, clientY: 220, pointerType: 'mouse' }));
-    orb.dispatchEvent(pointer('pointerup', { clientX: 300, clientY: 220, pointerType: 'mouse' }));
-    flushSync();
-    await settle();
-
-    const stored = JSON.parse(localStorage.getItem('lo.iceHost.orbPos.v1') ?? 'null');
-    expect(stored).toMatchObject({ side: 'left' });
-    expect(stored.top).toBeCloseTo(Math.min(startTop + 120, window.innerHeight - 56 - 12), 0);
-    expect(orb.classList.contains('is-left')).toBe(true);
-    // A drag is not a click: the panel stayed closed.
-    expect(orb.getAttribute('aria-expanded')).toBe('false');
+    expect(document.querySelector('[data-ice-orb]')).toBeNull();
+    expect(document.querySelector('[data-ice-entry]')?.closest('nav')).toBeTruthy();
   });
 
   it('reports open_ice failure when the lazy panel cannot load, then retries successfully', async () => {
@@ -452,8 +436,8 @@ describe('root Ice host', () => {
     const host = mountHost({ initialRoute: { name: 'today' }, loadPanel });
     await settle();
 
-    // Clicking the orb starts loading; an open_ice effect arrives before it finishes.
-    document.querySelector<HTMLButtonElement>('[data-ice-orb]')!.click();
+    // Clicking the entry starts loading; an open_ice effect arrives before it finishes.
+    document.querySelector<HTMLButtonElement>('[data-ice-entry]')!.click();
     flushSync();
     expect(loadPanel).toHaveBeenCalledTimes(1);
     const pending = host.getHandler()({ type: 'open_panel', target: 'open_ice' });
@@ -523,7 +507,7 @@ describe('root Ice host', () => {
     });
     flushSync();
     expect(document.querySelector('[data-ice-step]')!.textContent).toContain('已完成 1 步');
-    expect(document.querySelector('[data-ice-orb]')!.getAttribute('data-step-phase')).toBe('done');
+    expect(document.querySelector('[data-ice-entry]')!.getAttribute('data-step-phase')).toBe('done');
 
     // A second step continues the step count.
     const toast = await handler({ type: 'toast', params: { message: '第二步完成' }, stepLabel: '提示' });
@@ -553,6 +537,7 @@ describe('root Ice host', () => {
     expect(receipt.context).toMatchObject({ page: 'coach', route: '#/english' });
     flushSync();
     expect(document.querySelector('[data-ice-orb]')).toBeFalsy();
+    expect(document.querySelector('[data-ice-entry]')).toBeNull();
     expect(document.querySelector('[data-ice-coach]')).toBeFalsy();
   });
 
@@ -588,24 +573,24 @@ describe('root Ice host', () => {
     expect(host.navigated).toEqual(['/lessons/lesson-1']);
     expect(host.steps.at(-1)).toMatchObject({ phase: 'error', stepLabel: '打开课堂' });
     flushSync();
-    const orb = document.querySelector<HTMLButtonElement>('[data-ice-orb]')!;
-    expect(orb.getAttribute('data-step-phase')).toBe('error');
+    const entry = document.querySelector<HTMLButtonElement>('[data-ice-entry]')!;
+    expect(entry.getAttribute('data-step-phase')).toBe('error');
     const pill = document.querySelector<HTMLButtonElement>('[data-ice-step]')!;
     expect(pill.textContent).toContain('未完成');
     pill.click();
     flushSync();
     await waitForElement('[data-panel-stub]');
-    expect(orb.getAttribute('aria-expanded')).toBe('true');
+    expect(entry.getAttribute('aria-expanded')).toBe('true');
   });
 
   it('collapses the open panel while executing steps without losing the panel instance', async () => {
     const host = mountHost({ initialRoute: { name: 'today' } });
     await settle();
-    const orb = document.querySelector<HTMLButtonElement>('[data-ice-orb]')!;
-    orb.click();
+    const entry = document.querySelector<HTMLButtonElement>('[data-ice-entry]')!;
+    entry.click();
     flushSync();
     await waitForElement('[data-panel-stub]');
-    expect(orb.getAttribute('aria-expanded')).toBe('true');
+    expect(entry.getAttribute('aria-expanded')).toBe('true');
 
     const receipt = await host.getHandler()({
       type: 'navigate',
@@ -619,7 +604,7 @@ describe('root Ice host', () => {
     expect(panel.classList.contains('is-open')).toBe(false);
     expect(panel.classList.contains('is-hidden')).toBe(true);
     expect(document.querySelector('[data-panel-stub]')).toBeTruthy();
-    expect(orb.getAttribute('aria-expanded')).toBe('false');
+    expect(entry.getAttribute('aria-expanded')).toBe('false');
   });
 
   it('keeps the root panel and page companion mutually exclusive', async () => {
@@ -631,16 +616,16 @@ describe('root Ice host', () => {
       setOpen: (next) => (companionOpen = next)
     });
     try {
-      const orb = document.querySelector<HTMLButtonElement>('[data-ice-orb]')!;
-      orb.click();
+      const entry = document.querySelector<HTMLButtonElement>('[data-ice-entry]')!;
+      entry.click();
       flushSync();
       await waitForElement('[data-panel-stub]');
-      expect(orb.getAttribute('aria-expanded')).toBe('true');
+      expect(entry.getAttribute('aria-expanded')).toBe('true');
       expect(companionOpen).toBe(false);
 
       window.dispatchEvent(new CustomEvent('lo:companion-panel', { detail: { open: true } }));
       flushSync();
-      expect(orb.getAttribute('aria-expanded')).toBe('false');
+      expect(entry.getAttribute('aria-expanded')).toBe('false');
       expect(document.querySelector('[data-ice-panel]')!.classList.contains('is-hidden')).toBe(true);
     } finally {
       off();
@@ -656,11 +641,11 @@ describe('root Ice host', () => {
       setOpen: (next) => (companionOpen = next)
     });
     try {
-      const orb = document.querySelector<HTMLButtonElement>('[data-ice-orb]')!;
-      orb.click();
+      const entry = document.querySelector<HTMLButtonElement>('[data-ice-entry]')!;
+      entry.click();
       flushSync();
       await waitForElement('[data-panel-stub]');
-      expect(orb.getAttribute('aria-expanded')).toBe('true');
+      expect(entry.getAttribute('aria-expanded')).toBe('true');
       companionOpen = true;
 
       const receipt = await host.getHandler()({
@@ -672,12 +657,12 @@ describe('root Ice host', () => {
       expect(receipt.ok).toBe(true);
       flushSync();
       expect(companionOpen).toBe(false);
-      expect(orb.getAttribute('aria-expanded')).toBe('false');
+      expect(entry.getAttribute('aria-expanded')).toBe('false');
       expect(document.querySelector('[data-ice-panel]')!.classList.contains('is-hidden')).toBe(true);
       expect(isIceWorking()).toBe(false);
       await new Promise((resolve) => setTimeout(resolve, 1000));
       flushSync();
-      expect(orb.getAttribute('aria-expanded')).toBe('false');
+      expect(entry.getAttribute('aria-expanded')).toBe('false');
     } finally {
       off();
       setIceWorking(false);
@@ -842,10 +827,10 @@ describe('root Ice host', () => {
     expect(await second).toMatchObject({ ok: false, message: '已取消' });
   });
 
-  it('shows the step label and progress ring while running, then a done ring', async () => {
+  it('shows the step label while running and completion in navigation', async () => {
     const host = mountHost({ initialRoute: { name: 'today' }, navigateDelayMs: 150 });
     await settle();
-    const orb = document.querySelector<HTMLButtonElement>('[data-ice-orb]')!;
+    const entry = document.querySelector<HTMLButtonElement>('[data-ice-entry]')!;
 
     const pending = host.getHandler()({
       type: 'navigate',
@@ -855,12 +840,12 @@ describe('root Ice host', () => {
     });
     await vi.waitFor(() => {
       flushSync();
-      expect(orb.getAttribute('data-step-phase')).toBe('running');
+      expect(entry.getAttribute('data-step-phase')).toBe('running');
     });
-    expect(orb.classList.contains('is-navigating')).toBe(true);
-    expect(orb.getAttribute('aria-label')).toContain('第 1 步');
-    expect(orb.getAttribute('aria-label')).toContain('打开课堂');
-    expect(orb.querySelector('.ice-ring-spin')).toBeTruthy();
+    expect(entry.getAttribute('aria-busy')).toBe('true');
+    expect(entry.getAttribute('aria-label')).toContain('第 1 步');
+    expect(entry.getAttribute('aria-label')).toContain('打开课堂');
+    expect(entry.textContent).toContain('打开课堂');
     const pill = document.querySelector('[data-ice-step]');
     expect(pill?.textContent).toContain('打开课堂');
     expect(pill?.textContent).toContain('1');
@@ -868,8 +853,8 @@ describe('root Ice host', () => {
     const receipt = await pending;
     expect(receipt.ok).toBe(true);
     await settle();
-    expect(orb.getAttribute('data-step-phase')).toBe('done');
-    expect(orb.querySelector('.ice-ring-done')).toBeTruthy();
+    expect(entry.getAttribute('data-step-phase')).toBe('done');
+    expect(entry.textContent).toContain('已完成');
   });
 
   it('publishes the current text selection in the page context', async () => {
@@ -915,14 +900,14 @@ describe('root Ice host', () => {
   it('passes the current page entity scope to the root Ice panel', async () => {
     mountHost({ initialRoute: { name: 'space-detail', id: 'space-1', tab: 'notes' } });
     await settle();
-    document.querySelector<HTMLButtonElement>('[data-ice-orb]')!.click();
+    document.querySelector<HTMLButtonElement>('[data-ice-entry]')!.click();
     flushSync();
     const spaceStub = await waitForElement('[data-panel-stub]');
     expect(spaceStub.getAttribute('data-space-id')).toBe('space-1');
 
     mountHost({ initialRoute: { name: 'lesson', id: 'lesson-1' } });
     await settle();
-    document.querySelector<HTMLButtonElement>('[data-ice-orb]')!.click();
+    document.querySelector<HTMLButtonElement>('[data-ice-entry]')!.click();
     flushSync();
     const lessonStub = await waitForElement('[data-panel-stub]');
     expect(lessonStub.getAttribute('data-lesson-id')).toBe('lesson-1');
@@ -949,39 +934,23 @@ describe('root Ice host', () => {
     styleSpy.mockRestore();
   });
 
-  it('suppresses the floating orb when a page companion or reader chat sidebar is open (D-01)', async () => {
+  it('closes the global panel when the lesson companion opens', async () => {
     mountHost({ initialRoute: { name: 'lesson', id: 'l1' } });
     await settle();
-    const orb = document.querySelector<HTMLButtonElement>('[data-ice-orb]')!;
-    expect(orb.hidden).toBe(false);
-
+    const entry = document.querySelector<HTMLButtonElement>('[data-ice-entry]')!;
+    entry.click();
+    await waitForElement('[data-panel-stub]');
     window.dispatchEvent(new CustomEvent('lo:companion-panel', { detail: { open: true } }));
     flushSync();
-    expect(orb.hidden).toBe(true);
-    expect(orb.classList.contains('is-suppressed')).toBe(true);
-
-    window.dispatchEvent(new CustomEvent('lo:companion-panel', { detail: { open: false } }));
-    flushSync();
-    expect(orb.hidden).toBe(false);
-
-    mountHost({ initialRoute: { name: 'read', id: 'a1' } });
-    await settle();
-    const readerOrb = document.querySelector<HTMLButtonElement>('[data-ice-orb]')!;
-    expect(readerOrb.hidden).toBe(false);
-    const readerChat = document.createElement('aside');
-    readerChat.setAttribute('data-tour', 'reader-chat-panel');
-    document.querySelector('.reader-page')!.appendChild(readerChat);
-    window.dispatchEvent(new Event('ice-reader-context'));
-    flushSync();
-    expect(readerOrb.hidden).toBe(true);
-    expect(readerOrb.classList.contains('is-suppressed')).toBe(true);
+    expect(entry.getAttribute('aria-expanded')).toBe('false');
+    expect(document.querySelector('[data-ice-orb]')).toBeNull();
   });
 
   it('keeps the open Ice panel open for lightweight effects and only collapses on navigation or occlusion (D-07)', async () => {
     const host = mountHost({ initialRoute: { name: 'reading' } });
     await settle();
-    const orb = document.querySelector<HTMLButtonElement>('[data-ice-orb]')!;
-    orb.click();
+    const entry = document.querySelector<HTMLButtonElement>('[data-ice-entry]')!;
+    entry.click();
     flushSync();
     await waitForElement('[data-panel-stub]');
     expect(document.querySelector('[data-ice-panel]')!.classList.contains('is-open')).toBe(true);

@@ -108,7 +108,7 @@ function compatibility(text: string): { reply: string; calls: IceToolCall[]; } {
 
 // Not a capability cap: only a last-resort guard against a runaway generator.
 // Repeated or fruitless tools are stopped by the progress guard below so the model can keep going while it makes progress.
-const ICE_FAILSAFE_ROUNDS = 10_000;
+const ICE_FAILSAFE_ROUNDS = 200;
 const ICE_MAX_TOKENS = 32768;
 const ICE_MAX_TOKENS_CAP = 131072;
 const ICE_MAX_LENGTH_RETRIES = 5;
@@ -116,6 +116,7 @@ const ICE_MAX_CONTINUATIONS = 8;
 const MAX_TOOL_CALLS_PER_ROUND = 32;
 const ICE_FINAL_INSTRUCTION = '本轮工具调用已达运行安全上限。请不要再调用任何工具，直接用自然语言向学生完整总结：本轮已完成的操作、查到的结果、尚未完成的部分，以及接下来可以怎么做。';
 const ICE_STALLED_HINT = '[宿主系统提示] 连续检索或读取没有获得新信息。程序已停止继续重复调用同类工具；请不要再调用任何工具，直接基于已获得的信息回答用户。如果缺少题目、原文或资料，请明确说明还需要用户补充什么，并给出当前能做的分析。';
+const ICE_FAILED_LOOP_HINT = '[宿主系统提示] 连续多次工具调用均未成功（接口不存在、参数无效或当前状态不支持）。程序已停止继续调用工具；请不要再调用任何工具，直接如实向学生说明目前已完成的操作、遇到的具体障碍，以及可行的替代做法。';
 const ICE_LENGTH_HINT = '[宿主系统提示] 上一次模型输出因长度上限被截断，没有生成可见正文（思考过程消耗了全部输出额度）。请直接继续：需要调用工具就调用；需要回答就直接输出正文；长文档分章节写入/追加，写完剩余内容，不要删减交付内容或只给摘要。';
 const ICE_CONTINUE_HINT = '[宿主系统提示] 上一次回答因长度上限在中途被截断。请紧接着上文继续输出剩余内容，不要重复已经输出的部分。';
 const ICE_KEEP_FULL_ROUNDS = 2;
@@ -125,6 +126,98 @@ const REPEAT_BLOCK_PREFIX = '重复操作已跳过：';
 const DUPLICATE_READ_PREFIX = '重复读取已跳过：';
 const ICE_MAX_SAME_FAILURE = 2;
 const ICE_REPEAT_HINT = '[宿主系统提示] 这些操作本轮已经失败过，程序已阻止重复执行。不要再次调用同一个失败操作；请忽略它，直接继续用户要求的其余部分（例如生成文档时直接写新文件、导出并保存）；如果确实无法完成，再如实说明。';
+const MAX_PROGRESS_NOTES = 8;
+
+const normalizeNoteKey = (text: string): string =>
+  text.replace(/[\s，。！？、：；,.!?:;"'“”‘’()（）\-—_]/g, '').toLowerCase();
+
+/** Collapses runaway consecutive duplicate lines in prior assistant history so one bad turn cannot poison future turns. */
+function sanitizeHistoryAssistantText(text: string): string {
+  const lines = text.split('\n');
+  const out: string[] = [];
+  let prevKey = '';
+  let run = 0;
+  for (const line of lines) {
+    const key = line.replace(/\s+/g, '');
+    if (key.length >= 6 && key.length <= 160 && !/^[-|:=#*`]+$/.test(key) && key === prevKey) {
+      run++;
+      if (run >= 3) continue;
+    } else if (key.length > 0) {
+      prevKey = key;
+      run = 1;
+    }
+    out.push(line);
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n');
+}
+
+/**
+ * Detects runaway model repetition loops (e.g. the same sentence/paragraph repeated 5+ times
+ * at the tail of a stream) and returns a cleaned version keeping only the first occurrence.
+ */
+export function findTrailingRepetition(
+  text: string,
+  minLineRepeats = 6,
+  minInlineRepeats = 45
+): { truncated: string; repeated: string; count: number } | null {
+  if (text.length < 40) return null;
+  const windowSize = 6000;
+  const startOffset = Math.max(0, text.length - windowSize);
+  const tail = text.slice(startOffset);
+
+  // 1. Line/paragraph repetition (most common in Chinese progress-note collapse).
+  const nonEmpty: Array<{ start: number; end: number; key: string; raw: string }> = [];
+  const lineRe = /[^\r\n]+/g;
+  let match: RegExpExecArray | null;
+  while ((match = lineRe.exec(tail))) {
+    const raw = match[0].trim();
+    const key = raw.replace(/\s+/g, '');
+    if (key.length > 0) {
+      nonEmpty.push({ start: match.index, end: match.index + match[0].length, key, raw });
+    }
+  }
+  if (nonEmpty.length >= minLineRepeats) {
+    const last = nonEmpty[nonEmpty.length - 1];
+    if (last.key.length >= 6 && last.key.length <= 160 && !/^[-|:=#*`]+$/.test(last.key)) {
+      let count = 1;
+      for (let i = nonEmpty.length - 2; i >= 0; i--) {
+        if (nonEmpty[i].key === last.key) count++;
+        else break;
+      }
+      if (count >= minLineRepeats) {
+        const first = nonEmpty[nonEmpty.length - count];
+        return {
+          truncated: text.slice(0, startOffset + first.end).trimEnd(),
+          repeated: first.raw,
+          count
+        };
+      }
+    }
+  }
+
+  // 2. Contiguous phrase repetition without newlines (higher threshold so synthetic prose/fillers stay untouched).
+  const trimmedTail = tail.trimEnd();
+  const maxUnit = Math.min(120, Math.floor(trimmedTail.length / minInlineRepeats));
+  for (let len = 6; len <= maxUnit; len++) {
+    const unit = trimmedTail.slice(trimmedTail.length - len);
+    const compact = unit.replace(/\s+/g, '');
+    if (compact.length < 6 || /^[-|:=#*`]+$/.test(compact)) continue;
+    let count = 1;
+    let pos = trimmedTail.length - len;
+    while (pos - len >= 0 && trimmedTail.slice(pos - len, pos) === unit) {
+      count++;
+      pos -= len;
+    }
+    if (count >= minInlineRepeats) {
+      return {
+        truncated: text.slice(0, startOffset + pos + len).trimEnd(),
+        repeated: unit.trim(),
+        count
+      };
+    }
+  }
+  return null;
+}
 
 function isPureReadTool(name: string): boolean {
   const cap = capability(name);
@@ -333,7 +426,8 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
   const browserSession = new IceBrowserSession();
   const benignError = (name: string, result: IceToolResult) =>
     !result.ok && (
-      (result.code === 'denied' && result.message.startsWith(REPEAT_BLOCK_PREFIX))
+      runtime.isBlocked(name)
+      || (result.code === 'denied' && result.message.startsWith(REPEAT_BLOCK_PREFIX))
       || (name === 'files.delete' && result.code === 'not_found' && result.message === '工作区中没有这个文件')
       || (capability(name)?.group === 'browser' && runtime.steps.some(s => s.result?.ok && s.name === 'browser.read'))
     );
@@ -342,6 +436,7 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
     if (opts.sessionId) setSessionDocumentFormats(opts.sessionId, undefined);
     // Include validation failures and exceptions captured by dispatch, even after successful reads.
     // A later successful write supersedes earlier failed write attempts the model recovered from.
+    // Host-blocked format/selection hints are model-facing guidance and must never leak into user copy.
     if (input.mode !== 'coach' && error?.code !== 'cancelled') {
       let lastWriteOk = -1;
       runtime.steps.forEach((step, index) => {
@@ -350,7 +445,9 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
       });
       const failures = runtime.steps.slice(lastWriteOk + 1).flatMap(({ name, result }) => {
         const cap = capability(name);
-        return result && !result.ok && cap?.readOnly === false && cap.group !== 'browser' ? [{ name, result }] : [];
+        if (!result || result.ok || cap?.readOnly !== false || cap.group === 'browser') return [];
+        if (runtime.isBlocked(name)) return [];
+        return [{ name, result }];
       });
       if (failures.length && !(content.trim() && failures.every(f => benignError(f.name, f.result)))) {
         const messages = [...new Set(failures.map(f => f.result.message))].join('\n');
@@ -399,7 +496,9 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
       readonly streamed: boolean;
       readonly leadingBreak: boolean;
       readonly raw: string;
+      readonly visible: string;
       readonly base: string;
+      readonly repetitionStopped: boolean;
       onDelta: (delta: string, full: string) => void;
     }
     const output = {
@@ -421,13 +520,29 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
     };
     const newRoundStream = (leadingBreak = false): RoundStream => {
       let mode: 'undecided' | 'streaming' | 'suppressed' = 'undecided';
+      let emittedVisible = false;
       let raw = '';
+      let visible = '';
       let base = '';
+      let repetitionStopped = false;
+      const checkRepetition = () => {
+        if (repetitionStopped || visible.length < 40) return;
+        const hit = findTrailingRepetition(visible);
+        if (!hit) return;
+        repetitionStopped = true;
+        visible = hit.truncated;
+        emittedVisible = visible.length > 0;
+        output.replace(base + visible);
+        mode = 'suppressed';
+        runtime.abortCurrentRequest('repetition_stop');
+      };
       return {
-        get streamed() { return mode === 'streaming'; },
+        get streamed() { return emittedVisible; },
         get leadingBreak() { return leadingBreak; },
         get raw() { return raw; },
+        get visible() { return visible; },
         get base() { return base; },
+        get repetitionStopped() { return repetitionStopped; },
         onDelta(delta, full) {
           raw = full;
           if (mode === 'suppressed') return;
@@ -442,20 +557,35 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
             base = output.text;
             const marker = DSML_ANY.exec(full);
             if (marker) {
-              output.delta(full.slice(0, marker.index));
+              const clean = full.slice(0, marker.index);
+              visible = clean;
+              if (clean.length > 0) {
+                emittedVisible = true;
+                output.delta(clean);
+              }
               mode = 'suppressed';
             } else {
+              visible = full;
+              emittedVisible = full.length > 0;
               output.delta(full);
             }
+            checkRepetition();
             return;
           }
           const marker = DSML_ANY.exec(full);
           if (marker) {
-            output.replace(base + full.slice(0, marker.index));
+            const clean = full.slice(0, marker.index);
+            visible = clean;
+            emittedVisible = clean.length > 0;
+            output.replace(base + clean);
             mode = 'suppressed';
+            checkRepetition();
             return;
           }
+          visible += delta;
+          if (delta.length > 0) emittedVisible = true;
           output.delta(delta);
+          checkRepetition();
         }
       };
     };
@@ -497,7 +627,7 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
       }
       if (input.signal?.aborted) return '';
       if (round?.streamed) {
-        if (final !== round.raw) output.replace(round.base + final);
+        if (final !== round.visible) output.replace(round.base + final);
       } else if (final.trim()) {
         if (round?.leadingBreak && output.text && !output.text.endsWith('\n')) output.delta('\n\n');
         output.delta(final);
@@ -556,11 +686,18 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
       : '';
     const compactPage = compactPageContext(opts.context);
     const messages: AiMessage[] = [{ role: 'system', content: system + documentGuide + capabilityGuide + selectionGuide },
-    ...(input.history ?? []).slice(-16).map(({ role, content }) => ({ role, content })),
+    ...(input.history ?? []).slice(-16).map(({ role, content }) => ({
+      role,
+      content: role === 'assistant' ? sanitizeHistoryAssistantText(content) : content
+    })),
     { role: 'user', content: JSON.stringify({ page: compactPage, memories, input: input.content }) }];
     if (bound) {
       messages[0].content += '\n' + bound.messages[0].content;
-      messages.splice(1, messages.length - 1, ...bound.messages.slice(1, -1),
+      messages.splice(1, messages.length - 1, ...bound.messages.slice(1, -1).map((m) => (
+        m.role === 'assistant' && typeof m.content === 'string'
+          ? { ...m, content: sanitizeHistoryAssistantText(m.content) }
+          : m
+      )),
         { role: 'user', content: JSON.stringify({ page: compactPage }) }, bound.messages[bound.messages.length - 1]);
     }
     compactIceTranscript(messages, modelContextWindow(provider.model));
@@ -572,8 +709,12 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
     const readCallCache = new Map<string, IceToolResult>();
     const readCacheRepeats = new Map<string, number>();
     const seenReadSignatures = new Map<string, number>();
+    const dispatchFailCounts = new Map<string, number>();
     let stalledRounds = 0;
     let repeatBlockedRounds = 0;
+    let consecutiveFailedRounds = 0;
+    let repeatValidatedRounds = 0;
+    let formatBlockedRounds = 0;
     const duplicateWriteSkip = (key: string, name: string, summary: string): IceToolResult => {
       const repeats = (duplicateWrites.get(key) ?? 0) + 1;
       duplicateWrites.set(key, repeats);
@@ -596,23 +737,37 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
     const questionOnlyIntent = /^(?:请问|想问|问一下|怎么|如何|为什么|为啥|能否|能不能|可不可以|怎样|介绍一下|解释一下)/;
     const completionClaim = /(?:已经?|全部|都)(?:完成|搞定|处理好|弄好|做好|改完|修完)了?|(?:搞定|处理好|弄好|做好|改完|修完)了/;
     const offerOrQuestion = /(?:要不要|需不需要|需要我|要我帮|是否需要|想不想|我可以|可以帮你|可以为你|需要的话|随时告诉我|如果你|若你)/;
+    const failureOrDisclaimer = /(?:未成功|没有成功|没能|未能|无法确认|无法直接生成|未落库|未执行|尚未|没有真正|不存在|失败|卡点|不会把[^。！？\n]{0,20}当作确认)/;
     const claimsUnperformedWrite = (text: string) => {
       if (questionOnlyIntent.test(input.content.trim()) && !/帮我|替我|给我/.test(input.content)) return false;
       return text.split(/(?<=[。！？!?\n])/).some((sentence) => {
         const claim = sentence.trim();
-        if (!claim || /[？?]$/.test(claim) || offerOrQuestion.test(claim)) return false;
+        if (!claim || /[？?]$/.test(claim) || offerOrQuestion.test(claim) || failureOrDisclaimer.test(claim)) return false;
         return writeClaim.test(claim) || (writeIntent.test(input.content) && completionClaim.test(claim));
       });
     };
+    const seenProgressKeys = new Set<string>();
+    const progressNotes: string[] = [];
     let roundStream = newRoundStream();
     const emitProgressNote = (text: string, round: RoundStream) => {
       const note = text.trim();
       if (!note) return;
+      const key = normalizeNoteKey(note);
+      if (key && seenProgressKeys.has(key)) {
+        if (round.streamed) output.replace(round.base.trimEnd());
+        return;
+      }
+      if (progressNotes.length >= MAX_PROGRESS_NOTES) {
+        if (round.streamed) output.replace(round.base.trimEnd());
+        return;
+      }
+      if (key) seenProgressKeys.add(key);
+      progressNotes.push(note);
       if (!round.streamed) {
         if (round.leadingBreak && output.text && !output.text.endsWith('\n')) output.delta('\n\n');
         output.delta(note);
       }
-      progressPrefix += (progressPrefix ? '\n\n' : '') + note;
+      progressPrefix = progressNotes.join('\n\n');
     };
     const streamOptions: StreamCompleteOptions & { maxTokens: number } = {
       providerId: bound?.providerId ?? ('id' in provider ? String(provider.id) : undefined),
@@ -663,15 +818,26 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
         if (reason === '工具输出被截断' && frame.step < ICE_FAILSAFE_ROUNDS - 1) {
           truncations++;
           if (truncations > 4) return finish('', fail('execution_failed', '单次输出连续过长被截断，已停止。请把内容拆小后重试。'));
+          const pdfOnlyTruncation = runtime.isBlocked('files.write') && !runtime.isBlocked('files.export_pdf');
           messages.push({
             role: 'user',
-            content: '[宿主系统提示] 上一次工具调用因单次输出过长被截断，工具没有执行。请把长内容拆成多次调用，用 files.write 的 append 或分章写入把剩余章节、题目、答案全部写完整；不要删减内容，也不要用摘要代替正文。'
+            content: pdfOnlyTruncation
+              ? '[宿主系统提示] 上一次 files.export_pdf 参数因单次输出过长被截断，工具没有执行。本轮仅交付 PDF，请不要调用 files.write；请精简重复表述与冗余装饰、保留全部核心知识点、题目与答案解析，再一次性调用 files.export_pdf 生成完整 PDF。'
+              : '[宿主系统提示] 上一次工具调用因单次输出过长被截断，工具没有执行。请把长内容拆成多次调用，用 files.write 的 append 或分章写入把剩余章节、题目、答案全部写完整；不要删减内容，也不要用摘要代替正文。'
           });
           compactIceTranscript(messages, modelContextWindow(provider.model));
           roundStream = newRoundStream(true);
           continue;
         }
         throw frame.error;
+      }
+      if (frame.finishReason === 'repetition_stop' || roundStream.repetitionStopped) {
+        const cleaned = roundStream.visible.trim();
+        const notice = '检测到模型陷入重复输出，已自动停止。';
+        const combined = [progressPrefix, cleaned].filter(Boolean).join('\n\n');
+        const finalText = combined ? `${combined}\n\n（${notice}）` : notice;
+        output.replace(finalText);
+        return finish(finalText, fail('execution_failed', notice));
       }
       const { calls, reply } = frame.calls.length
         ? { calls: frame.calls, reply: DSML_ANY.test(frame.text) ? parseDsml(frame.text).reply : frame.text }
@@ -700,6 +866,14 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
           return finish(last.message, last);
         }
         if (!reply.trim()) return finish('', fail('model_error', '没有可显示的回答'));
+        const tailRepeat = findTrailingRepetition(reply);
+        if (tailRepeat) {
+          const notice = '检测到模型陷入重复输出，已自动停止。';
+          const combined = [progressPrefix, tailRepeat.truncated.trim()].filter(Boolean).join('\n\n');
+          const finalText = combined ? `${combined}\n\n（${notice}）` : notice;
+          output.replace(finalText);
+          return finish(finalText, fail('execution_failed', notice));
+        }
         if (claimsUnperformedWrite(reply) && !performedWrite) {
           if (corrections < 2) {
             corrections++;
@@ -839,9 +1013,26 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
       }
       let sawRead = false;
       let sawProgress = false;
+      let allRepeatedDispatchFailure = results.length > 0;
       results.forEach((result, index) => {
-        const name = normalized[index]?.name ?? '';
+        const call = normalized[index];
+        const name = call?.name ?? '';
         const cap = capability(name);
+        const callKey = call
+          ? JSON.stringify([name, Object.entries(call.args ?? {}).sort(([a], [b]) => a.localeCompare(b))])
+          : name;
+        if (!result.ok) {
+          const count = (dispatchFailCounts.get(callKey) ?? 0) + 1;
+          dispatchFailCounts.set(callKey, count);
+          if (count < 2) allRepeatedDispatchFailure = false;
+          // Mirror validation/blocked failures into failedCalls so dispatch-level loops cannot bypass guards.
+          if (!result.message.startsWith(REPEAT_BLOCK_PREFIX) && !failedCalls.has(callKey)) {
+            failedCalls.set(callKey, { count, message: result.message });
+          }
+        } else {
+          allRepeatedDispatchFailure = false;
+          dispatchFailCounts.delete(callKey);
+        }
         if (result.ok && cap?.readOnly === false && cap.group !== 'browser') performedWrite = true;
         if (isPureReadTool(name)) {
           sawRead = true;
@@ -852,12 +1043,13 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
             seenReadSignatures.set(signature, seen + 1);
             if (seen === 0) sawProgress = true;
           }
-        } else if (result.ok) {
+        } else if (result.ok && !result.summary?.startsWith('重复写入已跳过：')) {
           sawProgress = true;
         }
       });
       if (sawRead && !sawProgress) stalledRounds++;
       else if (sawProgress) stalledRounds = 0;
+      const allFailedThisRound = results.length > 0 && results.every((result) => !result.ok);
       runtime.feedback(messages, results, { toolResults: results, page: compactPageContext(opts.context) });
       const allRepeatBlocked = results.length > 0 && results.every((result) =>
         !result.ok && result.code === 'denied' && result.message.startsWith(REPEAT_BLOCK_PREFIX));
@@ -904,6 +1096,34 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
           return finish((progressPrefix ? progressPrefix + '\n\n' : '') + reviewed);
         }
         messages.push({ role: 'user', content: '【选区直接回答】已关闭检索工具，请不要调用任何工具，直接根据用户选中的原文回答。' });
+      }
+      const allHostBlocked = !selectionDirect && normalized.length > 0
+        && normalized.every((call) => runtime.isBlocked(call.name));
+      if (allHostBlocked) {
+        formatBlockedRounds++;
+        if (formatBlockedRounds >= 2) {
+          return await answerWithoutTools(ICE_FAILED_LOOP_HINT);
+        }
+      } else {
+        formatBlockedRounds = 0;
+      }
+      if (!allRepeatBlocked && !allRetrievalBlocked && !allHostBlocked) {
+        if (allRepeatedDispatchFailure) {
+          repeatValidatedRounds++;
+          if (repeatValidatedRounds >= 2) {
+            return await answerWithoutTools(ICE_FAILED_LOOP_HINT);
+          }
+        } else {
+          repeatValidatedRounds = 0;
+        }
+        if (allFailedThisRound) {
+          consecutiveFailedRounds++;
+          if (consecutiveFailedRounds >= 3) {
+            return await answerWithoutTools(ICE_FAILED_LOOP_HINT);
+          }
+        } else if (sawProgress) {
+          consecutiveFailedRounds = 0;
+        }
       }
       if (stalledRounds >= 2) {
         return await answerWithoutTools(ICE_STALLED_HINT);

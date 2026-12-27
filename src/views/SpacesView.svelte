@@ -27,12 +27,13 @@
   import SpotlightCard from '../components/motion/SpotlightCard.svelte';
 
   interface Props {
+    cardsDueTotal?: number;
     onGoCards: (spaceId?: string) => void;
     create?: boolean;
     onOpenSpace: (id: string, tab?: string, mode?: 'sprint') => void;
   }
 
-  let { onOpenSpace, create, onGoCards }: Props = $props();
+  let { onOpenSpace, create, onGoCards, cardsDueTotal = 0 }: Props = $props();
 
   type FilterTab = 'active' | 'favorite' | 'archived';
 
@@ -339,7 +340,7 @@
         );
         noticeMsg = `已更新课程「${name}」。`;
       } else {
-        await withTimeout(
+        const created = await withTimeout(
           createSpace({
             name,
             category: formCategory,
@@ -349,8 +350,9 @@
           }),
           8000
         );
-        activeTab = 'active';
-        noticeMsg = `已创建课程「${name}」。`;
+        showModal = false;
+        onOpenSpace(created.id);
+        return;
       }
       showModal = false;
       await refresh();
@@ -419,6 +421,11 @@
     {/if}
   </header>
 
+  {#if cardsDueTotal > 0}
+    <button type="button" class="due-link" onclick={() => onGoCards()}>
+      <Icon name="review" size={16} />{cardsDueTotal} 张闪卡到期 <strong>开始复习</strong>
+    </button>
+  {/if}
   {#if noticeMsg}
     <div class="alert alert-success" role="status">
       <span>{noticeMsg}</span>
@@ -439,7 +446,7 @@
   <!-- 状态标签与搜索过滤 -->
   {#if spaces.length}
   <div class="controls-bar" data-tour="spaces-controls">
-    <div class="status-tabs" role="tablist" aria-label="课程状态筛选">
+    <div class="status-tabs chapter-nav" role="tablist" aria-label="课程状态筛选">
       <button
         type="button"
         role="tab"
@@ -583,8 +590,8 @@
                   type="button"
                   class="goal-pill is-sprint"
                   class:is-urgent={daysLeft <= 14}
-                  title="查看课程总览与考试"
-                  onclick={() => onOpenSpace(sp.id, 'overview')}
+                  title="查看课程考试"
+                  onclick={() => onOpenSpace(sp.id, 'exams')}
                 >
                   <Icon name="calendar" size={12} />
                   {#if daysLeft > 0}
@@ -623,7 +630,7 @@
           {:else if summary}
             <button type="button" class="card-summary" onclick={summary.open}>
               <span class="card-summary-text">{summary.text}</span>
-              <span class="card-summary-go">{summary.hint} →</span>
+              <span class="card-summary-go">{summary.hint}</span>
             </button>
           {/if}
 
@@ -766,9 +773,9 @@
 
         <div class="form-field">
           {#if editingSpace}
-            <button type="button" class="btn btn-sm" onclick={() => editingSpace && onOpenSpace(editingSpace.id, 'overview')}><Icon name="exam" size={16} />设置考试</button>
+            <button type="button" class="btn btn-sm" onclick={() => editingSpace && onOpenSpace(editingSpace.id, 'exams')}><Icon name="exam" size={16} />设置考试</button>
           {:else}
-            <p>创建后，在课程总览里添加考试。</p>
+            <p>创建后直接进入课程，点击页首的「添加考试」即可设置日期。</p>
           {/if}
         </div>
 
@@ -800,8 +807,12 @@
 {/if}
 
 <style>
+  .due-link { display:flex; align-items:center; gap:10px; width:100%; padding:12px 16px; margin-bottom:16px;
+    border-radius:var(--radius-card); background:var(--mat-well); color:var(--ink); font-size:14px; }
+  .due-link strong { margin-left:auto; color:var(--green-700); }
+  .due-link:hover { background:var(--green-wash); }
   .page {
-    max-width: var(--content-max, 1680px);
+    max-width: var(--content-max);
     width: 100%;
     margin: 0 auto;
     padding: var(--page-top-pad, 24px) var(--page-gutter, 48px) 80px;
@@ -847,36 +858,9 @@
     flex-wrap: wrap;
   }
 
-  .status-tabs {
-    display: inline-flex;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
 
-  .tab-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 7px 14px;
-    border-radius: 99px;
-    font-size: 13px;
-    font-weight: 600;
-    border: 1px solid var(--rule);
-    background: var(--card);
-    color: var(--ink-2);
-    transition: all var(--duration-fast) ease;
-  }
 
-  .tab-pill:hover {
-    border-color: var(--rule-strong);
-    color: var(--ink);
-  }
 
-  .tab-pill.is-active {
-    background: var(--green-wash);
-    border-color: color-mix(in srgb, var(--green-700) 40%, transparent);
-    color: var(--green-800);
-  }
 
   .tab-count {
     font-size: 11.5px;

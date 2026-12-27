@@ -67,6 +67,7 @@
     selectionTextFromRange,
     type MaterialSelectionQuote
   } from '../components/reader/readerSelection';
+  import { canShowReaderExercises } from '../components/reader/exerciseAvailability';
   import PdfCanvasReader from '../components/reader/PdfCanvasReader.svelte';
   import ReaderRichText from '../components/reader/ReaderRichText.svelte';
   import ResizeHandle from '../components/reader/ResizeHandle.svelte';
@@ -1143,7 +1144,8 @@
   let dropcapAllowed = $derived(
     !courseMode && article?.kind !== 'markdown' && !articleHasHan
   );
-  let exercisesAvailable = $derived(!courseMode && !!article?.blocks.some(b => b.text.trim()));
+  let exercisesAvailable = $derived(canShowReaderExercises(article, courseMode));
+  let pdfExercisesOpen = $state(false);
   let courseChat = $state(false);
   let rightOpen = $state(false);
   const HANDLE_W = 5;
@@ -1615,8 +1617,14 @@
 
   // ---- R3 多视图 ----
   let viewMode = $state<ViewMode>('text');
-  /** Reading exercises sit below the text column; the PDF view owns its full viewport scroll. */
+  /** Reading exercises sit below the text column; PDF view opens them in an overlay panel. */
   let showExercises = $derived(exercisesAvailable && viewMode !== 'pdf');
+
+  $effect(() => {
+    if (!exercisesAvailable || viewMode !== 'pdf' || focusMode) {
+      pdfExercisesOpen = false;
+    }
+  });
   let pdfBlob = $state<MaterialBlob | null>(null);
   let pdfData = $state<ArrayBuffer | null>(null);
   let pages = $state<MaterialPage[]>([]);
@@ -4482,6 +4490,10 @@
 
   async function scrollToExercises() {
     await loadExercisesSection();
+    if (viewMode === 'pdf') {
+      pdfExercisesOpen = !pdfExercisesOpen;
+      return;
+    }
     await tick();
     const el =
       document.getElementById('reader-exercises') ??
@@ -4538,6 +4550,12 @@
     if (document.querySelector('dialog[open]')) return;
     if (e.defaultPrevented || alignedModalOpen || dragBackup) return;
 
+    if (e.key === 'Escape' && pdfExercisesOpen) {
+      e.preventDefault();
+      pdfExercisesOpen = false;
+      return;
+    }
+
     if (e.key === 'Escape' && practiceMenu) {
       e.preventDefault();
       practiceMenu = null;
@@ -4563,6 +4581,7 @@
       !toolbarOpen &&
       !alignedModalOpen &&
       !typePanelOpen &&
+      !pdfExercisesOpen &&
       !e.metaKey &&
       !e.ctrlKey &&
       !e.altKey &&
@@ -6512,6 +6531,56 @@
             </section>
           {/if}
           {/if}
+
+          {#if !focusMode && exercisesAvailable && viewMode === 'pdf' && pdfExercisesOpen}
+            <div
+              class="pdf-exercises-overlay"
+              role="dialog"
+              aria-modal="true"
+              aria-label="文章练习"
+              tabindex="-1"
+              onclick={(e) => {
+                if (e.target === e.currentTarget) pdfExercisesOpen = false;
+              }}
+              onkeydown={(e) => {
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  pdfExercisesOpen = false;
+                }
+              }}
+            >
+              <div class="pdf-exercises-sheet">
+                <div class="pdf-exercises-head">
+                  <span class="pdf-exercises-kicker">基于本文提取的英文正文出题</span>
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-ghost pdf-exercises-close"
+                    aria-label="关闭文章练习"
+                    onclick={() => {
+                      pdfExercisesOpen = false;
+                    }}
+                  >
+                    <Icon name="close" size={15} />
+                    <span>关闭</span>
+                  </button>
+                </div>
+                <div class="pdf-exercises-body">
+                  {#if LoadedExercisesSection}
+                    <LoadedExercisesSection
+                      {article}
+                      {onGoSettings}
+                      onLookupWord={handleExerciseLookupWord}
+                      onBeforeSpeak={stopReading}
+                    />
+                  {:else}
+                    <section id="reader-exercises" class="exercises-placeholder" aria-label="文章练习">
+                      <span>正在加载练习模块…</span>
+                    </section>
+                  {/if}
+                </div>
+              </div>
+            </div>
+          {/if}
         </div>
 
         {#if !focusMode && bilingualOn && bilingualMounted && LoadedBilingualPane && viewMode !== 'markdown' && viewMode !== 'aligned' && viewMode !== 'html'}
@@ -6895,12 +6964,14 @@
           <span class="dock-label">专注</span>
         </button>
 
-        {#if showExercises}
+        {#if exercisesAvailable}
         <button
           type="button"
           class="dock-btn"
-          aria-label="跳转到文章练习"
-          title="跳转到文章练习"
+          class:is-on={viewMode === 'pdf' && pdfExercisesOpen}
+          aria-pressed={viewMode === 'pdf' ? pdfExercisesOpen : undefined}
+          aria-label={viewMode === 'pdf' ? '打开或关闭文章练习' : '跳转到文章练习'}
+          title={viewMode === 'pdf' ? '打开或关闭文章练习' : '跳转到文章练习'}
           onclick={() => void scrollToExercises()}
         >
           <Icon name="sparkles" size={16} />
@@ -7443,7 +7514,7 @@
   .reader-column {
     flex: 1 1 auto;
     min-width: 0;
-    max-width: 922px;
+    max-width: var(--content-document);
     margin: 0 auto;
     padding: 40px 24px 24px;
   }
@@ -8122,7 +8193,7 @@
   .inline-trans-btn.is-warn {
     border-color: transparent;
     background: var(--brass, var(--green-700));
-    color: #fff;
+    color: var(--btn-fg);
   }
 
   .inline-trans-btn:disabled {
@@ -9262,13 +9333,13 @@
   }
 
   .reader-alert {
-    max-width: 922px;
+    max-width: var(--content-document);
     margin: 16px auto 0;
     padding: 0 24px;
   }
 
   .reader-state {
-    max-width: 922px;
+    max-width: var(--content-document);
     margin: 48px auto;
     padding: 0 24px;
     color: var(--ink-2);
@@ -10010,6 +10081,71 @@
     color: var(--ink-2);
     font-size: 12.5px;
     text-align: center;
+  }
+
+  .pdf-exercises-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 62;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: color-mix(in srgb, var(--ink) 32%, transparent);
+    backdrop-filter: blur(4px);
+  }
+
+  .pdf-exercises-sheet {
+    width: min(820px, 100%);
+    max-height: min(86dvh, 880px);
+    display: flex;
+    flex-direction: column;
+    border-radius: 18px;
+    border: 1px solid var(--rule);
+    background: var(--paper);
+    box-shadow: var(--shadow-lg, 0 18px 48px rgba(15, 23, 42, 0.22));
+    overflow: hidden;
+  }
+
+  .pdf-exercises-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 18px;
+    border-bottom: 1px solid var(--rule);
+    background: var(--paper-2);
+  }
+
+  .pdf-exercises-kicker {
+    font-size: 13px;
+    color: var(--ink-2);
+  }
+
+  .pdf-exercises-close {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .pdf-exercises-body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 4px 20px 24px;
+  }
+
+  .pdf-exercises-body :global(.exercises-section) {
+    margin-top: 12px;
+  }
+
+  @media (max-width: 719px) {
+    .pdf-exercises-overlay {
+      padding: 12px;
+    }
+
+    .pdf-exercises-body {
+      padding: 4px 14px 18px;
+    }
   }
 
   @media (prefers-reduced-motion:reduce) {

@@ -379,12 +379,12 @@
     {/if}
   </header>
 
-  <div class="section-switch" role="tablist" aria-label="通知中心分区" data-tour="notif-sections">
+  <div class="section-switch v-tabs" role="tablist" aria-label="通知中心分区" data-tour="notif-sections">
     <button
       type="button"
       role="tab"
       aria-selected={section === 'alerts'}
-      class="section-tab"
+      class="section-tab v-tab"
       class:is-active={section === 'alerts'}
       onclick={() => switchSection('alerts')}
     >
@@ -397,7 +397,7 @@
       type="button"
       role="tab"
       aria-selected={section === 'tasks'}
-      class="section-tab"
+      class="section-tab v-tab"
       class:is-active={section === 'tasks'}
       onclick={() => switchSection('tasks')}
     >
@@ -424,7 +424,7 @@
 
   <!-- Filter toolbar -->
   <div class="toolbar" data-tour="notif-filters">
-    <div class="tab-group" role="tablist" aria-label="提醒状态筛选">
+    <div class="tab-group chapter-nav" role="tablist" aria-label="提醒状态筛选">
       <button
         type="button"
         role="tab"
@@ -572,7 +572,7 @@
 
 <style>
   .page {
-    max-width: var(--content-max, 1680px);
+    max-width: var(--content-max);
     width: 100%;
     margin: 0 auto;
     padding: 28px var(--page-gutter, 48px) 72px;
@@ -641,41 +641,9 @@
     margin-bottom: 16px;
   }
 
-  .section-switch {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 4px;
-    margin-bottom: 20px;
-    border-radius: 12px;
-    background: color-mix(in srgb, var(--paper-2) 72%, transparent);
-    border: 1px solid color-mix(in srgb, var(--rule) 82%, transparent);
-  }
 
-  .section-tab {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 16px;
-    border-radius: 9px;
-    font-size: 13.5px;
-    font-weight: 500;
-    color: var(--ink-2);
-    transition:
-      background-color var(--duration-fast) ease,
-      color var(--duration-fast) ease;
-  }
 
-  .section-tab:hover {
-    color: var(--ink);
-  }
 
-  .section-tab.is-active {
-    background: color-mix(in srgb, var(--card) 92%, transparent);
-    color: var(--ink);
-    font-weight: 600;
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 7%, transparent);
-  }
 
   .section-num {
     font-size: 11.5px;
@@ -693,38 +661,9 @@
     margin-bottom: 20px;
   }
 
-  .tab-group {
-    display: inline-flex;
-    align-self: flex-start;
-    gap: 4px;
-    padding: 4px;
-    border-radius: 12px;
-    background: var(--paper-2);
-    border: 1px solid var(--rule);
-  }
 
-  .tab-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 14px;
-    border-radius: 9px;
-    font-size: 13.5px;
-    font-weight: 500;
-    color: var(--ink-2);
-    transition: background-color var(--duration-fast) ease, color var(--duration-fast) ease;
-  }
 
-  .tab-btn:hover {
-    color: var(--ink);
-  }
 
-  .tab-btn.is-active {
-    background: var(--card);
-    color: var(--ink);
-    font-weight: 600;
-    box-shadow: var(--shadow);
-  }
 
   .tab-count {
     font-size: 11.5px;

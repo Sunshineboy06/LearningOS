@@ -17,16 +17,31 @@
     sendDeskIntent,
     setIceDeskHidden,
     setIceDeskHitRects,
+    setIceDeskPetScale,
     startPetDrag,
     toggleMainWindow,
     type IceDeskHitRect,
     type IceDeskStateView
   } from './deskTauri';
+  import {
+    PET_SCALE_DEFAULT,
+    PET_SCALE_MAX,
+    formatPetScalePercent,
+    nextPetScaleFromWheel,
+    normalizePetScale
+  } from './petScale';
 
   const HINT_TEXTS = ['左键打开快捷对话', '右键打开或关闭 Learning OS'] as const;
+  const SCALE_COMMIT_DELAY_MS = 220;
 
   let snapshot = $state<IceDeskSnapshot | null>(null);
   let petScale = $state(1);
+  let visualScale = $state(1);
+  let windowScale = $state(1);
+  let anchorOffsetX = $state(0);
+  let anchorOffsetY = $state(0);
+  let scalingActive = $state(false);
+  let desktopWindow = isDeskTauriWindow();
   let petVisible = $state(true);
   let docHidden = $state(typeof document !== 'undefined' ? document.hidden : false);
   let dragPointer: number | null = null;
@@ -49,6 +64,14 @@
   let petHideEl = $state<HTMLButtonElement | null>(null);
   let hitFrame = 0;
   let lastHitKey = '';
+  let scaleHint = $state('');
+  let scaleHintTimer: ReturnType<typeof setTimeout> | undefined;
+  let scaleCommitTimer: ReturnType<typeof setTimeout> | undefined;
+  let scaleAnimFrame = 0;
+  let scaleAnimLastTs = 0;
+  let pendingScale: number | null = null;
+  let scaleSyncing = false;
+  let preExpanding = false;
 
   let motion = $derived<IceDeskMotion>(snapshot?.motion ?? 'idle');
   let busy = $derived(
@@ -79,11 +102,11 @@
     if (bubble) parts.push(bubble);
     parts.push(snapshot?.panelOpen ? '点击收起对话窗口' : '点击打开快捷对话');
     parts.push('右键打开或关闭主窗口');
+    parts.push('按住 Ctrl 加滚轮调节大小');
     return parts.join('，');
   });
-  let scale = $derived(
-    Number.isFinite(petScale) ? Math.min(1.5, Math.max(0.75, petScale)) : 1
-  );
+  let scale = $derived(normalizePetScale(petScale));
+  let renderScale = $derived(normalizePetScale(visualScale));
   let spriteActive = $derived(petVisible && !docHidden);
   let greeting = $state(false);
   let resting = $derived<'listen' | 'hello' | 'eye' | 'idle'>(snapshot?.panelOpen ? 'listen' : hintHovered ? (greeting ? 'hello' : 'eye') : 'idle');
@@ -163,7 +186,68 @@
     stride((x - previous.x) / dpi, (y - previous.y) / dpi);
   }
 
-  function applyState(state: IceDeskStateView) {
+  function syncWindowMetrics(state: IceDeskStateView) {
+    if (typeof state.petWindowScale === 'number' && Number.isFinite(state.petWindowScale)) {
+      windowScale = normalizePetScale(state.petWindowScale);
+    } else if (typeof state.petScale === 'number' && Number.isFinite(state.petScale)) {
+      windowScale = normalizePetScale(state.petScale);
+    }
+    anchorOffsetX =
+      typeof state.petAnchorOffsetX === 'number' && Number.isFinite(state.petAnchorOffsetX)
+        ? Math.max(0, state.petAnchorOffsetX)
+        : 0;
+    anchorOffsetY =
+      typeof state.petAnchorOffsetY === 'number' && Number.isFinite(state.petAnchorOffsetY)
+        ? Math.max(0, state.petAnchorOffsetY)
+        : 0;
+  }
+
+  function stopScaleAnimation() {
+    if (scaleAnimFrame) {
+      cancelAnimationFrame(scaleAnimFrame);
+      scaleAnimFrame = 0;
+    }
+    scaleAnimLastTs = 0;
+  }
+
+  function tickScaleAnimation(ts: number) {
+    scaleAnimFrame = 0;
+    const target = normalizePetScale(petScale);
+    const dt = scaleAnimLastTs ? Math.min(48, Math.max(4, ts - scaleAnimLastTs)) : 16;
+    scaleAnimLastTs = ts;
+    const diff = target - visualScale;
+    if (Math.abs(diff) <= 0.0012 || docHidden) {
+      visualScale = target;
+      scaleAnimLastTs = 0;
+      if (!scaleCommitTimer && pendingScale === null && !scaleSyncing && !preExpanding) {
+        scalingActive = false;
+        scheduleHitRects();
+      }
+      return;
+    }
+    // Frame-rate-independent exponential smoothing for silky 60-120fps scaling.
+    const alpha = 1 - Math.exp(-dt * 0.024);
+    visualScale = visualScale + diff * alpha;
+    scaleAnimFrame = requestAnimationFrame(tickScaleAnimation);
+  }
+
+  function animateVisualScale(target: number, instant = false) {
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (instant || reduced || docHidden || Math.abs(target - visualScale) <= 0.0012) {
+      stopScaleAnimation();
+      visualScale = target;
+      return;
+    }
+    scalingActive = true;
+    // Advance immediately so the very first frame reacts with zero perceptible lag.
+    visualScale = visualScale + (target - visualScale) * 0.36;
+    if (!scaleAnimFrame) {
+      scaleAnimLastTs = 0;
+      scaleAnimFrame = requestAnimationFrame(tickScaleAnimation);
+    }
+  }
+
+  function applyState(state: IceDeskStateView, initial = false) {
     petVisible = !state.hidden;
     if (state.hidden) {
       endTap();
@@ -173,8 +257,122 @@
       dragPointer = null;
       resetWalk();
     }
-    if (typeof state.petScale === 'number' && Number.isFinite(state.petScale)) {
-      petScale = state.petScale;
+    const localGestureActive = pendingScale !== null || scaleSyncing || preExpanding || scaleCommitTimer !== undefined;
+    if (!localGestureActive) {
+      syncWindowMetrics(state);
+      if (typeof state.petScale === 'number' && Number.isFinite(state.petScale)) {
+        const next = normalizePetScale(state.petScale);
+        petScale = next;
+        animateVisualScale(next, initial);
+      }
+    }
+  }
+
+  function showScaleHint(nextScale: number) {
+    scaleHint = `大小 ${formatPetScalePercent(nextScale)}`;
+    if (scaleHintTimer) clearTimeout(scaleHintTimer);
+    scaleHintTimer = setTimeout(() => {
+      scaleHint = '';
+      scaleHintTimer = undefined;
+    }, 900);
+  }
+
+  async function preExpandPetWindow(target: number) {
+    if (!isDeskTauriWindow() || preExpanding) return;
+    preExpanding = true;
+    try {
+      const state = await setIceDeskPetScale(target, { windowScale: PET_SCALE_MAX, persist: false });
+      syncWindowMetrics(state);
+    } catch {
+      // Fall back cleanly to final commit.
+    } finally {
+      preExpanding = false;
+      if (pendingScale !== null && !scaleCommitTimer) {
+        void commitPetScale();
+      }
+    }
+  }
+
+  async function commitPetScale() {
+    if (scaleSyncing || pendingScale === null) return;
+    if (preExpanding) return;
+    const target = pendingScale;
+    pendingScale = null;
+    scaleSyncing = true;
+    try {
+      const state = await setIceDeskPetScale(target, { persist: true });
+      syncWindowMetrics(state);
+      if (pendingScale === null && typeof state.petScale === 'number' && Number.isFinite(state.petScale)) {
+        petScale = normalizePetScale(state.petScale);
+      }
+    } catch {
+      // Keep local preview; next state event or adjustment will resync.
+    } finally {
+      scaleSyncing = false;
+      if (pendingScale !== null && !scaleCommitTimer) {
+        void commitPetScale();
+      } else if (!scaleAnimFrame && !scaleCommitTimer) {
+        scalingActive = false;
+        scheduleHitRects();
+      }
+    }
+  }
+
+  function queuePetScale(nextScale: number, immediateCommit = false) {
+    const clamped = normalizePetScale(nextScale);
+    petScale = clamped;
+    showScaleHint(clamped);
+    scalingActive = true;
+    animateVisualScale(clamped, false);
+    if (!isDeskTauriWindow()) {
+      if (!scaleAnimFrame) {
+        scalingActive = false;
+        scheduleHitRects();
+      }
+      return;
+    }
+    pendingScale = clamped;
+    if (scaleCommitTimer) {
+      clearTimeout(scaleCommitTimer);
+      scaleCommitTimer = undefined;
+    }
+    if (immediateCommit) {
+      void commitPetScale();
+      return;
+    }
+    // Pre-expand the transparent window once when growing beyond current bounds,
+    // so continuous wheel scrolling runs at pure GPU 60-120fps with zero window rebuilds.
+    if (clamped > windowScale + 0.001 && windowScale < PET_SCALE_MAX - 0.001 && !preExpanding) {
+      void preExpandPetWindow(clamped);
+    }
+    scaleCommitTimer = setTimeout(() => {
+      scaleCommitTimer = undefined;
+      void commitPetScale();
+    }, SCALE_COMMIT_DELAY_MS);
+  }
+
+  function onPetWheel(event: WheelEvent) {
+    if (!event.ctrlKey) return;
+    event.preventDefault();
+    const next = nextPetScaleFromWheel(scale, event.deltaY, event.deltaMode);
+    if (next === scale && !scaleHint) {
+      showScaleHint(next);
+      return;
+    }
+    queuePetScale(next, false);
+  }
+
+  function onPetKeydown(event: KeyboardEvent) {
+    if (!event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.key === '0') {
+      event.preventDefault();
+      queuePetScale(PET_SCALE_DEFAULT, true);
+    } else if (event.key === '=' || event.key === '+') {
+      event.preventDefault();
+      queuePetScale(scale + 0.05, false);
+    } else if (event.key === '-') {
+      event.preventDefault();
+      queuePetScale(scale - 0.05, false);
     }
   }
 
@@ -345,8 +543,9 @@
   $effect(() => {
     void bubble;
     void motion;
-    void scale;
     void snapshot?.notice;
+    if (scalingActive) return;
+    void scale;
     scheduleHitRects();
   });
 
@@ -364,8 +563,12 @@
     const onResize = () => scheduleHitRects();
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('resize', onResize);
+    window.addEventListener('wheel', onPetWheel, { passive: false, capture: true });
+    window.addEventListener('keydown', onPetKeydown);
     cleanups.push(() => document.removeEventListener('visibilitychange', onVisibility));
     cleanups.push(() => window.removeEventListener('resize', onResize));
+    cleanups.push(() => window.removeEventListener('wheel', onPetWheel, { capture: true }));
+    cleanups.push(() => window.removeEventListener('keydown', onPetKeydown));
     scheduleHitRects();
 
     if (isDeskTauriWindow()) {
@@ -416,7 +619,7 @@
         const current = await fetchDeskSnapshot();
         if (active) acceptSnapshot(current);
         const state = await getIceDeskState();
-        if (active) applyState(state);
+        if (active) applyState(state, true);
       })().catch(() => {});
     }
     return () => {
@@ -428,6 +631,15 @@
         cancelAnimationFrame(hitFrame);
         hitFrame = 0;
       }
+      if (scaleHintTimer) {
+        clearTimeout(scaleHintTimer);
+        scaleHintTimer = undefined;
+      }
+      if (scaleCommitTimer) {
+        clearTimeout(scaleCommitTimer);
+        scaleCommitTimer = undefined;
+      }
+      stopScaleAnimation();
       for (const cleanup of cleanups) cleanup();
     };
   });
@@ -435,11 +647,13 @@
 
 <div
   class="pet-window is-{motion}"
+  class:is-desktop={desktopWindow}
+  class:is-scaling={scalingActive}
   class:is-busy={busy}
   class:is-open={snapshot?.panelOpen}
   class:is-hovered={petHovered}
   class:is-dragging={moving || walkFrame !== null}
-  style={`--pet-scale: ${scale}`}
+  style={`--pet-scale: ${renderScale}; --pet-offset-x: ${anchorOffsetX}px; --pet-offset-y: ${anchorOffsetY}px;`}
   data-ice-pet-window
 >
   <div class="pet-canvas">
@@ -457,6 +671,8 @@
         {/if}
         {bubble}
       </button>
+    {:else if scaleHint}
+      <div class="pet-hint is-scale" role="status" aria-live="polite" data-pet-scale-hint>{scaleHint}</div>
     {:else if hintHovered}
       <div class="pet-hint" aria-hidden="true">{HINT_TEXTS[hintIndex]}</div>
     {/if}
@@ -525,7 +741,19 @@
     gap: 5px;
     padding: 6px 8px 10px;
     transform-origin: bottom center;
-    transform: translateX(-50%) scale(var(--pet-scale, 1));
+    transform: translate3d(-50%, 0, 0) scale(var(--pet-scale, 1));
+  }
+
+  .pet-window.is-desktop .pet-canvas {
+    left: auto;
+    right: 0;
+    transform-origin: bottom right;
+    transform: translate3d(calc(var(--pet-offset-x, 0px) * -1), calc(var(--pet-offset-y, 0px) * -1), 0)
+      scale(var(--pet-scale, 1));
+  }
+
+  .pet-window.is-scaling .pet-canvas {
+    will-change: transform;
   }
 
   .pet-bubble {
