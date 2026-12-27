@@ -117,8 +117,12 @@
     <summary>第三方语音模型与开源署名</summary>
     <div class="third-party-body">
       <div>
-        <h4>英语离线语音模型</h4>
+        <h4>离线语音模型</h4>
         <ul>
+          <li>
+            <strong>Ice 语音（中文）</strong>：由本地 Qwen3-TTS（<strong>Apache 2.0</strong>）以原创 Ice 母带音色合成，
+            随应用内置并离线播放。
+          </li>
           <li>
             <strong>自然语音（Kokoro-82M）</strong>：来源 onnx-community/Kokoro-82M-v1.0-ONNX，
             许可 <strong>Apache 2.0</strong>；音素化使用 eSpeak NG（GPLv3，仅用于本地离线处理）。

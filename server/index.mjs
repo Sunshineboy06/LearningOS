@@ -46,7 +46,7 @@ async function body(req) {
 const mime = { '.js':'text/javascript', '.mjs':'text/javascript', '.css':'text/css', '.html':'text/html',
   '.json':'application/json', '.woff2':'font/woff2','.woff':'font/woff', '.ico':'image/x-icon',
   '.png':'image/png','.svg':'image/svg+xml','.webmanifest':'application/manifest+json',
-  '.mp3':'audio/mpeg','.wav':'audio/wav',
+  '.mp3':'audio/mpeg','.wav':'audio/wav','.ogg':'audio/ogg',
   '.webp':'image/webp','.jpg':'image/jpeg','.wasm':'application/wasm','.txt':'text/plain' };
 const missing = () => requireValid(false,'未找到请求的资源',404,'NOT_FOUND');
 function staticApp(app,token) {

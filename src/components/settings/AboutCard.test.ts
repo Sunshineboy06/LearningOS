@@ -35,13 +35,15 @@ describe('AboutCard', () => {
     const text = document.body.textContent ?? '';
     expect(text).toContain('最新更新说明');
     expect(document.querySelectorAll('.about-card .note')).toHaveLength(1);
-    expect(text).toContain('319.1.3');
-    expect(text).toContain('Ice 任务中心与桌宠换装、记忆中心重塑、发现订阅与性能优化');
-    expect(text).toContain('Ice 任务与文档');
-    expect(text).toContain('Ice 桌宠与形象');
-    expect(text).toContain('桌面更新与学习浏览器');
-    expect(document.querySelectorAll('.about-card .note-sections section')).toHaveLength(6);
-    expect(text).not.toContain('319.1.2');
+    expect(text).toContain('319.1.4');
+    expect(text).toContain('Ice 桌宠无级缩放、书架文件夹整理、新版 Ice 引导与首屏加载优化');
+    expect(text).toContain('Ice 桌宠与入口');
+    expect(text).toContain('Ice 可靠性与书架工具');
+    expect(text).toContain('阅读书架与课程文件夹');
+    expect(text).toContain('新版 Ice 引导与界面整理');
+    expect(text).toContain('性能与稳定性');
+    expect(document.querySelectorAll('.about-card .note-sections section')).toHaveLength(5);
+    expect(text).not.toContain('319.1.3');
     expect(text).not.toContain('第一版正式版');
   });
 
@@ -54,6 +56,8 @@ describe('AboutCard', () => {
     expect(details!.open).toBe(false);
     expect(details!.querySelector('summary')?.textContent).toContain('第三方语音模型与开源署名');
     const text = details!.textContent ?? '';
+    expect(text).toContain('Ice 语音（中文）');
+    expect(text).toContain('Qwen3-TTS');
     expect(text).not.toContain('en_GB-cori-medium');
     expect(text).not.toContain('CC BY 4.0');
     expect(text).toContain('Kokoro-82M');

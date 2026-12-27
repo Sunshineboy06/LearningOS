@@ -17,15 +17,14 @@ describe('UpdateNotes', () => {
     flushSync();
 
     const text = document.body.textContent ?? '';
-    expect(text).toContain('更新说明 · 319.1.3');
-    expect(text).toContain('Ice 任务中心与桌宠换装、记忆中心重塑、发现订阅与性能优化');
-    expect(text).toContain('Ice 任务与文档');
-    expect(text).toContain('Ice 桌宠与形象');
-    expect(text).toContain('足迹与记忆中心');
-    expect(text).toContain('发现与今日推送');
-    expect(text).toContain('性能与多空间体验');
-    expect(text).toContain('桌面更新与学习浏览器');
-    expect(document.querySelectorAll('.wn-sections .wn-section')).toHaveLength(6);
+    expect(text).toContain('更新说明 · 319.1.4');
+    expect(text).toContain('Ice 桌宠无级缩放、书架文件夹整理、新版 Ice 引导与首屏加载优化');
+    expect(text).toContain('Ice 桌宠与入口');
+    expect(text).toContain('Ice 可靠性与书架工具');
+    expect(text).toContain('阅读书架与课程文件夹');
+    expect(text).toContain('新版 Ice 引导与界面整理');
+    expect(text).toContain('性能与稳定性');
+    expect(document.querySelectorAll('.wn-sections .wn-section')).toHaveLength(5);
     // The full list stays collapsed so the summary and confirmation button fit without scrolling.
     const details = document.querySelector<HTMLDetailsElement>('details.wn-details');
     expect(details).toBeTruthy();
