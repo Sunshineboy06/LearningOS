@@ -1407,6 +1407,18 @@
     if (meta) warm(meta.name, meta.hash);
   }
   let activeSpacesNavKey = $derived(spacesNav.find((item) => currentSection === item.section)?.name ?? '');
+  const atlasKey = 'learningos.dev.atlas';
+  let atlas = $state(false);
+  if (import.meta.env.DEV) {
+    void import('./styles/atlas-preview.css');
+    try { atlas = localStorage.getItem(atlasKey) !== 'off'; }
+    catch { atlas = true; }
+  }
+  function toggleAtlas() {
+    atlas = !atlas;
+    try { localStorage.setItem(atlasKey, atlas ? 'on' : 'off'); }
+    catch { /* Keep the in-memory preference. */ }
+  }
   let activeUtilityNavKey = $derived(route.name === 'search' ? 'search' : '');
 
   interface SubTab {
@@ -1726,6 +1738,7 @@
 
 <div
   class="app-shell"
+  data-atlas={atlas && !compact && route.name === activeSpacesNavKey ? activeSpacesNavKey : undefined}
   class:is-reader={isReader}
   class:has-titlebar={desktopShell}
   class:focus-titlebar-hidden={desktopShell && isReader && readerFocusMode}
@@ -1894,6 +1907,11 @@
         </div>
       </nav>
       <div class="utilities" data-tour="global-utilities">
+        {#if import.meta.env.DEV}
+          <button type="button" class="destination atlas-switch" onclick={toggleAtlas}>
+            <Icon name="sync" size={17} />{atlas ? '切回原版' : '预览新版'}
+          </button>
+        {/if}
         {#if showIceEntry}<IceEntry host={iceHost} />{/if}
         <a class="destination" href="#/ice-appearance" aria-label="Ice 形象" data-tour="global-ice" aria-current={route.name === 'ice-appearance' ? 'page' : undefined} onmouseenter={() => warm('ice-appearance', '#/ice-appearance')} onfocus={() => warm('ice-appearance', '#/ice-appearance')}>
           <Icon name="sparkles" size={18} /><span>Ice 形象</span>
