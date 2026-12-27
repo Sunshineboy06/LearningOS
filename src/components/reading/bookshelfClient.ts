@@ -11,7 +11,7 @@ import {
   snoozeExpiredDailyPushes,
   type BookshelfDaily,
   type BookshelfSettings
-} from '../../lib';
+} from '../../lib/light';
 
 export interface BookshelfClient {
   getDaily: () => Promise<BookshelfDaily>;

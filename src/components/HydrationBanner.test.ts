@@ -6,7 +6,7 @@ const state = vi.hoisted(() => ({
   listeners: new Set<() => void>()
 }));
 
-vi.mock('../lib', () => ({
+vi.mock('../lib/light', () => ({
   getDataBackendStatus: async () => ({ ...state.status }),
   onDataBackendChanged: (fn: () => void) => {
     state.listeners.add(fn);

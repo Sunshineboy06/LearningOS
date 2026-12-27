@@ -33,10 +33,27 @@ if (import.meta.hot) {
   import.meta.hot.on('vite:error', () => send('vite-error'));
   new PerformanceObserver(list => {
     for (const item of list.getEntries()) {
-      if (item.responseStatus >= 400 && /^\/(api|gw)\//.test(new URL(item.name).pathname)) {
-        send('api-' + item.responseStatus);
-      }
+      if (!/^\/(api|gw)\//.test(new URL(item.name).pathname)) continue;
+      if (item.responseStatus >= 400) send('api-' + item.responseStatus);
+      if (item.duration >= 100) send('perf-slow ms:' + Math.round(item.duration));
     }
   }).observe({ type: 'resource', buffered: true });
+  // Lean perf lines for Dev triage only: first paint, worst long task and slow local API.
+  new PerformanceObserver(list => {
+    for (const item of list.getEntries()) {
+      if (item.name === 'first-contentful-paint') send('perf-fcp ms:' + Math.round(item.startTime));
+    }
+  }).observe({ type: 'paint', buffered: true });
+  let longtaskMax = 0;
+  try {
+    new PerformanceObserver(list => {
+      for (const item of list.getEntries()) longtaskMax = Math.max(longtaskMax, Math.round(item.duration));
+    }).observe({ type: 'longtask', buffered: true });
+  } catch {}
+  setInterval(() => {
+    if (!longtaskMax) return;
+    send('perf-longtask ms:' + longtaskMax);
+    longtaskMax = 0;
+  }, 10000);
 }
 

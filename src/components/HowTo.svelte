@@ -716,7 +716,7 @@
     border-radius: 15px;
     background:
       linear-gradient(115deg, rgba(16, 44, 84, 0.56), rgba(20, 52, 92, 0.22) 55%, rgba(255, 255, 255, 0.08)),
-      url('../assets/scenes/today.webp') center 28% / cover no-repeat;
+      url('/images/atlas-today.webp') center 28% / cover no-repeat;
     display: grid;
     place-items: center;
     overflow: hidden;

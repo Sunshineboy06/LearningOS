@@ -52,7 +52,7 @@ if (mode === 'doctor') {
       configureServer(s) {
         s.middlewares.use(devDeepSeek);
         s.ws.on('lo:event', data => {
-          if (typeof data === 'string' && /^(dev-provider|ready|loaded|updated|error|rejection|vite-error|api-[0-9]{3})( [a-zA-Z0-9_.-]{1,80}:[0-9]{1,7})?$/.test(data)) record(data);
+          if (typeof data === 'string' && /^(dev-provider|ready|loaded|updated|error|rejection|vite-error|api-[0-9]{3}|perf-[a-z-]+)( [a-zA-Z0-9_.-]{1,80}:[0-9]{1,7})?$/.test(data)) record(data);
         });
       }
     }]

@@ -17,8 +17,8 @@ import { db } from '../lib/db';
 import TodayView from './TodayView.svelte';
 
 const listStudyTasksSpy = vi.hoisted(() => vi.fn());
-vi.mock('../lib', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../lib')>();
+vi.mock('../lib/light', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/light')>();
   return {
     ...actual,
     listStudyTasks: (...args: Parameters<typeof actual.listStudyTasks>) => {

@@ -1,4 +1,4 @@
-import { listExamPlans, type ExamPlan, type StudySpace } from '../../lib';
+import { listExamPlans, type ExamPlan, type StudySpace } from '../../lib/light';
 
 export function nearest(plans: ExamPlan[]): ExamPlan | undefined {
   const now = new Date();

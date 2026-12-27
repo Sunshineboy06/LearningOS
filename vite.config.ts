@@ -324,6 +324,14 @@ export default defineConfig({
         main: resolve('index.html'),
         pet: resolve('pet.html'),
         panel: resolve('panel.html')
+      },
+      treeshake: {
+        // src/lib 的模块都是纯函数/纯类/按需数据结构；把“无副作用”告诉 Rollup，首屏没用到的重模块
+        // （Ice 运行时、3D/图解、Markdown、pdf 打印、ts-fsrs 等）才会被拆成懒加载 chunk，
+        // 而不是因为 index.ts 的静态重导出被整块拖进首屏共享 chunk。
+        moduleSideEffects(id) {
+          return !/[\\/]src[\\/]lib[\\/]/.test(id);
+        }
       }
     },
     // Budget guard for the first-load bundle (pdf.js and readability are lazy chunks).

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { onArticlesChanged, openReadingBrowser, type BookshelfDaily, type BookshelfItem } from '../../lib';
+  import { onArticlesChanged, openReadingBrowser, type BookshelfDaily, type BookshelfItem } from '../../lib/light';
   import Icon from '../Icon.svelte';
   import { realBookshelfClient, type BookshelfClient } from './bookshelfClient';
 

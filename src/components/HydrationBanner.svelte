@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getDataBackendStatus, onDataBackendChanged } from '../lib';
+  import { getDataBackendStatus, onDataBackendChanged } from '../lib/light';
 
   // Shown while a fresh browser/port fills IndexedDB from LearningOS-Data (core-V2), then a short
   // confirmation. Nothing renders when the local service is unused.

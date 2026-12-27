@@ -29,7 +29,7 @@
     type AccountUser,
     type DesktopUpdate,
     type SyncStatus
-  } from './lib';
+  } from './lib/light';
   let paletteModule = $state<Promise<typeof import('./components/CommandPalette.svelte')>>();
   let onboardingModule = $state<Promise<typeof import('./components/onboarding/Onboarding.svelte')>>();
   let onboardingMode = $state<'new' | 'returning'>('new');
@@ -123,10 +123,29 @@
     type SettingsFocus
   } from './components/navigation';
   import IceEntry from './components/ice/host/IceEntry.svelte';
-  let iceHost = $state<ReturnType<typeof IceHost>>();
-  import IceHost from './components/ice/host/IceHost.svelte';
-  import { getIceDeskState, listenDeskState } from './components/ice/desk/deskTauri';
-  import IceDeskBridge from './components/ice/desk/IceDeskBridge.svelte';
+  import type IceHostComponent from './components/ice/host/IceHost.svelte';
+  // IceHost / IceDeskBridge pull the Ice runtime, chat store and desk bridge, and FileDropSaver
+  // pulls the import pipeline; load them after the first paint so the home screen does not
+  // download, parse or execute them up front.
+  let IceHost = $state<typeof IceHostComponent | null>(null);
+  let IceDeskBridge = $state<typeof import('./components/ice/desk/IceDeskBridge.svelte').default | null>(null);
+  let FileDropSaver = $state<typeof import('./components/FileDropSaver.svelte').default | null>(null);
+  let iceHost = $state<ReturnType<typeof IceHostComponent>>();
+  if (typeof window !== 'undefined') {
+    const loadDeferred = () => {
+      void import('./components/ice/desk/IceDeskBridge.svelte')
+        .then((module) => { IceDeskBridge = module.default; })
+        .catch(() => {});
+      void import('./components/ice/host/IceHost.svelte')
+        .then((module) => { IceHost = module.default; })
+        .catch(() => {});
+      void import('./components/FileDropSaver.svelte')
+        .then((module) => { FileDropSaver = module.default; })
+        .catch(() => {});
+    };
+    if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(loadDeferred, { timeout: 800 });
+    else setTimeout(loadDeferred, 60);
+  }
   import type { ResolvedIceNavigation } from './components/ice/host/effectQueue';
   import {
     appRouteSection,
@@ -160,7 +179,6 @@
   import type { LiquidOptions } from './components/glass/liquid';
   import { applyUpdate, offline } from './components/offline.svelte';
   import SolarJourneyBackdrop, { type SolarPhase } from './components/SolarJourneyBackdrop.svelte';
-  import FileDropSaver from './components/FileDropSaver.svelte';
   import TodayView from './views/TodayView.svelte';
 
   type SectionKey = AppSectionKey;
@@ -220,16 +238,19 @@
     let disposed = false;
     let received = false;
     let stop: (() => void) | undefined;
-    void listenDeskState(state => {
-      received = true;
-      if (!disposed) deskPetHidden = state.hidden;
-    }).then(unlisten => {
-      if (disposed) unlisten();
-      else stop = unlisten;
+    void import('./components/ice/desk/deskTauri').then(({ getIceDeskState, listenDeskState }) => {
+      if (disposed) return;
+      void listenDeskState(state => {
+        received = true;
+        if (!disposed) deskPetHidden = state.hidden;
+      }).then(unlisten => {
+        if (disposed) unlisten();
+        else stop = unlisten;
+      }).catch(() => { if (!disposed) deskPetHidden = true; });
+      void getIceDeskState().then(state => {
+        if (!disposed && !received) deskPetHidden = state.hidden;
+      }).catch(() => { if (!disposed && !received) deskPetHidden = true; });
     }).catch(() => { if (!disposed) deskPetHidden = true; });
-    void getIceDeskState().then(state => {
-      if (!disposed && !received) deskPetHidden = state.hidden;
-    }).catch(() => { if (!disposed && !received) deskPetHidden = true; });
     return () => { disposed = true; stop?.(); };
   });
 
@@ -2472,12 +2493,16 @@
   </nav>
 
   <!-- Root-level Ice host: survives route changes, owns the conversation panel and executes UI effects. -->
-  {#if desktopShell}
+  {#if desktopShell && IceDeskBridge}
     <IceDeskBridge />
   {/if}
   <!-- Global file-drop saver: any page accepts files dropped from the OS and asks where to file them. -->
-  <FileDropSaver onNavigate={navigate} />
-  <IceHost route={route} onNavigate={navigateForIce} onBeforeNavigate={prepareIceNavigation} bind:this={iceHost} />
+  {#if FileDropSaver}
+    <FileDropSaver onNavigate={navigate} />
+  {/if}
+  {#if IceHost}
+    <IceHost route={route} onNavigate={navigateForIce} onBeforeNavigate={prepareIceNavigation} bind:this={iceHost} />
+  {/if}
 </div>
 
 <style>
@@ -2500,7 +2525,7 @@
       mask-image: linear-gradient(100deg, #000b, #0007 32%, #0007 65%, #000);
     }
     :global([data-theme='dark']) .space-scene { opacity: .28; }
-    .space-scene[data-space="today"] { background-image: url('./assets/scenes/today.webp'); }
+    .space-scene[data-space="today"] { background-image: url('/images/atlas-today.webp'); }
     .space-scene[data-space="spaces"] { background-image: url('./assets/scenes/courses.webp'); }
     .space-scene[data-space="reading"] { background-image: url('./assets/scenes/reading.webp'); }
     .space-scene[data-space="english"] { background-image: url('./assets/scenes/english.webp'); }

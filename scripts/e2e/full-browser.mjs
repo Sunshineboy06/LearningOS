@@ -125,12 +125,14 @@ function pwaOverPipe(browser) {
   });
 }
 
-export async function launch(executable, profile, { headless = true, appUrl, appId, pwaAutomation = false } = {}) {
+export async function launch(executable, profile, { headless = true, appUrl, appId, pwaAutomation = false, disableGpu = true, extraArgs = [] } = {}) {
   await rm(join(profile, 'DevToolsActivePort'), { force: true });
   const proc = spawn(executable, [
     ...(headless ? ['--headless=new'] : []),
     ...(pwaAutomation ? ['--remote-debugging-pipe'] : []),
-    '--disable-gpu', '--disable-crash-reporter', '--no-sandbox', '--disable-background-networking',
+    ...(disableGpu ? ['--disable-gpu'] : []),
+    ...extraArgs,
+    '--disable-crash-reporter', '--no-sandbox', '--disable-background-networking',
     '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', '--user-data-dir=' + profile,
     appId ? '--app-id=' + appId : appUrl ? '--app=' + appUrl : 'about:blank'
   ], { windowsHide: true, stdio: pwaAutomation

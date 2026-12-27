@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { listStudyTasks, type StudyTask } from '../lib';
+  import { listStudyTasks, type StudyTask } from '../lib/light';
 
   // TodayView remounts on every route switch. Short-lived per-course caching avoids
   // re-querying every course (N+1) unless the planner data actually changed.
@@ -82,7 +82,7 @@
     type LearningLocationRecord,
     type MockExam,
     type TodayDigest
-  } from '../lib';
+  } from '../lib/light';
   import { writeEnglishCoachHandoff } from '../components/english/coach/handoff';
   import AirSkyStage, { type AirSkyMood } from '../components/AirSkyStage.svelte';
   import Icon, { type IconName } from '../components/Icon.svelte';

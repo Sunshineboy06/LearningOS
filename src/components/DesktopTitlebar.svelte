@@ -9,7 +9,7 @@
     onWindowMaximizedChanged,
     startWindowDragging,
     toggleMaximizeWindow
-  } from '../lib';
+  } from '../lib/light';
 
   interface Props {
     focusHidden?: boolean;

@@ -10,7 +10,7 @@ import './styles/tokens.css';
 import './styles/app.css';
 import './styles/glass.css';
 import './styles/material.css';
-import { autoClaimGatewayCheckins, ensureBetaDefaultProvider, restoreGateways } from './lib';
+import { autoClaimGatewayCheckins, ensureBetaDefaultProvider, restoreGateways } from './lib/light';
 import { mount } from 'svelte';
 import { initTheme } from './components/theme';
 import { initOffline } from './components/offline.svelte';

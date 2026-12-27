@@ -1,7 +1,7 @@
 // Installable + offline support on the page side: service worker registration, the "new version"
 // prompt, the browser's install prompt, online state, and downloading the dictionary for offline use.
 
-import { isDesktopShell } from '../lib';
+import { isDesktopShell } from '../lib/light';
 import { DICTIONARY_CACHE_TOTAL, countCachedDictionaryFiles } from './offline-dict-files';
 
 export { DICT_SHARDS, DICTIONARY_CACHE_FILES, DICTIONARY_CACHE_TOTAL } from './offline-dict-files';

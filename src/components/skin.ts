@@ -1,4 +1,6 @@
-import todayScene from '../assets/scenes/today.webp';
+// Reuse the public splash photo instead of bundling a second copy of the same 448 KB image.
+const todayScene = () =>
+  typeof document === 'undefined' ? 'images/atlas-today.webp' : new URL('images/atlas-today.webp', document.baseURI).href;
 
 export type UiSkinId = 'atlas' | 'classic';
 
@@ -26,7 +28,7 @@ export const UI_SKIN_OPTIONS: UiSkinOption[] = [
     badge: '默认',
     tagline: '六境原画 · 穹顶开场 · 书房导览',
     detail: '六个学习空间各有建筑光影，深层阅读与编辑自动收敛为安静纸面。',
-    preview: todayScene
+    preview: todayScene()
   },
   {
     id: 'classic',
