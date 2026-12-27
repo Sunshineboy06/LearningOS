@@ -6,6 +6,7 @@ import {
   onboardingDirection,
   readOnboarding,
   resetOnboardingForReplay,
+  resolveOnboardingOffer,
   shouldOfferOnboarding
 } from './onboarding';
 
@@ -34,10 +35,11 @@ describe('first-run guide state (C3)', () => {
     { courses: 1, materials: 0, aiReady: false },
     { courses: 0, materials: 2, aiReady: false },
     { courses: 0, materials: 0, aiReady: true }
-  ])('marks an existing user done silently: %o', async (existing) => {
-    expect(await shouldOfferOnboarding(async () => existing)).toBe(false);
-    expect(readOnboarding()).toMatchObject({ done: true });
-    expect(readOnboarding()?.path).toBeUndefined();
+  ])('offers returning-user Ice re-intro once for an existing user: %o', async (existing) => {
+    expect(await resolveOnboardingOffer(async () => existing)).toEqual({ show: true, mode: 'returning' });
+    expect(readOnboarding()).toBeNull();
+    finishOnboarding();
+    expect(await resolveOnboardingOffer(async () => existing)).toEqual({ show: false, mode: 'new' });
   });
 
   it('does not ask when the data cannot be read, and does not mark it done either', async () => {
@@ -56,12 +58,12 @@ describe('first-run guide state (C3)', () => {
     expect(readOnboarding()).toBeNull();
   });
 
-  it('re-offers the improved guide once for old onboarding records even with existing data', async () => {
-    localStorage.setItem('lo.onboarding', JSON.stringify({ done: true, path: 'read', at: 1 }));
+  it('re-offers the improved guide once as returning mode for old onboarding records even with existing data', async () => {
+    localStorage.setItem('lo.onboarding', JSON.stringify({ version: 2, done: true, path: 'read', at: 1 }));
     expect(readOnboarding()).toBeNull();
     expect(hasOutdatedOnboarding()).toBe(true);
     const load = vi.fn(async () => ({ courses: 3, materials: 5, aiReady: true }));
-    expect(await shouldOfferOnboarding(load)).toBe(true);
+    expect(await resolveOnboardingOffer(load)).toEqual({ show: true, mode: 'returning' });
     expect(load).not.toHaveBeenCalled();
 
     finishOnboarding('read', '/read/a');

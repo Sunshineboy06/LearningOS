@@ -65,11 +65,79 @@
         animation: ls-up 700ms cubic-bezier(.22,1,.36,1) 360ms both; }
       #lo-splash.is-leaving { opacity: 0; pointer-events: none; }
       #lo-splash.is-leaving .ls-mark { opacity: 0; transform: translate3d(0, -20px, 0) scale(.97); }
+      /* Atlas Dev preview launch animation: sakura glass-dome study reveal (light & dark). */
+      #lo-splash[data-atlas-splash="1"] {
+        background: #0d2240;
+        transition: opacity 460ms cubic-bezier(.22,1,.36,1);
+      }
+      html[data-theme="dark"] #lo-splash[data-atlas-splash="1"] { background: #0a121d; }
+      #lo-splash[data-atlas-splash="1"] .ls-photo {
+        inset: -2%;
+        background: url('/images/atlas-today.webp') 50% 24% / cover no-repeat;
+        opacity: 1;
+        transform: scale(1.045);
+        filter: blur(2px) brightness(.98);
+        transition: transform 960ms cubic-bezier(.22,1,.36,1), filter 960ms cubic-bezier(.22,1,.36,1);
+      }
+      #lo-splash[data-atlas-splash="1"].is-in .ls-photo {
+        transform: scale(1);
+        filter: blur(0px) brightness(1);
+      }
+      html[data-theme="dark"] #lo-splash[data-atlas-splash="1"] .ls-photo {
+        filter: blur(2px) brightness(.64) saturate(.92);
+      }
+      html[data-theme="dark"] #lo-splash[data-atlas-splash="1"].is-in .ls-photo {
+        filter: blur(0px) brightness(.68) saturate(.94);
+      }
+      #lo-splash[data-atlas-splash="1"] .ls-tint {
+        background:
+          radial-gradient(ellipse 68% 58% at 50% 42%, rgba(255,246,232,.18), transparent 72%),
+          linear-gradient(160deg, rgba(10,32,66,.56) 0%, rgba(16,46,86,.42) 52%, rgba(11,28,54,.62) 100%);
+      }
+      html[data-theme="dark"] #lo-splash[data-atlas-splash="1"] .ls-tint {
+        background:
+          radial-gradient(ellipse 60% 52% at 50% 44%, rgba(125,211,252,.12), transparent 70%),
+          linear-gradient(160deg, rgba(7,15,29,.8) 0%, rgba(11,24,44,.68) 54%, rgba(8,14,24,.88) 100%);
+      }
+      #lo-splash[data-atlas-splash="1"] .ls-vignette {
+        background: radial-gradient(ellipse at 50% 48%, transparent 48%, rgba(7,18,36,.36) 100%);
+      }
+      #lo-splash[data-atlas-splash="1"] .ls-mark::before {
+        content: "";
+        width: 44px;
+        height: 1.5px;
+        border-radius: 99px;
+        background: linear-gradient(90deg, transparent, rgba(248,224,174,.92), transparent);
+        transform: scaleX(0);
+        opacity: 0;
+        animation: ls-draw 520ms cubic-bezier(.22,1,.36,1) 80ms both;
+      }
+      #lo-splash[data-atlas-splash="1"]:not(.is-play) .ls-mark::before { animation-play-state: paused; }
+      #lo-splash[data-atlas-splash="1"] .ls-learning {
+        font-family: var(--font-serif, Georgia, serif);
+        font-weight: 500;
+        letter-spacing: -.025em;
+      }
+      #lo-splash[data-atlas-splash="1"] .ls-os {
+        font-family: var(--font-display, system-ui, sans-serif);
+        font-style: normal;
+        font-weight: 700;
+        letter-spacing: .04em;
+        color: #f6e1b5;
+      }
+      #lo-splash[data-atlas-splash="1"] .ls-os::after { display: none; }
+      #lo-splash[data-atlas-splash="1"] .ls-sub {
+        font-family: var(--font-talk, var(--font-sans, system-ui, sans-serif));
+        font-size: clamp(15px, 1.3vw, 17px);
+        letter-spacing: .16em;
+        color: rgba(244,248,255,.92);
+      }
       @keyframes ls-up { from { opacity: 0; transform: translate3d(0, 14px, 0); } to { opacity: 1; transform: none; } }
       @keyframes ls-draw { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: scaleX(1); } }
       @media (prefers-reduced-motion: reduce) {
         #lo-splash { transition-duration: 160ms; }
-        #lo-splash .ls-title, #lo-splash .ls-sub, #lo-splash .ls-os::after { animation: none; }
+        #lo-splash .ls-title, #lo-splash .ls-sub, #lo-splash .ls-os::after, #lo-splash .ls-mark::before { animation: none; opacity: 1; transform: none; }
+        #lo-splash[data-atlas-splash="1"] .ls-photo { transform: none; filter: none; transition: none; }
       }
     </style>
   </head>
@@ -94,14 +162,25 @@
         var el = document.getElementById('lo-splash');
         if (!el) { root.classList.remove('lo-booting'); return; }
         var photo = 'images/air-sky-day.jpg';
+        var useAtlas = false;
         try {
-          var mood = localStorage.getItem('learningos.airSky');
-          if (mood === 'dawn' || mood === 'sunset' || mood === 'night') el.dataset.mood = mood;
-          if (mood === 'dawn') photo = 'images/air-sky-sunrise.jpg';
-          if (mood === 'sunset') photo = 'images/air-sky-sunset.jpg';
+          var isDevPort = location.port === '5373';
+          var atlasPref = localStorage.getItem('learningos.dev.atlas');
+          if (isDevPort && atlasPref !== 'off') {
+            useAtlas = true;
+            el.dataset.atlasSplash = '1';
+            photo = 'images/atlas-today.webp';
+            var subEl = el.querySelector('.ls-sub');
+            if (subEl) subEl.textContent = '推开你的私人数字书房';
+          } else {
+            var mood = localStorage.getItem('learningos.airSky');
+            if (mood === 'dawn' || mood === 'sunset' || mood === 'night') el.dataset.mood = mood;
+            if (mood === 'dawn') photo = 'images/air-sky-sunrise.jpg';
+            if (mood === 'sunset') photo = 'images/air-sky-sunset.jpg';
+          }
         } catch (e) {}
         var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-        var holdMs = reduce ? 300 : 1700; // wordmark rise (~1.06 s) plus a short hold
+        var holdMs = reduce ? 260 : (useAtlas ? 1350 : 1700); // wordmark rise plus a short calm hold
         var shown = false, shownAt = 0, ready = false, playing = false, leaving = false, timer;
         function unboot() { root.classList.remove('lo-booting'); }
         function schedule() {
@@ -137,6 +216,14 @@
         img.src = photo;
         setTimeout(show, 1500); // a slow photo must not hold the window invisible
         el.addEventListener('click', function () { if (playing) { clearTimeout(timer); leave(); } });
+        window.addEventListener('keydown', function onSplashKey(ev) {
+          if (leaving) { window.removeEventListener('keydown', onSplashKey); return; }
+          if (ev.key === 'Escape' || ev.key === ' ' || ev.key === 'Enter') {
+            clearTimeout(timer);
+            leave();
+            window.removeEventListener('keydown', onSplashKey);
+          }
+        });
         document.addEventListener('lo:app-ready', function () { ready = true; schedule(); }, { once: true });
         setTimeout(leave, 10000); // never block the app if something goes wrong
       })();

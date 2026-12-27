@@ -2163,4 +2163,23 @@ describe('EnglishView Coach', () => {
     await vi.waitFor(() => expect(text()).toContain(`收到：写一段长解析`));
     expect(seeded.session.id).toBeTruthy();
   });
+
+  it('普通进入英语练在异步加载帧保留 .english-home，避免新版皮肤闪切抖动', async () => {
+    let resolveHome!: (value: EnglishCoachHomeState) => void;
+    mocks.getEnglishCoachHome.mockImplementationOnce(
+      () => new Promise<EnglishCoachHomeState>((resolve) => {
+        resolveHome = resolve;
+      })
+    );
+
+    mountView();
+    const loadingPage = document.querySelector('.english-coach-page');
+    expect(loadingPage).not.toBeNull();
+    expect(loadingPage?.classList.contains('english-home')).toBe(true);
+    expect(document.querySelector('.coach-loading')).not.toBeNull();
+
+    resolveHome(homeState());
+    await vi.waitFor(() => expect(text()).toContain('今天，想怎么练英语？'));
+    expect(document.querySelector('.english-home')).not.toBeNull();
+  });
 });

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { tick } from 'svelte';
 import { flushSync, mount, unmount } from 'svelte';
 import HowTo from '../HowTo.svelte';
-import { TOURS } from './tours';
+import { getTour, TOURS } from './tours';
 import type { Feature } from './tours';
 
 let app: ReturnType<typeof mount> | null = null;
@@ -32,7 +32,7 @@ afterEach(async () => {
 
 describe('tour definitions', () => {
   it('covers every route tour and keeps all guide feature ids available', () => {
-    for (const id of ['home', 'reading', 'reader', 'browser', 'spaces', 'spaceDetail', 'lesson', 'english', 'vocab', 'flashcards', 'words', 'exam', 'footprints', 'inquiry', 'search', 'settings', 'notifications', 'convert', 'import', 'localModels', 'focus', 'translation', 'bilingual', 'chat']) {
+    for (const id of ['home', 'reading', 'reader', 'browser', 'spaces', 'spaceDetail', 'lesson', 'english', 'vocab', 'flashcards', 'words', 'exam', 'footprints', 'inquiry', 'search', 'settings', 'notifications', 'iceAppearance', 'convert', 'import', 'localModels', 'focus', 'translation', 'bilingual', 'chat']) {
       expect(TOURS[id as Feature]).toBeTruthy();
       expect(TOURS[id as Feature].steps.length).toBeGreaterThanOrEqual(2);
     }
@@ -105,6 +105,43 @@ describe('HowTo animated tour', () => {
     button('完成导览').click();
     await settle();
     expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('binds home tour copy and dialog styling to atlas vs classic skin', async () => {
+    expect(getTour('home', 'atlas').steps[0].title).toContain('私人数字书房');
+    expect(getTour('home', 'classic').steps[0].title).toContain('欢迎回来');
+    expect(getTour('home', 'classic').steps[1].title).toContain('天空氛围');
+
+    const close = vi.fn();
+    app = mount(HowTo, { target: document.body, props: { id: 'home', skin: 'classic', close } });
+    await settle();
+    let dialog = document.querySelector('.tour-dialog');
+    expect(dialog?.classList.contains('is-classic')).toBe(true);
+    expect(dialog?.getAttribute('data-tour-skin')).toBe('classic');
+    expect(document.body.textContent).toContain('欢迎回来，先看这一版怎么用');
+
+    await unmount(app);
+    app = mount(HowTo, { target: document.body, props: { id: 'home', skin: 'atlas', close } });
+    await settle();
+    dialog = document.querySelector('.tour-dialog');
+    expect(dialog?.classList.contains('is-classic')).toBe(false);
+    expect(dialog?.getAttribute('data-tour-skin')).toBe('atlas');
+    expect(document.body.textContent).toContain('欢迎来到你的私人数字书房');
+  });
+
+  it('syncs atlas tour accent space with the active app shell', async () => {
+    const shell = document.createElement('div');
+    shell.className = 'app-shell';
+    shell.dataset.studyPage = 'ice-appearance';
+    document.body.appendChild(shell);
+
+    const close = vi.fn();
+    app = mount(HowTo, { target: document.body, props: { id: 'iceAppearance', skin: 'atlas', close } });
+    await settle();
+
+    const dialog = document.querySelector('.tour-dialog');
+    expect(dialog?.getAttribute('data-tour-space')).toBe('ice');
+    expect(document.body.textContent).toContain('Ice 的桌宠开关与形象管理');
   });
 
   it('opens paused and only auto-advances after clicking 自动演示', async () => {

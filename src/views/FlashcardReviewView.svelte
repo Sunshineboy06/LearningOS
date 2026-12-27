@@ -2,6 +2,7 @@
   import { onDestroy } from 'svelte';
   import StudyArt from '../components/StudyArt.svelte';
   import Icon from '../components/Icon.svelte';
+  import Guide from '../components/Guide.svelte';
   import Tilt from '../components/motion/Tilt.svelte';
   import SafeMarkdown from '../components/SafeMarkdown.svelte';
   import { formatDueDelta } from '../components/format';
@@ -194,7 +195,7 @@
       </button>
       <div class="title-block">
         <p class="eyebrow">复习</p>
-        <h1 class="page-title">知识闪卡</h1>
+        <h1 class="page-title">知识闪卡 <Guide id="flashcards" /></h1>
       </div>
     </div>
     <div class="head-side">

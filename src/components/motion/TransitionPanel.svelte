@@ -55,12 +55,10 @@
 
   @keyframes motion-panel-in {
     from {
-      opacity: 0;
-      transform: translateY(4px);
+      opacity: 0.72;
     }
     to {
       opacity: 1;
-      transform: none;
     }
   }
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount, tick } from 'svelte';
+  import { onDestroy, onMount, tick, untrack } from 'svelte';
   import Icon from '../components/Icon.svelte';
   import Guide from '../components/Guide.svelte';
   import { announceSubview } from '../components/tour/tour-events';
@@ -202,6 +202,7 @@
 
   let view = $state<View>('home');
   let booting = $state(true);
+  let bootingHome = $state(!untrack(() => legacyTab) && !readEnglishCoachHandoff());
   let bootError = $state('');
 
   let homeState = $state<EnglishCoachHomeState>({ recent: [], lastSession: null });
@@ -556,10 +557,11 @@
   }
 
   async function boot() {
+    const handoff = readEnglishCoachHandoff();
     booting = true;
+    bootingHome = !handoff && !legacyTab;
     bootError = '';
     try {
-      const handoff = readEnglishCoachHandoff();
       if (handoff) {
         await consumeHandoff(handoff);
         return;
@@ -1973,7 +1975,7 @@
 </script>
 
 {#if booting}
-  <div class="v-page english-coach-page">
+  <div class="v-page english-coach-page" class:english-home={bootingHome}>
     <p class="coach-loading" role="status">正在准备英语练…</p>
   </div>
 {:else if view === 'home' || !detail}

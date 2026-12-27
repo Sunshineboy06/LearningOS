@@ -43,6 +43,14 @@
   import { formatRelativeTime } from '../components/format';
   import { getTheme, setTheme, THEME_OPTIONS, type ThemeId } from '../components/theme';
   import {
+    getUiSkin,
+    isAtlasSkinAvailable,
+    onUiSkinChanged,
+    setUiSkin,
+    UI_SKIN_OPTIONS,
+    type UiSkinId
+  } from '../components/skin';
+  import {
     downloadDictionary,
     offline,
     promptInstall,
@@ -267,10 +275,23 @@
 
   // Theme appearance state
   let currentTheme = $state<ThemeId>(getTheme());
+  const skinChoiceAvailable = isAtlasSkinAvailable();
+  let currentSkin = $state<UiSkinId>(getUiSkin());
+
+  $effect(() => {
+    if (!skinChoiceAvailable) return;
+    return onUiSkinChanged((next) => {
+      currentSkin = next;
+    });
+  });
 
   function selectTheme(id: ThemeId) {
     currentTheme = id;
     setTheme(id);
+  }
+
+  function selectSkin(id: UiSkinId) {
+    currentSkin = setUiSkin(id);
   }
 
   // Desktop interface zoom (adapts to Windows display scaling).
@@ -980,6 +1001,46 @@
         <GlassSwitch label="用 AI 生成首页问候" bind:checked={aiGreeting} onchange={setGreetingEnabled} />
       </div>
     </section>
+
+    {#if skinChoiceAvailable}
+      <section class="tile-card settings-card" aria-labelledby="skin-heading">
+        <div class="section-head">
+          <h2 id="skin-heading" class="section-title">学习空间风格</h2>
+          <p class="section-desc">决定界面视觉氛围、下次启动画面与功能导览样式；随时可切换，不影响任何学习数据。</p>
+        </div>
+
+        <div class="skin-setting-grid" role="radiogroup" aria-label="选择学习空间风格" data-tour="settings-skin">
+          {#each UI_SKIN_OPTIONS as opt (opt.id)}
+            {@const active = currentSkin === opt.id}
+            <button
+              type="button"
+              class="skin-setting-btn"
+              class:is-active={active}
+              role="radio"
+              aria-checked={active}
+              onclick={() => selectSkin(opt.id)}
+            >
+              <span class="skin-setting-thumb" aria-hidden="true">
+                <img src={opt.preview} alt="" />
+              </span>
+              <span class="skin-setting-meta">
+                <span class="skin-setting-name">
+                  {opt.name}
+                  {#if opt.badge}<em class="skin-setting-badge">{opt.badge}</em>{/if}
+                </span>
+                <span class="skin-setting-tagline">{opt.tagline}</span>
+                <span class="skin-setting-desc">{opt.detail}</span>
+              </span>
+              {#if active}
+                <span class="theme-check" aria-hidden="true">
+                  <Icon name="check" size={15} />
+                </span>
+              {/if}
+            </button>
+          {/each}
+        </div>
+      </section>
+    {/if}
 
     <!-- Appearance / Theme Section -->
     <section class="tile-card settings-card" aria-labelledby="theme-heading">
@@ -2389,6 +2450,95 @@
     color: var(--ink-2);
   }
 
+
+  /* Learning space style grid */
+  .skin-setting-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 12px;
+  }
+
+  .skin-setting-btn {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    border: 1.5px solid var(--rule);
+    background: var(--paper-2);
+    text-align: left;
+    transition:
+      border-color var(--duration-fast) ease,
+      background-color var(--duration-fast) ease,
+      transform var(--duration-fast) ease;
+  }
+
+  .skin-setting-btn:hover {
+    border-color: var(--rule-strong);
+    transform: translateY(-1px);
+  }
+
+  .skin-setting-btn.is-active {
+    background: var(--green-wash);
+    border-color: var(--green-700);
+  }
+
+  .skin-setting-thumb {
+    width: 78px;
+    height: 54px;
+    flex-shrink: 0;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+    background: #10243f;
+  }
+
+  .skin-setting-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 26%;
+    display: block;
+  }
+
+  .skin-setting-meta {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .skin-setting-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14.5px;
+    font-weight: 650;
+    color: var(--ink);
+  }
+
+  .skin-setting-badge {
+    font-style: normal;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--primary-wash);
+    color: var(--green-700);
+  }
+
+  .skin-setting-tagline {
+    font-size: 12px;
+    font-weight: 550;
+    color: var(--green-700);
+  }
+
+  .skin-setting-desc {
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--ink-3);
+  }
 
   /* Theme grid */
   .theme-grid {

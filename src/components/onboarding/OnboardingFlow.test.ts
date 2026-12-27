@@ -3,6 +3,8 @@ import { flushSync, mount, unmount } from 'svelte';
 import { createExamPlan, createSpace } from '../../lib';
 import Onboarding from './Onboarding.svelte';
 import { readOnboarding } from './onboarding';
+import { getUiSkin, UI_SKIN_KEY } from '../skin';
+import { preferences as iceSkinPreferences } from '../ice/desk/petSkin';
 
 vi.mock('../../lib', () => ({
   listArticles: async () => [{ kind: 'sample', id: 'my article' }],
@@ -32,11 +34,83 @@ function click(label: string) {
   flushSync();
 }
 
-it('skips once with no setup or redirect', () => {
+function advanceToStep(targetHeading: string) {
+  for (let i = 0; i < 3; i++) {
+    if (document.body.textContent?.includes(targetHeading)) return;
+    const nextBtn = Array.from(document.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('继续')
+    );
+    if (!nextBtn) return;
+    nextBtn.click();
+    flushSync();
+  }
+}
+
+it('skips once with no setup or redirect and binds default study skin', () => {
   click('跳过');
   expect(onDone).toHaveBeenCalledTimes(1);
   expect(onNavigate).not.toHaveBeenCalled();
   expect(readOnboarding()?.path).toBeUndefined();
+  expect(getUiSkin()).toBe('atlas');
+  expect(localStorage.getItem(UI_SKIN_KEY)).toBe('on');
+});
+
+it('introduces Ice on step 1 and saves the chosen Ice outfit with matching line', () => {
+  expect(document.body.textContent).toContain('初次见面，我是 Ice');
+  expect(document.body.textContent).toContain('云朵奶娃');
+  expect(document.body.textContent).toContain('樱花冰');
+
+  click('樱花冰');
+  expect(iceSkinPreferences().choice).toBe('sakura');
+  expect(document.body.textContent).toContain('就让「樱花冰」陪我，继续');
+});
+
+it('shows Ice re-intro in classic skin for returning users and returns straight to Today after style step', () => {
+  if (app) unmount(app);
+  document.body.innerHTML = '';
+  localStorage.setItem(UI_SKIN_KEY, 'off');
+
+  app = mount(Onboarding, {
+    target: document.body,
+    props: { onNavigate, onDone, mode: 'returning' }
+  });
+  flushSync();
+
+  expect(document.querySelector('.onboarding')?.classList.contains('is-classic-skin')).toBe(true);
+  expect(document.querySelector('.ice-stage-wrap')?.classList.contains('is-classic-skin')).toBe(true);
+  expect(document.body.textContent).toContain('好久不见，重新认识一下 Ice');
+
+  click('小熊冰');
+  expect(iceSkinPreferences().choice).toBe('bear');
+
+  click('继续');
+  expect(document.body.textContent).toContain('再挑一间顺眼的学习空间');
+  expect(document.body.textContent).toContain('回到今天的学习');
+
+  click('回到今天的学习');
+  expect(onDone).toHaveBeenCalledTimes(1);
+  expect(onNavigate).not.toHaveBeenCalled();
+  expect(readOnboarding()?.done).toBe(true);
+});
+
+it('lets first-time users bind classic or atlas space style without exposing raw skin jargon', () => {
+  advanceToStep('顺眼的学习空间');
+  expect(document.body.textContent).toContain('画境书房');
+  expect(document.body.textContent).toContain('晴空极简');
+  expect(document.body.textContent).not.toContain('新皮肤');
+  expect(document.body.textContent).not.toContain('旧皮肤');
+
+  click('晴空极简');
+  expect(getUiSkin()).toBe('classic');
+  expect(localStorage.getItem(UI_SKIN_KEY)).toBe('off');
+
+  click('继续');
+  expect(document.body.textContent).toContain('你现在最需要什么');
+
+  click('空间风格');
+  click('画境书房');
+  expect(getUiSkin()).toBe('atlas');
+  expect(localStorage.getItem(UI_SKIN_KEY)).toBe('on');
 });
 
 it.each([
@@ -44,6 +118,7 @@ it.each([
   ['跟一门课', 'course', '/spaces/course?tab=materials'],
   ['快考试了', 'exam', '/exam/final']
 ])('opens %s directly and records the matching destination', async (label, path, target) => {
+  advanceToStep('你现在最需要什么');
   click(label);
   if (path !== 'read') {
     for (const input of document.querySelectorAll('input')) {
@@ -60,6 +135,7 @@ it.each([
 
 it('reuses the course if creating its exam has to be retried', async () => {
   vi.mocked(createExamPlan).mockRejectedValueOnce(new Error('写入失败'));
+  advanceToStep('你现在最需要什么');
   click('快考试了');
   for (const input of document.querySelectorAll('input')) {
     input.value = input.type === 'date' ? '2030-04-30' : '概率论';

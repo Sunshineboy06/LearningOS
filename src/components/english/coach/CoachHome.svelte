@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { EnglishCoachEvidenceProfile, EnglishCoachHomeState, EnglishCoachMode } from '../../../lib';
   import Icon from '../../Icon.svelte';
+  import Guide from '../../Guide.svelte';
   import { BlurText, TextShimmer } from '../../motion';
   import { formatRelativeTime } from '../../format';
   import CoachComposer from './CoachComposer.svelte';
@@ -77,6 +78,7 @@
       </p>
     </div>
     <div class="home-top-actions">
+      <Guide id="english" />
       <a class="btn btn-sm" href="#/reading?tab=shelf&folder=english">
         <Icon name="library" size={15} />英语阅读
       </a>

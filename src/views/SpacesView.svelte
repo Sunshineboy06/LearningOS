@@ -24,6 +24,7 @@
   import { formatRelativeTime } from '../components/format';
   import StudyArt from '../components/StudyArt.svelte';
   import Icon from '../components/Icon.svelte';
+  import Guide from '../components/Guide.svelte';
   import SpotlightCard from '../components/motion/SpotlightCard.svelte';
 
   interface Props {
@@ -408,7 +409,7 @@
 <div class="page">
   <header class="page-head" data-tour="spaces-head">
     <div>
-      <h1 class="page-title">课程 <img src="./ice/skins/academy.webp" alt="" width="36" height="54" style="vertical-align: middle" /></h1>
+      <h1 class="page-title">课程 <img src="./ice/skins/academy.webp" alt="" width="36" height="54" style="vertical-align: middle" /> <Guide id="spaces" /></h1>
       <p class="page-sub">
         {spaces.length ? `进行中 ${counts.active} 门 · 已归档 ${counts.archived} 门` : '在这里管理课程资料、学习计划和考试。'}
       </p>

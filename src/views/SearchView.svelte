@@ -848,6 +848,11 @@
     font-size: 15px;
     border-radius: 12px;
   }
+  .search-input::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+    display: none;
+  }
 
   .clear-input-btn {
     position: absolute;

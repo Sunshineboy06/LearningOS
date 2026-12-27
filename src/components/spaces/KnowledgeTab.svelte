@@ -264,16 +264,16 @@
     }
 
     const colKeys = Array.from(columns.keys()).sort((a, b) => a - b);
-    const nodeW = 152;
-    const nodeH = 54;
-    const colGap = 56;
+    const nodeW = 216;
+    const nodeH = 62;
+    const colGap = 68;
     const rowGap = 18;
     const padX = 24;
-    const padY = 22;
+    const padY = 20;
 
     const maxRows = Math.max(1, ...Array.from(columns.values()).map((a) => a.length));
-    const width = Math.max(540, padX * 2 + colKeys.length * nodeW + Math.max(0, colKeys.length - 1) * colGap);
-    const height = Math.max(180, padY * 2 + maxRows * nodeH + Math.max(0, maxRows - 1) * rowGap);
+    const width = Math.max(640, padX * 2 + colKeys.length * nodeW + Math.max(0, colKeys.length - 1) * colGap);
+    const height = Math.max(196, padY * 2 + maxRows * nodeH + Math.max(0, maxRows - 1) * rowGap);
 
     const nodes: GraphNode[] = [];
     const posMap = new Map<string, { x: number; y: number }>();
@@ -654,44 +654,45 @@
                   }
                 }}
               >
+                <title>{node.name}（{statusLabel(node.status)} · 掌握度 {node.score}%）</title>
                 <rect
                   width={graphLayout.nodeW}
                   height={graphLayout.nodeH}
-                  rx="11"
+                  rx="12"
                   fill="var(--card)"
                   stroke={isSelected ? 'var(--green-700)' : 'var(--rule)'}
                   stroke-width={isSelected ? 2.2 : 1.2}
                 />
                 <rect x="0" y="0" width="5" height={graphLayout.nodeH} rx="2.5" fill={color} />
-                <text x="14" y="22" font-size="12.5" font-weight="600" fill="var(--ink)">
-                  {truncate(node.name, 10)}
+                <text x="15" y="25" font-size="13" font-weight="600" fill="var(--ink)">
+                  {truncate(node.name, 14)}
                 </text>
-                <text x="14" y="40" font-size="11" fill="var(--ink-3)">
+                <text x="15" y="44" font-size="11.5" fill="var(--ink-3)">
                   {statusLabel(node.status)}
                 </text>
                 <text
-                  x={graphLayout.nodeW - 12}
-                  y="40"
+                  x={graphLayout.nodeW - 14}
+                  y="44"
                   text-anchor="end"
-                  font-size="11.5"
+                  font-size="12"
                   font-weight="700"
                   fill={color}
                 >
                   {node.score}%
                 </text>
                 <rect
-                  x="14"
-                  y="45"
-                  width={graphLayout.nodeW - 26}
-                  height="3.5"
+                  x="15"
+                  y="51"
+                  width={graphLayout.nodeW - 29}
+                  height="4"
                   rx="2"
                   fill="var(--ring-track)"
                 />
                 <rect
-                  x="14"
-                  y="45"
-                  width={((graphLayout.nodeW - 26) * node.score) / 100}
-                  height="3.5"
+                  x="15"
+                  y="51"
+                  width={((graphLayout.nodeW - 29) * node.score) / 100}
+                  height="4"
                   rx="2"
                   fill={color}
                 />

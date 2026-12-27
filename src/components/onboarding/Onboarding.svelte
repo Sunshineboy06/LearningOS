@@ -7,16 +7,33 @@
     listArticles,
     type ExamPlan
   } from '../../lib';
-  import { finishOnboarding, type OnboardingPath } from './onboarding';
+  import {
+    getUiSkin,
+    isAtlasSkinAvailable,
+    setUiSkin,
+    UI_SKIN_OPTIONS,
+    type UiSkinId
+  } from '../skin';
+  import { chooseSkin, generalSkins, preferences, type Choice } from '../ice/desk/petSkin';
+  import {
+    isIceVoiceMuted,
+    isIceVoiceSupported,
+    setIceVoiceMuted,
+    speakIceLine,
+    stopIceSpeech
+  } from '../ice/iceVoice';
+  import IceIntroStage from './IceIntroStage.svelte';
+  import { finishOnboarding, type OnboardingMode, type OnboardingPath } from './onboarding';
 
   interface Props {
     onNavigate: (hash: string) => void;
     onDone: () => void;
+    mode?: OnboardingMode;
   }
 
-  let { onNavigate, onDone }: Props = $props();
+  let { onNavigate, onDone, mode = 'new' }: Props = $props();
 
-  type Step = 'choose' | 'course' | 'exam';
+  type Step = 'ice' | 'style' | 'choose' | 'course' | 'exam';
 
   const KIND_OPTIONS: { id: ExamPlan['kind']; label: string }[] = [
     { id: 'quiz', label: '小测' },
@@ -25,10 +42,28 @@
     { id: 'other', label: '其他' }
   ];
 
-  let step = $state<Step>('choose');
+  const STYLE_INTRO_LINE = '挑一间顺眼的学习空间吧，画境书房和晴空极简之后随时都能换。';
+  const STYLE_PICK_LINES: Record<UiSkinId, string> = {
+    atlas: '画境书房铺开了，六个空间都有各自的建筑光影呢。',
+    classic: '晴空极简好清爽，四时天色看着就安心。'
+  };
+  const CHOOSE_INTRO_LINE = '准备就绪啦！告诉我你现在最想先做什么，我立刻带你过去。';
+
+  const canChooseSkin = isAtlasSkinAvailable();
+  const isReturning = $derived(mode === 'returning');
+  const totalSteps = $derived(isReturning ? (canChooseSkin ? 2 : 1) : (canChooseSkin ? 3 : 2));
+  const voiceAvailable = isIceVoiceSupported();
+
+  let selectedIceSkin = $state<Choice>(preferences().choice);
+  let selectedSkin = $state<UiSkinId>(getUiSkin());
+  let step = $state<Step>('ice');
   let path = $state<OnboardingPath | undefined>(undefined);
   /** Where to land when the guide closes. */
   let target = $state<string | null>(null);
+
+  let voiceMuted = $state(isIceVoiceMuted());
+  let iceSpeaking = $state(false);
+  let companionNote = $state(STYLE_INTRO_LINE);
 
   let courseName = $state('');
   let examKind = $state<ExamPlan['kind']>('final');
@@ -38,8 +73,11 @@
   let error = $state('');
 
   let dialogEl = $state<HTMLElement | null>(null);
-
   let overlayEl = $state<HTMLElement | null>(null);
+
+  const activeSkinOption = $derived(
+    UI_SKIN_OPTIONS.find((item) => item.id === selectedSkin) ?? UI_SKIN_OPTIONS[0]
+  );
 
   onMount(() => {
     void focusStep();
@@ -53,6 +91,7 @@
       : [];
     for (const el of blocked) el.setAttribute('inert', '');
     return () => {
+      stopIceSpeech();
       for (const el of blocked) el.removeAttribute('inert');
     };
   });
@@ -62,10 +101,57 @@
     dialogEl?.querySelector<HTMLElement>('[data-autofocus]')?.focus();
   }
 
+  function speakCompanion(text: string) {
+    companionNote = text;
+    if (voiceMuted) {
+      stopIceSpeech();
+      iceSpeaking = false;
+      return;
+    }
+    speakIceLine(text, {
+      onStart: () => (iceSpeaking = true),
+      onEnd: () => (iceSpeaking = false)
+    });
+  }
+
   function go(next: Step) {
     error = '';
+    stopIceSpeech();
+    iceSpeaking = false;
     step = next;
+    if (next === 'style') speakCompanion(STYLE_INTRO_LINE);
+    else if (next === 'choose') speakCompanion(CHOOSE_INTRO_LINE);
     void focusStep();
+  }
+
+  function confirmIce() {
+    if (busy) return;
+    chooseSkin(selectedIceSkin);
+    if (canChooseSkin) go('style');
+    else if (isReturning) finish();
+    else go('choose');
+  }
+
+  function pickSkin(skin: UiSkinId) {
+    if (busy) return;
+    selectedSkin = setUiSkin(skin);
+    speakCompanion(STYLE_PICK_LINES[selectedSkin]);
+  }
+
+  function confirmSkin() {
+    if (busy) return;
+    selectedSkin = setUiSkin(selectedSkin);
+    if (isReturning) finish();
+    else go('choose');
+  }
+
+  function toggleVoiceMute() {
+    voiceMuted = setIceVoiceMuted(!voiceMuted);
+    if (voiceMuted) {
+      iceSpeaking = false;
+    } else if (step === 'style' || step === 'choose') {
+      speakCompanion(companionNote);
+    }
   }
 
   async function chooseRead() {
@@ -140,6 +226,10 @@
   }
 
   function finish() {
+    stopIceSpeech();
+    iceSpeaking = false;
+    chooseSkin(selectedIceSkin);
+    if (canChooseSkin) setUiSkin(selectedSkin);
     finishOnboarding(path, target ?? undefined);
     onDone();
     if (target) onNavigate(target);
@@ -148,27 +238,182 @@
   function handleKeydown(event: KeyboardEvent) {
     if (event.key !== 'Escape' || busy) return;
     event.preventDefault();
-    if (step === 'choose') finish();
+    if (step === 'ice') finish();
+    else if (step === 'style') go('ice');
+    else if (step === 'choose') go(canChooseSkin ? 'style' : 'ice');
     else go('choose');
   }
 </script>
 
 <svelte:window onkeydown={handleKeydown} />
 
-<div class="onboarding" role="presentation" bind:this={overlayEl}>
+<div
+  class="onboarding"
+  class:is-preview-backdrop={canChooseSkin}
+  class:is-classic-skin={selectedSkin === 'classic'}
+  data-onboarding-mode={mode}
+  data-onboarding-skin={selectedSkin}
+  role="presentation"
+  bind:this={overlayEl}
+>
   <div
     class="card"
+    class:is-wide={step === 'ice' || step === 'style'}
     role="dialog"
     aria-modal="true"
     aria-labelledby="onboarding-title"
     bind:this={dialogEl}
   >
-    {#if step === 'choose'}
+    {#if step === 'ice'}
       <header class="head">
-        <span class="brand">Learning OS</span>
+        <div class="head-left">
+          <span class="brand">Learning OS</span>
+          <span class="step-pill" aria-label={`第 1 步，共 ${totalSteps} 步`}>
+            1 / {totalSteps} · {isReturning ? '重新认识 Ice' : '认识 Ice'}
+          </span>
+        </div>
+        <button type="button" class="skip" onclick={finish} disabled={busy}>跳过</button>
+      </header>
+      <div class="title-block">
+        <h2 id="onboarding-title">{isReturning ? '好久不见，重新认识一下 Ice' : '初次见面，我是 Ice'}</h2>
+        <p class="subtitle">
+          {isReturning
+            ? '这次我带着五套新装扮和两套空间氛围回来陪你学习，所有课程与资料都原封不动。先帮我挑一身顺眼的装扮吧。'
+            : '我是你的学习管家，课堂笔记、英文精读、备考冲刺都能喊我。先帮我选一套喜欢的装扮吧。'}
+        </p>
+      </div>
+      <IceIntroStage
+        selectedSkin={selectedIceSkin}
+        onSelectSkin={(skin) => (selectedIceSkin = skin)}
+        muted={voiceMuted}
+        onToggleMute={(next) => (voiceMuted = next)}
+        speaking={iceSpeaking}
+        onSpeakingChange={(next) => (iceSpeaking = next)}
+        mode={mode}
+        uiSkin={selectedSkin}
+      />
+      <div class="style-actions">
+        <button type="button" class="btn btn-primary wide" disabled={busy} onclick={confirmIce}>
+          <span>
+            {isReturning && !canChooseSkin
+              ? `就让「${generalSkins[selectedIceSkin]}」陪我，回到今天`
+              : `就让「${generalSkins[selectedIceSkin]}」陪我，继续`}
+          </span>
+          <span aria-hidden="true">→</span>
+        </button>
+      </div>
+      <p class="note">装扮保存在本机，之后在侧栏「Ice 形象」随时可换衣橱，也能开关桌面陪伴。</p>
+    {:else if step === 'style'}
+      <header class="head">
+        <div class="head-left">
+          <button type="button" class="back" disabled={busy} onclick={() => go('ice')}>‹ Ice 装扮</button>
+          <span class="step-pill" aria-label={`第 2 步，共 ${totalSteps} 步`}>2 / {totalSteps} · 空间氛围</span>
+        </div>
+        <button type="button" class="skip" onclick={finish} disabled={busy}>跳过</button>
+      </header>
+      <div class="title-block">
+        <h2 id="onboarding-title">再挑一间顺眼的学习空间</h2>
+        <p class="subtitle">你选的风格会一并绑定界面氛围、下次启动画面与功能导览，之后在「设置 · 外观」随时可换。</p>
+      </div>
+      <div class="mini-ice-strip" role="status" aria-live="polite">
+        <img class="mini-ice-avatar" src={'./ice/skins/' + selectedIceSkin + '.webp'} alt="" aria-hidden="true" />
+        <span class="mini-ice-line">{companionNote}</span>
+        {#if voiceAvailable}
+          <button
+            type="button"
+            class="mini-voice-btn"
+            aria-pressed={voiceMuted}
+            onclick={toggleVoiceMute}
+            title={voiceMuted ? '开启 Ice 语音' : '静音 Ice 语音'}
+          >
+            {voiceMuted ? '已静音' : iceSpeaking ? '播报中…' : '静音'}
+          </button>
+        {/if}
+      </div>
+      <div class="skin-grid" role="radiogroup" aria-label="选择学习空间风格">
+        {#each UI_SKIN_OPTIONS as opt (opt.id)}
+          {@const active = selectedSkin === opt.id}
+          <button
+            type="button"
+            class="skin-card"
+            class:is-active={active}
+            role="radio"
+            aria-checked={active}
+            data-skin-option={opt.id}
+            data-autofocus={active ? true : undefined}
+            disabled={busy}
+            onclick={() => pickSkin(opt.id)}
+          >
+            <div class="skin-preview" class:is-atlas={opt.id === 'atlas'} class:is-classic={opt.id === 'classic'}>
+              <img src={opt.preview} alt="" aria-hidden="true" />
+              <div class="skin-preview-scrim" aria-hidden="true"></div>
+              <div class="skin-mock" aria-hidden="true">
+                <span class="mock-rail">
+                  <i></i><i></i><i></i>
+                </span>
+                <span class="mock-body">
+                  <b class="mock-title"></b>
+                  <span class="mock-cards">
+                    <em></em><em></em>
+                  </span>
+                </span>
+              </div>
+              {#if opt.badge}
+                <span class="skin-badge">{opt.badge}</span>
+              {/if}
+              {#if active}
+                <span class="skin-check" aria-hidden="true"><Icon name="check" size={14} /></span>
+              {/if}
+            </div>
+            <div class="skin-meta">
+              <div class="skin-name-row">
+                <strong>{opt.name}</strong>
+              </div>
+              <span class="skin-tagline">{opt.tagline}</span>
+              <small>{opt.detail}</small>
+            </div>
+          </button>
+        {/each}
+      </div>
+      <div class="style-actions">
+        <button type="button" class="btn btn-primary wide" disabled={busy} onclick={confirmSkin}>
+          <span>
+            {isReturning
+              ? `就用「${activeSkinOption.name}」，回到今天的学习`
+              : `就用「${activeSkinOption.name}」，继续`}
+          </span>
+          <span aria-hidden="true">→</span>
+        </button>
+      </div>
+      <p class="note">点上面的卡片会立即实时预览背后界面；无论选哪一种，学习数据与功能都完全一致。</p>
+    {:else if step === 'choose'}
+      <header class="head">
+        <div class="head-left">
+          <button type="button" class="back" disabled={busy} onclick={() => go(canChooseSkin ? 'style' : 'ice')}>
+            {canChooseSkin ? '‹ 空间风格' : '‹ Ice 装扮'}
+          </button>
+          <span class="step-pill" aria-label={`第 ${totalSteps} 步，共 ${totalSteps} 步`}>
+            {totalSteps} / {totalSteps} · 起步方式
+          </span>
+        </div>
         <button type="button" class="skip" onclick={finish} disabled={busy}>跳过</button>
       </header>
       <h2 id="onboarding-title">你现在最需要什么？</h2>
+      <div class="mini-ice-strip" role="status" aria-live="polite">
+        <img class="mini-ice-avatar" src={'./ice/skins/' + selectedIceSkin + '.webp'} alt="" aria-hidden="true" />
+        <span class="mini-ice-line">{companionNote}</span>
+        {#if voiceAvailable}
+          <button
+            type="button"
+            class="mini-voice-btn"
+            aria-pressed={voiceMuted}
+            onclick={toggleVoiceMute}
+            title={voiceMuted ? '开启 Ice 语音' : '静音 Ice 语音'}
+          >
+            {voiceMuted ? '已静音' : iceSpeaking ? '播报中…' : '静音'}
+          </button>
+        {/if}
+      </div>
       <div class="paths">
         <button type="button" class="path" disabled={busy} data-autofocus onclick={() => void chooseRead()}>
           <strong>读英文材料 <span aria-hidden="true">→</span></strong>
@@ -252,16 +497,38 @@
     background: var(--mat-glow, transparent), var(--mat-wash, var(--paper));
   }
 
+  .onboarding.is-preview-backdrop {
+    background: rgba(14, 24, 42, 0.24);
+    backdrop-filter: blur(7px) saturate(1.1);
+    -webkit-backdrop-filter: blur(7px) saturate(1.1);
+  }
+
+  :global([data-theme='dark']) .onboarding.is-preview-backdrop {
+    background: rgba(6, 12, 22, 0.54);
+  }
+
   .card {
     width: min(600px, 100%);
     display: flex;
     flex-direction: column;
-    gap: 18px;
-    padding: 32px;
+    gap: 16px;
+    padding: 28px 32px;
     border-radius: var(--radius-card, 20px);
     border: 1px solid var(--mat-edge, var(--rule));
     box-shadow: var(--mat-lift, var(--shadow-float));
-    background: color-mix(in srgb, var(--paper) 82%, transparent);
+    background: color-mix(in srgb, var(--paper-2, var(--paper)) 94%, transparent);
+    backdrop-filter: blur(18px) saturate(1.2);
+    -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  }
+
+  .card.is-wide {
+    width: min(760px, 100%);
+  }
+
+  :global([data-theme='dark']) .card {
+    background: rgba(20, 28, 39, 0.94);
+    border-color: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 28px 72px -18px rgba(0, 0, 0, 0.72);
   }
 
   @supports (corner-shape: squircle) {
@@ -275,7 +542,15 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 10px;
     min-height: 28px;
+  }
+
+  .head-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
   }
 
   .brand {
@@ -283,6 +558,16 @@
     font-weight: 700;
     letter-spacing: 0.03em;
     font-size: 13px;
+  }
+
+  .step-pill {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--ink-3);
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
+    font-variant-numeric: tabular-nums;
   }
 
   .skip,
@@ -304,11 +589,287 @@
     color: var(--ink);
   }
 
+  .title-block {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
   h2 {
     margin: 0;
-    font-size: clamp(22px, 3vw, 28px);
-    line-height: 1.35;
-    letter-spacing: -0.01em;
+    font-size: clamp(22px, 3vw, 27px);
+    line-height: 1.32;
+    letter-spacing: -0.015em;
+  }
+
+  .subtitle {
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: var(--ink-2);
+  }
+
+  .mini-ice-strip {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border-radius: 13px;
+    border: 1px solid color-mix(in srgb, var(--primary, #17457a) 14%, transparent);
+    background: color-mix(in srgb, var(--primary-wash, #e6f0fe) 52%, var(--paper-2, #ffffff));
+  }
+
+  :global([data-theme='dark']) .mini-ice-strip {
+    background: rgba(26, 39, 57, 0.85);
+    border-color: rgba(125, 211, 252, 0.18);
+  }
+
+  .mini-ice-avatar {
+    width: 30px;
+    height: 36px;
+    object-fit: contain;
+    flex: none;
+  }
+
+  .mini-ice-line {
+    flex: 1;
+    min-width: 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--ink);
+  }
+
+  .mini-voice-btn {
+    flex: none;
+    font-size: 11.5px;
+    color: var(--green-700, #1e57a8);
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.72);
+    border: 1px solid color-mix(in srgb, var(--primary, #17457a) 16%, transparent);
+  }
+
+  :global([data-theme='dark']) .mini-voice-btn {
+    background: rgba(15, 24, 38, 0.72);
+    color: var(--color-cyan, #7dd3fc);
+    border-color: rgba(125, 211, 252, 0.22);
+  }
+
+  .skin-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .skin-card {
+    display: flex;
+    flex-direction: column;
+    padding: 10px;
+    gap: 12px;
+    text-align: left;
+    border-radius: 18px;
+    border: 1.5px solid color-mix(in srgb, var(--ink) 11%, transparent);
+    background: color-mix(in srgb, var(--paper-2, #ffffff) 92%, transparent);
+    box-shadow: 0 4px 16px -8px rgba(14, 34, 62, 0.14);
+    transition:
+      transform var(--duration-fast, 180ms) var(--ease-out-spring, ease),
+      border-color var(--duration-fast, 180ms) ease,
+      box-shadow var(--duration-fast, 180ms) ease;
+  }
+
+  :global([data-theme='dark']) .skin-card {
+    background: rgba(26, 36, 49, 0.88);
+    border-color: rgba(255, 255, 255, 0.12);
+  }
+
+  .skin-card:hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--primary, #17457a) 45%, transparent);
+  }
+
+  .skin-card.is-active {
+    border-color: var(--primary, #17457a);
+    box-shadow:
+      0 0 0 3px color-mix(in srgb, var(--primary, #17457a) 16%, transparent),
+      0 14px 30px -14px rgba(14, 42, 82, 0.34);
+  }
+
+  :global([data-theme='dark']) .skin-card.is-active {
+    border-color: var(--color-cyan, #7dd3fc);
+    box-shadow:
+      0 0 0 3px rgba(125, 211, 252, 0.18),
+      0 18px 36px -14px rgba(0, 0, 0, 0.6);
+  }
+
+  .skin-preview {
+    position: relative;
+    height: 140px;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #10243f;
+  }
+
+  .skin-preview img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 26%;
+    transition: transform 320ms ease;
+  }
+
+  .skin-preview.is-classic img {
+    object-position: center top;
+  }
+
+  .skin-card:hover .skin-preview img {
+    transform: scale(1.03);
+  }
+
+  .skin-preview-scrim {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(10, 28, 56, 0.08) 0%, rgba(10, 28, 56, 0.34) 100%);
+  }
+
+  .skin-mock {
+    position: absolute;
+    inset: 14px 12px 10px;
+    display: grid;
+    grid-template-columns: 36px 1fr;
+    gap: 8px;
+    pointer-events: none;
+  }
+
+  .mock-rail {
+    border-radius: 9px;
+    padding: 8px 6px;
+    background: rgba(255, 255, 255, 0.86);
+    backdrop-filter: blur(8px);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .mock-rail i {
+    display: block;
+    height: 5px;
+    border-radius: 99px;
+    background: rgba(19, 57, 106, 0.24);
+  }
+
+  .mock-rail i:first-child {
+    background: #17457a;
+    opacity: 0.82;
+  }
+
+  .skin-preview.is-classic .mock-rail i:first-child {
+    background: #0f766e;
+  }
+
+  .mock-body {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .mock-title {
+    display: block;
+    width: 58%;
+    height: 8px;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.92);
+    box-shadow: 0 2px 8px rgba(8, 22, 44, 0.22);
+  }
+
+  .mock-cards {
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 7px;
+  }
+
+  .mock-cards em {
+    display: block;
+    height: 44px;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.9);
+    box-shadow: 0 6px 16px rgba(10, 26, 48, 0.18);
+  }
+
+  .skin-preview.is-classic .mock-cards em {
+    background: rgba(255, 255, 255, 0.94);
+  }
+
+  .skin-badge {
+    position: absolute;
+    left: 10px;
+    top: 10px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #fff;
+    background: rgba(16, 44, 84, 0.72);
+    backdrop-filter: blur(8px);
+  }
+
+  .skin-check {
+    position: absolute;
+    right: 10px;
+    top: 10px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--primary, #17457a);
+    color: #fff;
+    box-shadow: 0 4px 12px rgba(8, 22, 44, 0.34);
+  }
+
+  :global([data-theme='dark']) .skin-check {
+    background: var(--color-cyan, #7dd3fc);
+    color: #0b1626;
+  }
+
+  .skin-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 0 6px 6px;
+  }
+
+  .skin-name-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .skin-meta strong {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .skin-tagline {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--green-700, #1e57a8);
+  }
+
+  .skin-meta small {
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--ink-2);
+  }
+
+  .style-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
   }
 
   .paths {
@@ -399,6 +960,15 @@
     line-height: 1.6;
   }
 
+  @media (max-width: 640px) {
+    .skin-grid {
+      grid-template-columns: 1fr;
+    }
+    .skin-preview {
+      height: 120px;
+    }
+  }
+
   @media (max-width: 520px) {
     .card {
       padding: 22px 18px;
@@ -406,11 +976,15 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .path {
+    .path,
+    .skin-card,
+    .skin-preview img {
       transition: none;
     }
 
-    .path:hover {
+    .path:hover,
+    .skin-card:hover,
+    .skin-card:hover .skin-preview img {
       transform: none;
     }
   }

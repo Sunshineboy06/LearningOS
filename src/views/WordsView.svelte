@@ -257,20 +257,18 @@
   }
 </script>
 
-<div class="page">
+<div class="page words-page">
   <header class="page-head" data-tour="words-head">
-    <div>
-      <h1 class="page-title">词汇 <Guide id="words"/> {#if words.length > 0}<small>{words.length} 词 · 已加入背诵 {memorizedCount}</small>{/if}</h1>
-      <p class="page-subtitle">
-        {#if words.length > 0}
-          已收藏的单词会在网页阅读与部分 HTML 文章中自动标出点缀色下划线（PDF 暂不支持）；标记「已加入背诵」后会同步到所有词书。
-        {:else}
-          收藏的生词会带着出处原句留在这里，并在后续的网页与 HTML 文章阅读中提醒你。
-        {/if}
-      </p>
-    </div>
+    <h1 class="page-title">词汇 <Guide id="words"/> {#if words.length > 0}<small>{words.length} 词 · 已加入背诵 {memorizedCount}</small>{/if}</h1>
   </header>
   <WordSections active="saved" />
+  <p class="page-subtitle words-note">
+    {#if words.length > 0}
+      已收藏的单词会在网页阅读与部分 HTML 文章中自动标出点缀色下划线（PDF 暂不支持）；标记「已加入背诵」后会同步到所有词书。
+    {:else}
+      收藏的生词会带着出处原句留在这里，并在后续的网页与 HTML 文章阅读中提醒你。
+    {/if}
+  </p>
   {#if words.length > 0}
     <div class="toolbar" data-tour="words-filters">
       <div class="search-box">
@@ -387,6 +385,7 @@
       >清除筛选</button>
     </div>
   {:else}
+    <div data-tour="words-list">
     <AnimatedList
       as="div"
       class="words-card-list"
@@ -558,6 +557,7 @@
         </article>
       {/snippet}
     </AnimatedList>
+    </div>
   {/if}
   <div data-tour="words-dict">
     <DictionaryBrowser marked={new Set(words.map(w => w.word.toLowerCase()))} />

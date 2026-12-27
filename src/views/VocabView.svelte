@@ -1034,7 +1034,12 @@
                   <div class="progress-fill" style:width={`${pct}%`}></div>
                 </div>
               </div>
-              <p class="book-source">{book.sourceNote}</p>
+              {#if book.sourceNote}
+                <details class="book-source-details">
+                  <summary>词表来源</summary>
+                  <p class="book-source">{book.sourceNote}</p>
+                </details>
+              {/if}
               <div class="book-actions">
                 {#if book.active}
                   <span class="in-study-tag"><Icon name="check" size={14} />在学中</span>
@@ -1102,7 +1107,12 @@
                 <span class="meta-tag">{book.frequencyLabel}</span>
                 <span class="meta-tag">{book.difficultyLabel}</span>
               </div>
-              <p class="book-source">{book.sourceNote}</p>
+              {#if book.sourceNote}
+                <details class="book-source-details">
+                  <summary>词表来源</summary>
+                  <p class="book-source">{book.sourceNote}</p>
+                </details>
+              {/if}
               <div class="book-actions">
                 {#if book.added}
                   <button type="button" class="btn btn-sm is-added" disabled aria-disabled="true">
@@ -1432,6 +1442,23 @@
     border-radius: inherit;
     background: linear-gradient(90deg, var(--green-700), var(--green-500));
     transition: width var(--duration-card) var(--ease-out-spring);
+  }
+
+  .book-source-details {
+    margin-top: 2px;
+  }
+  .book-source-details summary {
+    font-size: 12px;
+    color: var(--ink-3);
+    cursor: pointer;
+    user-select: none;
+    width: fit-content;
+  }
+  .book-source-details summary:hover {
+    color: var(--ink-2);
+  }
+  .book-source-details .book-source {
+    margin-top: 6px;
   }
 
   .book-source {

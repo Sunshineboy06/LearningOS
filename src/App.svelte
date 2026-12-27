@@ -32,6 +32,7 @@
   } from './lib';
   let paletteModule = $state<Promise<typeof import('./components/CommandPalette.svelte')>>();
   let onboardingModule = $state<Promise<typeof import('./components/onboarding/Onboarding.svelte')>>();
+  let onboardingMode = $state<'new' | 'returning'>('new');
   let whatsNewModule = $state<Promise<typeof import('./components/UpdateNotes.svelte')>>();
   let tourModule = $state<Promise<typeof import('./components/HowTo.svelte')>>();
   let autoTour = $state<{ id: TourId } | null>(null);
@@ -69,7 +70,8 @@
   });
   import DesktopTitlebar from './components/DesktopTitlebar.svelte';
   import HydrationBanner from './components/HydrationBanner.svelte';
-  import { readOnboarding, shouldOfferOnboarding } from './components/onboarding/onboarding';
+  import { readOnboarding, resolveOnboardingOffer } from './components/onboarding/onboarding';
+  import { getUiSkin, isAtlasSkinAvailable, onUiSkinChanged, setUiSkin } from './components/skin';
   import { waitForAirIntroDone } from './components/airIntro';
   import { COMPANION_SHORTCUT_LABEL, isCompanionShortcut, openCompanion, toggleCompanion } from './components/companionHotkey';
 
@@ -875,7 +877,18 @@
       if (key <= 0 || typeof node.animate !== 'function') return;
       if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
       anim?.cancel();
-      anim = node.animate([{ opacity: 0.72 }, { opacity: 1 }], {
+      // Sibling tabs within a space share persistent navigation. Fade only the changing content.
+      let target: HTMLElement = node;
+      if (atlas && !compact) {
+        if (route.name === 'reading') {
+          target = node.querySelector<HTMLElement>('.reading-home > .rh-panel') ?? node;
+        } else if (route.name === 'footprints' && !route.noteId) {
+          target = node.querySelector<HTMLElement>('.footprints > :not(.footprints-head)') ?? node;
+        } else if (route.name === 'english' || route.name === 'words' || (route.name === 'review' && route.tab !== 'cards')) {
+          target = node.querySelector<HTMLElement>('.english-coach-page, .vocab, .words-page') ?? node;
+        }
+      }
+      anim = target.animate([{ opacity: 0.72 }, { opacity: 1 }], {
         duration: 180,
         easing: 'cubic-bezier(0.22, 0.61, 0.36, 1)'
       });
@@ -1407,19 +1420,33 @@
     if (meta) warm(meta.name, meta.hash);
   }
   let activeSpacesNavKey = $derived(spacesNav.find((item) => currentSection === item.section)?.name ?? '');
-  const atlasKey = 'learningos.dev.atlas';
-  let atlas = $state(false);
-  if (import.meta.env.DEV) {
+  let atlas = $state(isAtlasSkinAvailable() && getUiSkin() === 'atlas');
+  if (isAtlasSkinAvailable()) {
     void import('./styles/atlas-preview.css');
-    try { atlas = localStorage.getItem(atlasKey) !== 'off'; }
-    catch { atlas = true; }
+    void import('./styles/study-pages.css');
   }
+  $effect(() => {
+    if (!isAtlasSkinAvailable()) return;
+    return onUiSkinChanged((next) => {
+      atlas = next === 'atlas';
+    });
+  });
   function toggleAtlas() {
-    atlas = !atlas;
-    try { localStorage.setItem(atlasKey, atlas ? 'on' : 'off'); }
-    catch { /* Keep the in-memory preference. */ }
+    setUiSkin(atlas ? 'classic' : 'atlas');
   }
   let activeUtilityNavKey = $derived(route.name === 'search' ? 'search' : '');
+  let atlasSpace = $derived.by(() => {
+    if (!atlas || compact || !activeSpacesNavKey) return undefined;
+    if (route.name === 'today' || route.name === 'spaces' || route.name === 'reading' || route.name === 'library') {
+      return activeSpacesNavKey;
+    }
+    if (route.name === 'english' || route.name === 'words' || (route.name === 'review' && route.tab !== 'cards')) {
+      return 'english';
+    }
+    if (route.name === 'exam' && !route.id) return 'exam';
+    if (route.name === 'footprints' && !route.noteId) return 'footprints';
+    return undefined;
+  });
 
   interface SubTab {
     key: string;
@@ -1532,19 +1559,22 @@
       })
       .then(() => {
         // Ask only on the home page: a deep link (import, a shared article) goes straight there.
-        if (readOnboarding() || untrack(() => route.name) !== 'today') return false;
-        return import('./components/onboarding/existing').then((m) => shouldOfferOnboarding(m.existingData));
+        if (readOnboarding() || untrack(() => route.name) !== 'today') {
+          return { show: false, mode: 'new' as const };
+        }
+        return import('./components/onboarding/existing').then((m) => resolveOnboardingOffer(m.existingData));
       })
       .then(async (offer) => {
         if (!alive) return;
-        if (offer) {
-          // Let the opening wordmark finish before the first-run guide covers the home page.
+        if (offer.show) {
+          // Let the opening wordmark finish before the guide covers the home page.
           await Promise.race([
             waitForAirIntroDone(),
             new Promise<void>((resolve) => setTimeout(resolve, 2400))
           ]);
           if (alive && untrack(() => route.name) === 'today') {
             markWhatsNewSeen();
+            onboardingMode = offer.mode;
             onboardingModule = import('./components/onboarding/Onboarding.svelte');
           }
           return;
@@ -1738,7 +1768,8 @@
 
 <div
   class="app-shell"
-  data-atlas={atlas && !compact && route.name === activeSpacesNavKey ? activeSpacesNavKey : undefined}
+  data-atlas={atlasSpace}
+  data-study-page={atlas && !compact ? route.name : undefined}
   class:is-reader={isReader}
   class:has-titlebar={desktopShell}
   class:focus-titlebar-hidden={desktopShell && isReader && readerFocusMode}
@@ -1762,7 +1793,7 @@
   {#if showSolarJourney}
     <SolarJourneyBackdrop phase={solarPhase} showSun={showSolarSun} />
   {/if}
-  {#if activeSpacesNavKey && !isReader && route.name !== 'lesson'}
+  {#if atlas && activeSpacesNavKey && !isReader && route.name !== 'lesson'}
     <div class="space-scene" data-space={activeSpacesNavKey} aria-hidden="true"></div>
   {/if}
 
@@ -1908,8 +1939,13 @@
       </nav>
       <div class="utilities" data-tour="global-utilities">
         {#if import.meta.env.DEV}
-          <button type="button" class="destination atlas-switch" onclick={toggleAtlas}>
-            <Icon name="sync" size={17} />{atlas ? '切回原版' : '预览新版'}
+          <button
+            type="button"
+            class="destination atlas-switch"
+            title="切换学习空间风格（同步界面、启动画面与功能导览）"
+            onclick={toggleAtlas}
+          >
+            <Icon name="sync" size={17} />{atlas ? '切到晴空极简' : '切到画境书房'}
           </button>
         {/if}
         {#if showIceEntry}<IceEntry host={iceHost} />{/if}
@@ -1947,6 +1983,7 @@
     {/if}
     {#if route.name === 'today'}
       <TodayView
+        atlas={atlasSpace === 'today'}
         onOpenArticle={openArticle}
         onOpenSpace={openSpace}
         onNavigate={navigate}
@@ -2154,10 +2191,14 @@
   {/if}
 
   {#if onboardingModule}
-    <!-- C1/C2: first-run guide, only for someone with no courses, own materials or AI yet. -->
+    <!-- C1/C2: first-run guide for new users, and Ice re-intro once for returning users. -->
     {#await onboardingModule then module}
       {@const Onboarding = module.default}
-      <Onboarding onNavigate={navigate} onDone={() => { markWhatsNewSeen(); onboardingModule = undefined; }} />
+      <Onboarding
+        mode={onboardingMode}
+        onNavigate={navigate}
+        onDone={() => { markWhatsNewSeen(); onboardingModule = undefined; }}
+      />
     {/await}
   {/if}
 
@@ -2172,7 +2213,7 @@
     {#await tourModule then module}
       {@const HowTo = module.default}
       {#key autoTour.id}
-        <HowTo id={autoTour.id} close={finishTour} />
+        <HowTo id={autoTour.id} skin={atlas ? 'atlas' : 'classic'} close={finishTour} />
       {/key}
     {:catch}
       <button class="companion-hint" onclick={() => (autoTour = null)}>

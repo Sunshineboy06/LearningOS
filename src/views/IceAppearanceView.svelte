@@ -3,6 +3,7 @@
   import { perform } from '../components/ice/desk/wardrobeMotion';
   import { isDesktopShell } from '../lib';
   import GlassSwitch from '../components/glass/GlassSwitch.svelte';
+  import Guide from '../components/Guide.svelte';
   import {
     chooseSkin,
     generalSkins,
@@ -27,6 +28,13 @@
 
   const desktopApp = isDesktopShell();
   const choices = Object.keys(generalSkins) as Choice[];
+  const SKIN_SPEECH: Record<Choice, string> = {
+    cloud: '嗨，今天从哪一页开始呀？',
+    bear: '泡杯热饮，慢慢把今天这章啃完吧。',
+    penguin: '书桌整理好了，随时可以开工！',
+    sakura: '微风正好，陪你静静读一会儿书。',
+    space: '坐标已锁定，一起探索今天的新问题！'
+  };
 
   let visible = $state(desktopApp);
   let petScale = $state(PET_SCALE_DEFAULT);
@@ -152,9 +160,13 @@
 
 <div class="ice-appearance-page">
   <div class="room">
-    <header class="topline">
-      <h1><span class="ice-cube" aria-hidden="true"></span>Ice 形象</h1>
-      <div class="desk-state" data-ice-visibility-toggle>
+    <header class="topline" data-tour="ice-head">
+      <div class="topline-copy">
+        <h1><span class="ice-cube" aria-hidden="true"></span>Ice 形象 <Guide id="iceAppearance" /></h1>
+        <p class="topline-sub">挑选陪你学习的桌面装扮，支持无级缩放与随手收放</p>
+      </div>
+      <div class="desk-state" class:is-live={desktopApp && visible} data-ice-visibility-toggle data-tour="ice-visibility">
+        <span class="desk-dot" aria-hidden="true"></span>
         <span>{!desktopApp ? '仅桌面端可悬浮显示' : visible ? '桌面显示中' : '已隐藏'}</span>
         <GlassSwitch
           size="sm"
@@ -170,8 +182,8 @@
     {/if}
 
     <div class="wardrobe">
-      <section class="preview-stage" aria-label="当前装扮">
-        <p class="speech">嗨，今天从哪一页开始呀？</p>
+      <section class="preview-stage" aria-label="当前装扮" data-tour="ice-stage">
+        <p class="speech">{SKIN_SPEECH[prefs.choice]}</p>
         <div class="display">
           {#each [1, 2, 3, 4] as star}
             <svg class="glint star-{star}" viewBox="0 0 32 32" aria-hidden="true">
@@ -192,7 +204,7 @@
         <h2 class="status-skin-name">{generalSkins[prefs.choice]}</h2>
       </section>
 
-      <section class="wardrobe-section" aria-label="皮肤展示与选择">
+      <section class="wardrobe-section" aria-label="皮肤展示与选择" data-tour="ice-wardrobe">
         <div class="intro">
           <h2>Ice 的衣橱</h2>
           <p>今天想让小冰穿哪套陪你？</p>
@@ -217,7 +229,7 @@
           <p class="inline-alert" role="alert">无法保存换装设置，请检查本地存储。</p>
         {/if}
         {#if desktopApp}
-          <div class="scale-row">
+          <div class="scale-row" data-tour="ice-scale">
             <div class="scale-meta">
               <label for="ice-appearance-scale">显示大小</label>
               <span class="scale-hint">桌宠上按住 Ctrl + 滚轮也可线性调节</span>
@@ -271,7 +283,21 @@
     gap: 12px;
   }
   .topline { margin-bottom: 20px; }
+  .topline-copy { display: flex; flex-direction: column; gap: 4px; }
+  .topline-sub { font-size: 13.5px; color: var(--ink-2); }
   h1, .desk-state { display: flex; align-items: center; gap: 13px; }
+  .desk-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ink-3);
+    opacity: 0.45;
+  }
+  .desk-state.is-live .desk-dot {
+    background: #22b07d;
+    opacity: 1;
+    box-shadow: 0 0 0 4px rgba(34, 176, 125, 0.16);
+  }
   h1 { font-size: var(--page-title-size); font-weight: 720; letter-spacing: -.4px; }
   .ice-cube {
     width: 27px;

@@ -1,3 +1,5 @@
+import type { UiSkinId } from '../skin';
+
 export type TourPlacement = 'top' | 'bottom' | 'left' | 'right' | 'center';
 
 export interface TourStep {
@@ -17,18 +19,18 @@ export interface TourDef {
 
 export const TOURS = {
   home: {
-    label: '主页特色与全局功能',
-    kicker: '更新后的第一站',
+    label: '主页与六大空间导览',
+    kicker: '数字书房的第一站',
     steps: [
       {
-        title: '欢迎回来，先看这一版怎么用',
-        body: 'Learning OS 把「读、学、练、复、问」收在同一处。接下来会依次点亮首页特色入口和全局工具，卡片可手动切换，点「自动演示」才会自动翻页；你随时可以暂停、回看或跳过。',
+        title: '欢迎来到你的私人数字书房',
+        body: 'Learning OS 把「读、学、练、复、问」收在同一处。接下来会依次点亮今天首页、六大空间与全局工具；你可以手动翻页，或点「自动演示」自动播放，随时可暂停或跳过。',
         placement: 'center',
-        tip: '箭头键切换步骤，Esc 退出导览。'
+        tip: '← → 键切换步骤，Esc 随时退出导览。'
       },
       {
-        title: '今天：带天空氛围的首页',
-        body: '顶部会根据时间给出问候，背景是可切换的时辰天空；右下角还能切换清晨、白天、黄昏、夜晚，或重播开场动画。首页只放今天最该做的事，不堆功能。',
+        title: '今天：樱花穹顶与当下这一步',
+        body: '顶部按当前时段给出问候，铺展玻璃穹顶与自然天光；右上角可随时重看功能导览。下面只留今天最值得继续的学习入口，保持安静不打扰。',
         selector: '[data-tour="today-hero"]',
         selectors: ['.today-head'],
         placement: 'bottom'
@@ -47,8 +49,8 @@ export const TOURS = {
         placement: 'top'
       },
       {
-        title: '六个空间：一条完整学习路径',
-        body: '课程放课堂、资料与学习规划；阅读是独立的书架与学习浏览器；英语是 Coach 与词本；备考把范围串成冲刺路线；足迹回看问题、知识库和成长；今天始终是入口。',
+        title: '六个空间：各安其位的学习路径',
+        body: '课程承载课堂、资料、知识图谱与练习；阅读是独立书架、今日推送与学习浏览器；英语整合 Coach 陪练与词汇词书；备考串联范围与冲刺阶段；足迹沉淀提问、知识库与成长记忆。',
         selector: '[data-tour="global-nav"]',
         selectors: ['.side-nav'],
         placement: 'right'
@@ -58,14 +60,14 @@ export const TOURS = {
         body: '桌面端可随时按 Ctrl + K 呼出命令面板，搜索文章、课程、工具或直接执行操作；不用记住菜单位置。',
         selector: '[data-tour="global-jump"]',
         selectors: ['.jump', 'button[aria-label="快速跳转与命令"]'],
-        placement: 'bottom'
+        placement: 'right'
       },
       {
         title: 'Ice：住在桌面上的个人学习管家',
         body: '点击左下角「Ice 形象」可随时手动开关桌面陪伴形象、调整大小与切换皮肤；隐藏桌宠后可从导航栏呼出 Ice，课堂、阅读和备考里可按 Ctrl + J 打开伴学。',
         selector: '[data-tour="global-ice"]',
         selectors: ['.utilities'],
-        placement: 'bottom'
+        placement: 'right'
       },
       {
         title: '检索：跨资料、错题和问答一起找',
@@ -76,18 +78,18 @@ export const TOURS = {
       },
       {
         title: '消息与设置：提醒、主题、AI、备份都在这里',
-        body: '消息提醒会汇总复习到期、任务截止、考试倒计时和预算预警；设置里可以切换主题、调整缩放、配置 AI 服务商与预算、安装本地功能包、备份和恢复数据。',
+        body: '消息提醒会汇总复习到期、任务截止、考试倒计时和预算预警；设置里可以配置 AI 服务商与本地功能包、切换明暗主题与称呼、管理数据备份和回收站。',
         selector: '[data-tour="global-utilities"]',
         selectors: ['.utilities', '.tool-pill'],
-        placement: 'bottom'
+        placement: 'right'
       },
       {
         title: '阅读工作台：文章、浏览器、问答同屏',
-        body: '打开任意文章后，工具栏可切换单栏 / 双栏 / 三栏，自由拖拽调宽、左右交换；学习浏览器支持地址栏与常用站点，并能把 B 站或 YouTube 的视频字幕提取成文字、让 AI 总结后保存到阅读空间。想重看某页导览时，点页面上的「怎么用」即可。',
+        body: '打开任意文章后，工具栏可切换单栏 / 双栏 / 三栏，自由拖拽调宽、左右交换；学习浏览器支持地址栏与常用站点，并能提取视频字幕或导入网页。想重看某页导览时，点页头的「怎么用」即可。',
         selector: '[data-tour="global-nav"]',
         selectors: ['.side-nav a[href="#/reading"]'],
         placement: 'right',
-        tip: '下一步：随便打开一篇文章，页内会演示完整工作台。'
+        tip: '下一步：随便打开一门课或一篇文章，即可进入专注学习。'
       }
     ]
   },
@@ -530,7 +532,7 @@ export const TOURS = {
         placement: 'top'
       },
       {
-        title: '工作区：材质、模式与练习',
+        title: '工作区：素材、模式与练习',
         body: '进入练习后，左侧是 Coach 对话与当前素材，右侧是练习工作区；顶部模式胶囊随时切换，也可以直接说「换听力」或「回到刚才的翻译」。',
         selectors: ['.work-panel', '.coach-panel', '.coach-home'],
         placement: 'left'
@@ -578,9 +580,9 @@ export const TOURS = {
       {
         title: '闪卡复习入口',
         body: '课程里的知识卡点会生成闪卡进入复习队列；总览页可快速进入全量复习，到期数量会显示在导航角标上。',
-        selector: '[data-tour="spaces-grid"]',
-        selectors: ['.page-head'],
-        placement: 'top'
+        selector: '.due-link',
+        selectors: ['.due-link', '[data-tour="spaces-grid"]', '.page-head'],
+        placement: 'bottom'
       }
     ]
   },
@@ -932,15 +934,15 @@ export const TOURS = {
     kicker: '设置',
     steps: [
       {
-        title: '设置分区与称呼',
-        body: '顶部可设置称呼，决定首页问候是否带名字，并可选择是否让 AI 生成每日问候；下方标签快速跳到 AI、阅读与语音、数据、回收站、外观和关于。',
+        title: '设置分区一览',
+        body: '顶部标签可快速切换 AI 与模型、阅读与语音、数据、回收站、外观和关于六个分区；个人称呼、AI 每日问候与明暗主题统一收在「外观」分区中。',
         selector: '[data-tour="settings-head"]',
         selectors: ['.page-head'],
         placement: 'bottom'
       },
       {
-        title: '外观配色与界面缩放',
-        body: '外观可选择跟随系统、明亮或深色主题；桌面端还能调整界面缩放，适配 Windows 125% / 150% 等显示比例。',
+        title: '外观、空间风格与界面缩放',
+        body: '外观里可切换「画境书房」与「晴空极简」空间风格（同步切换启动动画与功能导览），也可选择跟随系统、明亮或深色主题；桌面端还能调整界面缩放。',
         selector: '[data-tour="settings-appearance"]',
         selectors: ['.quick-anchors', '.page-head'],
         placement: 'bottom'
@@ -2191,8 +2193,8 @@ export const TOURS = {
     kicker: '设置 / 外观',
     steps: [
       {
-        title: '跟随系统、明亮或深色',
-        body: '外观配色可选跟随系统、明亮或深色主题；切换会立即应用于整个应用，并记住你的选择。',
+        title: '空间风格与明暗配色',
+        body: '可以在「画境书房」与「晴空极简」之间随时切换（会同步切换界面、启动动画与功能导览），也可以为外观配色选择跟随系统、明亮或深色主题。',
         selector: '[data-tour="settings-theme"]',
         selectors: ['.settings-card .theme-grid', '[data-tour="settings-appearance"]'],
         placement: 'bottom'
@@ -2347,6 +2349,41 @@ export const TOURS = {
     ]
   },
 
+  iceAppearance: {
+    label: 'Ice 形象',
+    kicker: '个人学习管家 / 装扮',
+    steps: [
+      {
+        title: 'Ice 的桌宠开关与形象管理',
+        body: '桌面端可随时手动开启或隐藏桌面陪伴形象；隐藏桌宠后，导航栏会出现「呼出 Ice」按钮，对话与工具能力照常可用。',
+        selector: '[data-tour="ice-visibility"]',
+        selectors: ['[data-ice-visibility-toggle]', '[data-tour="ice-head"]'],
+        placement: 'bottom'
+      },
+      {
+        title: '实时换装预览舞台',
+        body: '点击衣橱里的装扮后，小冰会在舞台上立刻换装并演绎一小段专属出场动作，方便直观预览整体效果。',
+        selector: '[data-tour="ice-stage"]',
+        selectors: ['.preview-stage'],
+        placement: 'right'
+      },
+      {
+        title: '五套本机装扮随心切换',
+        body: '云朵奶娃、小熊冰、企鹅冰、樱花冰与太空冰都保存在本机，随时点击即刻生效，重启后自动记住你的选择。',
+        selector: '[data-tour="ice-wardrobe"]',
+        selectors: ['.skins-grid', '.wardrobe-section'],
+        placement: 'left'
+      },
+      {
+        title: '无级调节桌面显示大小',
+        body: '桌面端可拖动滑块或按住 Ctrl + 滚轮线性缩放桌宠大小，随时点「重置」回到 100% 默认比例。',
+        selector: '[data-tour="ice-scale"]',
+        selectors: ['.scale-row', '.wardrobe-section'],
+        placement: 'top'
+      }
+    ]
+  },
+
   settingsAbout: {
     label: '设置 · 关于',
     kicker: '设置 / 关于',
@@ -2371,6 +2408,59 @@ export const TOURS = {
 
 export type Feature = keyof typeof TOURS;
 
-export function getTour(id: Feature): TourDef {
+/**
+ * Classic ("晴空极简") tour copy overrides — strictly bound to the classic skin so users
+ * who pick classic see the sky-stage home description and classic tour tone.
+ */
+export const CLASSIC_TOURS: Partial<Record<Feature, TourDef>> = {
+  home: {
+    label: '主页特色与全局功能',
+    kicker: '更新后的第一站',
+    steps: [
+      {
+        title: '欢迎回来，先看这一版怎么用',
+        body: 'Learning OS 把「读、学、练、复、问」收在同一处。接下来会依次点亮首页特色入口和全局工具，卡片可手动切换，点「自动演示」才会自动翻页；你随时可以暂停、回看或跳过。',
+        placement: 'center',
+        tip: '箭头键切换步骤，Esc 退出导览。'
+      },
+      {
+        title: '今天：带天空氛围的首页',
+        body: '顶部会根据时间给出问候，背景是可切换的时辰天空；右下角还能切换清晨、白天、黄昏、夜晚，或重播开场动画。首页只放今天最该做的事，不堆功能。',
+        selector: '[data-tour="today-hero"]',
+        selectors: ['.today-head'],
+        placement: 'bottom'
+      },
+      ...TOURS.home.steps.slice(2, 4),
+      {
+        title: '六个空间：一条完整学习路径',
+        body: '课程放课堂、资料与学习规划；阅读是独立的书架与学习浏览器；英语是 Coach 与词本；备考把范围串成冲刺路线；足迹回看问题、知识库和成长；今天始终是入口。',
+        selector: '[data-tour="global-nav"]',
+        selectors: ['.side-nav'],
+        placement: 'right'
+      },
+      ...TOURS.home.steps.slice(5, 8),
+      {
+        title: '消息与设置：提醒、主题、AI、备份都在这里',
+        body: '消息提醒会汇总复习到期、任务截止、考试倒计时和预算预警；设置里可以切换主题与空间风格、调整缩放、配置 AI 服务商与预算、安装本地功能包、备份和恢复数据。',
+        selector: '[data-tour="global-utilities"]',
+        selectors: ['.utilities', '.tool-pill'],
+        placement: 'bottom'
+      },
+      {
+        title: '阅读工作台：文章、浏览器、问答同屏',
+        body: '打开任意文章后，工具栏可切换单栏 / 双栏 / 三栏，自由拖拽调宽、左右交换；学习浏览器支持地址栏与常用站点，并能把 B 站或 YouTube 的视频字幕提取成文字、让 AI 总结后保存到阅读空间。想重看某页导览时，点页面上的「怎么用」即可。',
+        selector: '[data-tour="global-nav"]',
+        selectors: ['.side-nav a[href="#/reading"]'],
+        placement: 'right',
+        tip: '下一步：随便打开一篇文章，页内会演示完整工作台。'
+      }
+    ]
+  }
+};
+
+export function getTour(id: Feature, skin: UiSkinId = 'atlas'): TourDef {
+  if (skin === 'classic' && CLASSIC_TOURS[id]) {
+    return CLASSIC_TOURS[id] as TourDef;
+  }
   return TOURS[id] as TourDef;
 }

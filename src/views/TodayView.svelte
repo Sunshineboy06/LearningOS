@@ -44,7 +44,7 @@
 </script>
 
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { nickname, initialGreeting, greetingPeriod, greetingEnabled } from '../components/greeting';
   import { scheduledCourses } from '../components/spaces/examDates';
   import { onboardingDirection, readOnboarding } from '../components/onboarding/onboarding';
@@ -109,6 +109,30 @@
     return 'day';
   }
 
+  interface Props {
+    atlas?: boolean;
+    onOpenArticle: (id: string, page?: number) => void;
+    onOpenSpace: (id: string, tab?: string, mode?: 'sprint') => void;
+    onNavigate: (hash: string) => void;
+    onGoReview: () => void;
+    onPreloadReader?: () => void;
+    onPreloadReview?: () => void;
+    onPreloadSpaces?: () => void;
+    onReplayTour?: () => void;
+  }
+
+  let {
+    atlas = false,
+    onOpenArticle,
+    onOpenSpace,
+    onNavigate,
+    onGoReview,
+    onPreloadReader,
+    onPreloadReview,
+    onPreloadSpaces,
+    onReplayTour
+  }: Props = $props();
+
   const savedSky = loadInitialAirSky();
   let manualSky = $state<AirSkyMood>();
   let dark = $state(typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark');
@@ -119,9 +143,16 @@
     observer.observe(root, {attributes:true, attributeFilter:['data-theme']});
     return () => observer.disconnect();
   });
-  const autoIntro = shouldAutoPlayAirIntro();
+  const autoIntro = !untrack(() => atlas) && shouldAutoPlayAirIntro();
   let airIntroActive = $state(autoIntro);
   let airIntroPlayKey = $state(autoIntro ? 1 : 0);
+
+  $effect(() => {
+    if (atlas && airIntroActive) {
+      airIntroActive = false;
+      notifyAirIntroDone();
+    }
+  });
 
   onMount(() => {
     if (autoIntro) markAirIntroPlayed();
@@ -148,28 +179,6 @@
     airIntroPlayKey += 1;
     airIntroActive = true;
   }
-
-  interface Props {
-    onOpenArticle: (id: string, page?: number) => void;
-    onOpenSpace: (id: string, tab?: string, mode?: 'sprint') => void;
-    onNavigate: (hash: string) => void;
-    onGoReview: () => void;
-    onPreloadReader?: () => void;
-    onPreloadReview?: () => void;
-    onPreloadSpaces?: () => void;
-    onReplayTour?: () => void;
-  }
-
-  let {
-    onOpenArticle,
-    onOpenSpace,
-    onNavigate,
-    onGoReview,
-    onPreloadReader,
-    onPreloadReview,
-    onPreloadSpaces,
-    onReplayTour
-  }: Props = $props();
 
   const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
   interface TodayData {
@@ -629,25 +638,45 @@
 
 <div class="today-page">
   <header class="today-head" data-tour="today-hero">
-    <AirSkyStage
-      mood={airSky}
-      introActive={airIntroActive}
-      playKey={airIntroPlayKey}
-      onIntroComplete={finishAirIntro}
-      onSkipIntro={finishAirIntro}
-    />
+    {#if !atlas}
+      <AirSkyStage
+        mood={airSky}
+        introActive={airIntroActive}
+        playKey={airIntroPlayKey}
+        onIntroComplete={finishAirIntro}
+        onSkipIntro={finishAirIntro}
+      />
+    {/if}
 
     <div class="heading">
       <p><Icon name="calendar" size={16} />{dateLabel}</p>
       <h1>{period}{name ? '，' + name : ''}</h1>
-      {#if !airIntroActive}
+      {#if atlas || !airIntroActive}
         <p class="greeting font-talk"><BlurText text={greeting} label={greeting} /></p>
       {/if}
     </div>
-    {#if airSky === 'night' && !airIntroActive}
+    {#if !atlas && airSky === 'night' && !airIntroActive}
       <img class="night-ice" src="./ice/skins/night.webp" alt="" />
     {/if}
-    <aside class="air-sky-rail" aria-label="主页天空时辰切换" data-tour="today-sky">
+    {#if atlas}
+      <div class="atlas-today-actions">
+        <button
+          type="button"
+          class="atlas-tour-btn"
+          title="重播功能动画导览"
+          aria-label="重播功能动画导览"
+          data-tour="today-tour-replay"
+          onclick={() => onReplayTour?.()}
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M15.5 8.5 13.5 13l-4.5 2 2-4.5 4.5-2Z" />
+          </svg>
+          <span>功能导览</span>
+        </button>
+      </div>
+    {:else}
+      <aside class="air-sky-rail" aria-label="主页天空时辰切换" data-tour="today-sky">
       {#each AIR_SKY_OPTIONS as opt (opt.id)}
         <button
           type="button"
@@ -721,6 +750,7 @@
         </svg>
       </button>
     </aside>
+    {/if}
   </header>
   {#if errorMsg}
     <div class="today-error tile-card" role="alert">

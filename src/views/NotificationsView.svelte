@@ -124,6 +124,7 @@
   import { formatRelativeTime } from '../components/format';
   import IceTasksPane from '../components/ice/IceTasksPane.svelte';
   import Icon from '../components/Icon.svelte';
+  import Guide from '../components/Guide.svelte';
 
   interface Props {
     initialTab?: 'alerts' | 'tasks';
@@ -344,6 +345,7 @@
         {#if section === 'alerts' && unreadCount > 0}
           <span class="unread-badge">{unreadCount} 未读</span>
         {/if}
+        <Guide id="notifications" />
       </h1>
       <p class="page-subtitle">
         {section === 'tasks'

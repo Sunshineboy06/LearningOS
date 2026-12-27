@@ -1,16 +1,22 @@
-// C1–C3: first-run guide state, kept only on this device (localStorage `lo.onboarding`).
-// It is not part of backups: a fresh install on another machine simply asks again, unless the
-// restored data already shows the user is not new (see `shouldOfferOnboarding`).
+// C1–C3: first-run & returning-user guide state, kept only on this device (localStorage `lo.onboarding`).
+// It is not part of backups: a fresh install or an upgrade with a new guide version offers Ice's
+// introduction once, without touching existing learning data.
 
 export type OnboardingPath = 'read' | 'course' | 'exam';
+export type OnboardingMode = 'new' | 'returning';
 
-/** Bump when the guide flow changes so existing users see the improved guide once more. */
-export const ONBOARDING_VERSION = 2;
+export interface OnboardingOffer {
+  show: boolean;
+  mode: OnboardingMode;
+}
+
+/** Bump when the guide flow changes so existing users see Ice's updated intro once more. */
+export const ONBOARDING_VERSION = 3;
 
 export interface OnboardingState {
   version: number;
   done: true;
-  /** The direction picked in step one; absent when the user skipped it or was never asked. */
+  /** The direction picked in the starting step; absent when skipped or returning-user mode. */
   path?: OnboardingPath;
   at: number;
   target?: string;
@@ -44,7 +50,7 @@ export function hasOutdatedOnboarding(): boolean {
 }
 
 /**
- * Resets only first-run guide usage state so the three paths can be experienced again.
+ * Resets only first-run guide usage state so the full guide can be experienced again.
  * Learning data, AI settings, accounts and other UI preferences are untouched.
  */
 export function resetOnboardingForReplay(): boolean {
@@ -73,7 +79,10 @@ export function readOnboarding(): OnboardingState | null {
 export function finishOnboarding(path?: OnboardingPath, target?: string): OnboardingState {
   const state: OnboardingState = {
     version: ONBOARDING_VERSION,
-    done: true, ...(path ? { path } : {}), ...(target ? { target } : {}), at: Date.now()
+    done: true,
+    ...(path ? { path } : {}),
+    ...(target ? { target } : {}),
+    at: Date.now()
   };
   try {
     localStorage.removeItem(REPLAY_KEY);
@@ -106,24 +115,31 @@ export interface ExistingData {
 }
 
 /**
- * Show the guide only to someone who is really new. A user who already has courses, their own
- * materials or a configured AI (an upgrade, or restored data) is marked done silently.
+ * Decides whether to show the guide and in which mode:
+ * - `'new'`: brand-new users (or explicit replay from Settings) get the full 3-step guide.
+ * - `'returning'`: existing users (earlier guide version or existing courses/materials/AI) get
+ *   Ice's re-introduction + outfit & space style selection once, then return straight to Today.
  */
-export async function shouldOfferOnboarding(load: () => Promise<ExistingData>): Promise<boolean> {
-  if (readOnboarding()) return false;
-  // Explicit replay from Settings shows the guide even when courses/materials/AI already exist.
-  if (replayRequested()) return true;
-  // Users who only have the old guide record see the improved guide once, then get the new version.
-  if (hasOutdatedOnboarding()) return true;
+export async function resolveOnboardingOffer(load: () => Promise<ExistingData>): Promise<OnboardingOffer> {
+  if (readOnboarding()) return { show: false, mode: 'new' };
+  // Explicit replay from Settings always runs the full flow.
+  if (replayRequested()) return { show: true, mode: 'new' };
+  // Returning users who finished an earlier onboarding version see Ice's updated re-intro once.
+  if (hasOutdatedOnboarding()) return { show: true, mode: 'returning' };
   let existing: ExistingData;
   try {
     existing = await load();
   } catch {
-    return false;
+    return { show: false, mode: 'new' };
   }
   if (existing.courses > 0 || existing.materials > 0 || existing.aiReady) {
-    finishOnboarding();
-    return false;
+    return { show: true, mode: 'returning' };
   }
-  return true;
+  return { show: true, mode: 'new' };
+}
+
+/** Backwards-compatible boolean helper around `resolveOnboardingOffer`. */
+export async function shouldOfferOnboarding(load: () => Promise<ExistingData>): Promise<boolean> {
+  const offer = await resolveOnboardingOffer(load);
+  return offer.show;
 }

@@ -195,10 +195,12 @@ describe('TodayView task loading cache', () => {
 
 describe('TodayView 接着来 digest integration', () => {
   function mountToday(props: {
+    atlas?: boolean;
     onOpenArticle: ReturnType<typeof vi.fn>;
     onOpenSpace: ReturnType<typeof vi.fn>;
     onNavigate: ReturnType<typeof vi.fn>;
     onGoReview: ReturnType<typeof vi.fn>;
+    onReplayTour?: ReturnType<typeof vi.fn>;
   }) {
     app = mount(TodayView, { target: document.body, props });
     flushSync();
@@ -446,5 +448,40 @@ describe('TodayView 接着来 digest integration', () => {
       `/read/${encodeURIComponent(article.id)}?page=3&tab=chat&session=${encodeURIComponent(session.id)}`
     );
     expect(onOpenArticle).not.toHaveBeenCalled();
+  });
+
+  it('hides legacy sky switcher and intro replay in atlas preview while keeping feature tour', () => {
+    const onReplayTour = vi.fn();
+    mountToday({
+      atlas: true,
+      onOpenArticle: vi.fn(),
+      onOpenSpace: vi.fn(),
+      onNavigate: vi.fn(),
+      onGoReview: vi.fn(),
+      onReplayTour
+    });
+
+    expect(document.querySelector('[data-tour="today-sky"]')).toBeNull();
+    expect(document.querySelector('.air-stage')).toBeNull();
+    expect(document.querySelector('[aria-label="重播 Learning OS 开场动画"]')).toBeNull();
+
+    const tourBtn = document.querySelector<HTMLButtonElement>('[data-tour="today-tour-replay"]');
+    expect(tourBtn).not.toBeNull();
+    tourBtn!.click();
+    expect(onReplayTour).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not mount a second intro overlay inside TodayView during atlas preview', () => {
+    sessionStorage.removeItem('lo.airIntroPlayed');
+    mountToday({
+      atlas: true,
+      onOpenArticle: vi.fn(),
+      onOpenSpace: vi.fn(),
+      onNavigate: vi.fn(),
+      onGoReview: vi.fn()
+    });
+
+    expect(document.querySelector('.air-stage')).toBeNull();
+    expect(document.querySelector('.greeting')).not.toBeNull();
   });
 });

@@ -628,7 +628,7 @@
             将只访问 <strong>{scopePreview.domain}</strong> 的同站公开 HTTPS 页面（{displaySource(scopePreview.url)}）。
           </p>
         {/if}
-        <div class="sb-quick-links" aria-label="常用站点">
+        <div class="sb-quick-links" aria-label="常用站点" data-tour="browser-actions">
           <button type="button" class="btn btn-sm btn-ghost" disabled={busy} onclick={() => void startBrowsing('https://www.bilibili.com/')}>B 站</button>
           <button type="button" class="btn btn-sm btn-ghost" disabled={busy} onclick={() => void startBrowsing('https://www.icourse163.org/')}>中国大学 MOOC</button>
           <button type="button" class="btn btn-sm btn-ghost" disabled={busy} onclick={() => void openBookSearch()}>Z-Library 找书</button>
