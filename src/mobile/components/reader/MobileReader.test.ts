@@ -445,6 +445,28 @@ describe('MobileReaderShell', () => {
   });
 });
 
+describe('阅读偏好与设置联动', () => {
+  it('底部栏只保留聚焦与进度，字号和纸张底色从设置偏好生效', () => {
+    localStorage.setItem('lo.mobile.reader.size.v1', '25');
+    localStorage.setItem('lo.mobile.reader.paper.v1', 'sepia');
+    const target = render(MobileReaderShell, {
+      title: 'Prefs Article',
+      paragraphs: ['First paragraph here.', 'Second paragraph here.']
+    });
+
+    const bar = target.querySelector('.m-reader-bottombar')!;
+    expect(bar.querySelector('[role="switch"]')).not.toBeNull();
+    expect(bar.textContent).toContain('聚焦');
+    expect(bar.querySelector('.m-paper-dots')).toBeNull();
+    expect(bar.querySelector('.m-font-stepper')).toBeNull();
+    expect(bar.querySelector('.m-reader-progress-text')?.textContent).toBe('0%');
+
+    const shell = target.querySelector<HTMLElement>('.m-reader-shell')!;
+    expect(shell.dataset.paperTone).toBe('sepia');
+    expect(shell.style.getPropertyValue('--m-reader-fs')).toBe('25px');
+  });
+});
+
 describe('MobileWordLookupPopover', () => {
   it('clamps inside the viewport and flips below when the anchor is near the status bar', () => {
     const anchor = { left: 340, top: 20, width: 60, height: 22 };

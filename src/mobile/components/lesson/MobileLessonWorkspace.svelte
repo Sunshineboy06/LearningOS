@@ -184,7 +184,10 @@
         : '哪里需要回头看？'
   );
 
-  let materialOpen = $state(false);
+  let materialOpen = $state(
+    untrack(() => formFactor === 'tablet-landscape' && materials.length > 0)
+  );
+  let materialTouched = $state(false);
   let selectedMaterialId = $state<string | null>(null);
   let portraitTranscriptExpanded = $state(false);
   let captureBusy = $state(false);
@@ -243,6 +246,14 @@
   });
 
   $effect(() => {
+    if (materialTouched) return;
+    if (isLandscape && status !== 'ended' && materials.length > 0 && !materialOpen) {
+      materialOpen = true;
+      portraitTranscriptExpanded = false;
+    }
+  });
+
+  $effect(() => {
     if (status !== 'recording' || !autoTick) return;
     const timer = setInterval(() => {
       elapsed += 1000;
@@ -275,6 +286,7 @@
   function toggleMaterial() {
     if (isPhone) return;
     androidBridge.haptic('selection');
+    materialTouched = true;
     materialOpen = !materialOpen;
     if (materialOpen) {
       portraitTranscriptExpanded = false;
@@ -833,8 +845,8 @@
       {/if}
     </div>
   {:else if railPanel === 'timeline'}
-    {@render noteComposer()}
     {@render transcriptBody(true)}
+    {@render noteComposer()}
   {/if}
 
   {#if icePanel && iceMounted}
@@ -857,6 +869,22 @@
       />
     </div>
   {/if}
+{/snippet}
+
+{#snippet recorderPanel()}
+  <MobileClassRecorderBar
+    variant="panel"
+    {status}
+    elapsedMs={elapsed}
+    bind:channel
+    {anchorCounts}
+    busy={captureBusy}
+    onTogglePause={togglePause}
+    onCapturePhoto={handleCapturePhoto}
+    onAnchor={handleRecorderAnchor}
+    onChannelChange={handleChannelChange}
+    onEndClass={handleEndClass}
+  />
 {/snippet}
 
 {#snippet materialPane()}
@@ -1088,6 +1116,9 @@
           <div class="mlw-split">
             {@render materialPane()}
             <aside class="mlw-side-pane" data-region="side-transcript" aria-label="课堂助手栏">
+              <div class="mlw-side-recorder" data-region="lesson-recorder">
+                {@render recorderPanel()}
+              </div>
               {@render rail()}
             </aside>
           </div>
@@ -1154,20 +1185,22 @@
       {/if}
     </div>
 
-    <footer class="mlw-recorder-dock">
-      <MobileClassRecorderBar
-        {status}
-        elapsedMs={elapsed}
-        bind:channel
-        {anchorCounts}
-        busy={captureBusy}
-        onTogglePause={togglePause}
-        onCapturePhoto={handleCapturePhoto}
-        onAnchor={handleRecorderAnchor}
-        onChannelChange={handleChannelChange}
-        onEndClass={handleEndClass}
-      />
-    </footer>
+    {#if !isLandscape || !materialOpen}
+      <footer class="mlw-recorder-dock">
+        <MobileClassRecorderBar
+          {status}
+          elapsedMs={elapsed}
+          bind:channel
+          {anchorCounts}
+          busy={captureBusy}
+          onTogglePause={togglePause}
+          onCapturePhoto={handleCapturePhoto}
+          onAnchor={handleRecorderAnchor}
+          onChannelChange={handleChannelChange}
+          onEndClass={handleEndClass}
+        />
+      </footer>
+    {/if}
 
     {#if showLookupPopover && lookupAnchor}
       <MobileWordLookupPopover
@@ -1407,9 +1440,9 @@
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) clamp(320px, 33vw, 360px);
-    gap: 16px;
-    padding: 16px var(--m-margin) 8px;
+    grid-template-columns: minmax(0, 1fr) clamp(304px, 30vw, 340px);
+    gap: 12px;
+    padding: 12px var(--m-margin) calc(12px + var(--m-safe-bottom));
   }
 
   .mlw-material-pane {
@@ -1417,8 +1450,8 @@
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 12px;
+    gap: 0;
+    padding: 0;
     border-radius: 20px;
     border: 1px solid var(--m-air-border);
     background: var(--m-surface);
@@ -1430,6 +1463,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+    padding: 8px 16px;
   }
 
   .mlw-material-heading {
@@ -1459,6 +1493,7 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
+    margin: 0 16px 16px;
     padding: 16px;
     border-radius: 16px;
     background: var(--m-surface-soft);
@@ -1477,6 +1512,7 @@
     display: flex;
     gap: 8px;
     flex-shrink: 0;
+    margin: 8px 16px 0;
     padding: 4px;
     border-radius: var(--m-radius-pill);
     background: var(--m-surface-soft);
@@ -1525,7 +1561,7 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 0;
   }
 
   .mlw-material-view-head {
@@ -1534,7 +1570,7 @@
     gap: 8px;
     flex-wrap: wrap;
     flex-shrink: 0;
-    padding: 0 4px;
+    padding: 8px 16px;
   }
 
   .mlw-material-title {
@@ -1576,6 +1612,7 @@
     flex: 1;
     min-height: 0;
     width: 100%;
+    padding: 0 16px 16px;
     object-fit: contain;
     border-radius: 12px;
     background: var(--m-surface);
@@ -1587,6 +1624,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    margin: 0 16px 16px;
     padding: 16px;
     border-radius: 16px;
     background: var(--m-surface-soft);
@@ -1654,6 +1692,7 @@
   }
 
   .mlw-side-pane {
+    height: 100%;
     min-height: 0;
     display: flex;
     flex-direction: column;
@@ -1664,6 +1703,15 @@
     border-radius: 0;
     background: transparent;
     box-shadow: none;
+  }
+
+  .mlw-side-recorder {
+    flex: none;
+  }
+
+  .mlw-side-pane :global(.mlt-wrap) {
+    flex: 1;
+    min-height: 0;
   }
 
   .mlw-rail-top {
@@ -1815,7 +1863,9 @@
   }
 
   .mlw-lookup {
-    flex-shrink: 0;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
     display: flex;
     flex-direction: column;
     gap: 8px;

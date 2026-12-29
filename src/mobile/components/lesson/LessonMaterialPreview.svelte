@@ -101,8 +101,8 @@
     position: relative;
     min-height: 200px;
     overflow: auto;
-    border-radius: 12px;
-    background: var(--m-surface);
+    border-radius: 0;
+    background: transparent;
     overscroll-behavior: contain;
   }
 
@@ -117,15 +117,21 @@
   .lesson-preview-text {
     display: flex;
     flex-direction: column;
-    gap: 16px;
-    padding: 8px 16px 16px;
+    gap: 24px;
+    width: 100%;
+    max-width: var(--m-measure-prose);
+    margin-inline: auto;
+    padding: 16px 24px 32px;
+    box-sizing: border-box;
   }
 
   .lesson-preview-text p {
     margin: 0;
     color: var(--m-ink);
-    font-size: var(--m-type-body);
-    line-height: 1.85;
+    font-family: var(--m-font-serif);
+    font-size: var(--m-type-title);
+    line-height: 1.82;
+    letter-spacing: 0.012em;
     overflow-wrap: anywhere;
   }
 

@@ -36,6 +36,7 @@
   } from './MobileLiveTranscript.svelte';
 
   interface Props {
+    variant?: 'dock' | 'panel';
     status?: 'recording' | 'paused' | 'ended';
     elapsedMs?: number;
     channel?: LessonTranscriptChannel;
@@ -49,6 +50,7 @@
   }
 
   let {
+    variant = 'dock',
     status = 'recording',
     elapsedMs = 0,
     channel = $bindable('free-api' as LessonTranscriptChannel),
@@ -141,7 +143,12 @@
   }
 </script>
 
-<section class="mcr" class:is-paused={isPaused} aria-label="课堂录音控制栏">
+<section
+  class="mcr"
+  class:is-paused={isPaused}
+  class:is-panel={variant === 'panel'}
+  aria-label="课堂录音控制栏"
+>
   <div class="mcr-status-row">
     <div class="mcr-live" data-status={status}>
       <span class="mcr-pulse-dot" aria-hidden="true"></span>
@@ -206,7 +213,7 @@
       onclick={capturePhoto}
     >
       <span class="mcr-btn-glyph" aria-hidden="true"><Icon name="image" size={16} /></span>
-      <span class="mcr-btn-label">一键拍照</span>
+      <span class="mcr-btn-label">{variant === 'panel' ? '拍照' : '一键拍照'}</span>
     </button>
 
     <button
@@ -469,6 +476,93 @@
     border-color: color-mix(in srgb, var(--m-danger) 45%, var(--m-rule));
     color: var(--m-danger);
     animation: mcr-confirm-in 260ms var(--m-ease-bouncy) both;
+  }
+
+  .mcr.is-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px;
+    border: 1px solid var(--m-air-border);
+    border-radius: 16px;
+    background: var(--m-veil-strong);
+  }
+
+  .mcr.is-panel .mcr-status-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .mcr.is-panel .mcr-live {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .mcr.is-panel .mcr-state-label {
+    display: inline;
+    color: var(--m-ink-2);
+  }
+
+  .mcr.is-panel .mcr-channel {
+    min-height: 36px;
+    padding: 0 12px 0 8px;
+    gap: 4px;
+  }
+
+  .mcr.is-panel .mcr-channel-icon {
+    width: 22px;
+    height: 22px;
+  }
+
+  .mcr.is-panel .mcr-channel-k {
+    display: none;
+  }
+
+  .mcr.is-panel .mcr-anchors {
+    gap: 8px;
+  }
+
+  .mcr.is-panel .mcr-anchor {
+    min-height: 36px;
+    gap: 4px;
+    padding: 0 4px;
+  }
+
+  .mcr.is-panel .mcr-anchor-icon {
+    width: 18px;
+    height: 18px;
+    border-radius: 6px;
+  }
+
+  .mcr.is-panel .mcr-anchor-count {
+    position: absolute;
+    top: 0;
+    right: 4px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+  }
+
+  .mcr.is-panel .mcr-actions {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.9fr);
+    gap: 8px;
+  }
+
+  .mcr.is-panel .mcr-btn {
+    min-height: 44px;
+    gap: 4px;
+    padding: 0 4px;
+  }
+
+  .mcr.is-panel .mcr-photo {
+    background: var(--m-sky-hero);
+    border-color: transparent;
+    color: #ffffff;
+    box-shadow: none;
   }
 
   @media (min-width: 600px) {

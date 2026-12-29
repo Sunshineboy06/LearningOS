@@ -130,19 +130,25 @@ describe('MobileLessonWorkspace 双端分工', () => {
     expect(target.textContent).not.toContain('课程资料');
   });
 
-  it('平板横屏可切换展示资料：打开后左资料右 360px 转写栏，收起恢复宽敞转写', () => {
+  it('平板横屏默认展示阅读资料与右侧录音转写台，收起后恢复宽敞转写', () => {
     const { target } = mountWorkspace({ formFactor: 'tablet-landscape' });
     const toggle = button(target, '[data-action="toggle-material"]');
-    expect(toggle.textContent).toContain('展示资料');
-    expect(target.querySelector('.mlw-main .mlt')).not.toBeNull();
-    expect(target.querySelector('.mlw-side-pane')).toBeNull();
-
-    click(toggle);
+    expect(toggle.textContent).toContain('收起资料');
     expect(target.querySelector('.mlw')?.classList.contains('is-material-open')).toBe(true);
     expect(target.querySelector('.mlw-split .mlw-material-pane')).not.toBeNull();
     expect(target.querySelector('.mlw-side-pane .mlt')).not.toBeNull();
     expect(target.querySelector('.mlw-side-pane .mlt')?.classList.contains('is-compact')).toBe(true);
     expect(target.querySelector('.mlw-main')).toBeNull();
+    expect(target.querySelector('.mlw-recorder-dock')).toBeNull();
+
+    const recorder = target.querySelector('[data-region="lesson-recorder"]');
+    expect(recorder?.querySelector('[data-action="cycle-channel"]')).not.toBeNull();
+    expect(recorder?.querySelector('[data-action="toggle-pause"]')?.textContent).toContain('暂停录音');
+    expect(recorder?.querySelector('[data-action="capture-photo"]')?.textContent).toContain('拍照');
+    expect(recorder?.querySelector('[data-action="end-class"]')?.textContent).toContain('下课');
+    click(recorder!.querySelector('[data-action="capture-photo"]'));
+    expect(target.querySelectorAll('.mlt .mlt-photo').length).toBe(1);
+
     expect(target.textContent).toContain('极限与连续.pdf');
     expect(target.textContent).toContain('本机已缓存');
 
@@ -156,6 +162,15 @@ describe('MobileLessonWorkspace 双端分工', () => {
     expect(target.querySelector('.mlw-material-pane')).toBeNull();
     expect(target.querySelector('.mlw-main .mlt')).not.toBeNull();
     expect(target.querySelector('.mlw-side-pane')).toBeNull();
+    expect(target.querySelector('.mlw-recorder-dock .mcr')).not.toBeNull();
+    expect(target.querySelector('.mlw-recorder-dock [data-action="capture-photo"]')?.textContent).toContain(
+      '一键拍照'
+    );
+
+    click(toggle);
+    expect(target.querySelector('.mlw-split .mlw-material-pane')).not.toBeNull();
+    expect(target.querySelector('.mlw-side-pane .mlt')).not.toBeNull();
+    expect(target.querySelector('.mlw-recorder-dock')).toBeNull();
     expect(haptics).toContain('selection');
   });
 
@@ -399,7 +414,6 @@ describe('平板课堂工作台：看课件、记笔记、查词与问 Ice', () 
       onAnchor,
       onAskIce
     });
-    click(button(target, '[data-action="toggle-material"]'));
     await vi.waitFor(() => expect(target.querySelectorAll('.mlw-word').length).toBeGreaterThan(0));
 
     const word = Array.from(target.querySelectorAll<HTMLButtonElement>('.mlw-word')).find(
@@ -449,7 +463,6 @@ describe('平板课堂工作台：看课件、记笔记、查词与问 Ice', () 
       resolveLookup: (word: string) => ({ word, definition: '连续的' }),
       onAskIce
     });
-    click(button(target, '[data-action="toggle-material"]'));
     click(button(target, '[data-action="open-lookup"]'));
     const submit = button(target, '[data-lesson-lookup-submit]');
     expect(submit.disabled).toBe(true);
@@ -470,7 +483,12 @@ describe('平板课堂工作台：看课件、记笔记、查词与问 Ice', () 
 
   it('平板未打开资料时顶部「问 Ice」交回全景 Ice 抽屉', () => {
     const onAskIce = vi.fn();
-    const { target } = mountWorkspace({ formFactor: 'tablet-landscape', onAskIce });
+    const { target } = mountWorkspace({
+      formFactor: 'tablet-landscape',
+      materials: [],
+      onAskIce
+    });
+    expect(target.querySelector('.mlw-main')).not.toBeNull();
     click(button(target, '[data-action="ask-ice-class"]'));
     expect(onAskIce).toHaveBeenCalledWith(expect.objectContaining({ label: '课堂 · 高等数学 · 第 12 讲' }));
   });

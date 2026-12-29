@@ -20,6 +20,17 @@
   } from '../bridge';
   import { mobileToast } from '../theme/toast.svelte';
   import UpdateBanner from '../components/UpdateBanner.svelte';
+  import {
+    READER_FONT_STEPS,
+    READER_PAPER_OPTIONS,
+    readerFontSizeLabel,
+    readerFontStepIndex,
+    readReaderFontSize,
+    readReaderPaperTone,
+    saveReaderFontSize,
+    saveReaderPaperTone,
+    type ReaderPaperTone
+  } from '../components/reader/readerPrefs';
 
   interface Props {
     formFactor?: MobileFormFactor;
@@ -86,6 +97,8 @@
   let theme = $state<MobileThemeMode>(readThemeOption());
   let resolvedTheme = $state<'light' | 'dark'>('light');
   let hapticLevel = $state<MobileHapticLevel>(getMobileHapticLevel());
+  let readerPaper = $state<ReaderPaperTone>(readReaderPaperTone());
+  let readerFontSize = $state<number>(readReaderFontSize());
   let shellInfo = $state<MobileShellInfo | null>(null);
   let packs = $state<ExternalPackStatus[]>([]);
   let packsBusy = $state(false);
@@ -95,6 +108,10 @@
   const hapticIndex = $derived(Math.max(0, HAPTIC_OPTIONS.findIndex((o) => o.value === hapticLevel)));
   const hapticDesc = $derived(HAPTIC_OPTIONS.find((o) => o.value === hapticLevel)?.desc ?? '');
   const hasLinearMotor = $derived(shellInfo?.hasLinearMotor !== false);
+  const readerFontIndex = $derived(readerFontStepIndex(readerFontSize));
+  const readerFontLabel = $derived(readerFontSizeLabel(readerFontSize));
+  const readerFontCanDec = $derived(readerFontIndex > 0);
+  const readerFontCanInc = $derived(readerFontIndex < READER_FONT_STEPS.length - 1);
 
   function resolveTheme(mode: MobileThemeMode): 'light' | 'dark' {
     if (mode !== 'auto') return mode;
@@ -140,6 +157,21 @@
     if (next === 'off') mobileToast.info('触觉反馈已关闭');
     else if (next === 'key-only') mobileToast.info('触觉反馈：仅关键节点');
     else mobileToast.info('触觉反馈：完整触感');
+  }
+
+  function stepReaderFont(delta: number) {
+    const next = READER_FONT_STEPS[readerFontIndex + delta];
+    if (next === undefined) return;
+    readerFontSize = next;
+    saveReaderFontSize(next);
+    androidBridge.haptic('selection');
+  }
+
+  function selectReaderPaper(next: ReaderPaperTone) {
+    if (next === readerPaper) return;
+    readerPaper = next;
+    saveReaderPaperTone(next);
+    androidBridge.haptic('selection');
   }
 
   function formatBytes(bytes: number): string {
@@ -325,6 +357,67 @@
               {opt.label}
             </button>
           {/each}
+        </div>
+      </section>
+
+      <section
+        class="m-card m-settings-card m-settings-reading"
+        aria-labelledby="m-reading-title"
+        data-settings-reading
+      >
+        <div class="m-card-head">
+          <div>
+            <h3 id="m-reading-title" class="m-card-title">阅读偏好</h3>
+            <p class="m-card-sub">正文与课件的字号、纸张底色</p>
+          </div>
+          <span class="m-card-chip">{readerFontLabel} · {readerFontSize}px</span>
+        </div>
+        <div class="m-reading-row">
+          <span class="m-reading-label">字号</span>
+          <div class="m-reading-stepper" role="group" aria-label="字号调节">
+            <button
+              type="button"
+              class="m-mini-btn m-pressable"
+              data-reader-font="dec"
+              aria-label="缩小字号"
+              disabled={!readerFontCanDec}
+              onclick={() => stepReaderFont(-1)}
+            >
+              A-
+            </button>
+            <span class="m-reading-font-value" data-reader-font-value
+              >{readerFontLabel} · {readerFontSize}px</span
+            >
+            <button
+              type="button"
+              class="m-mini-btn m-pressable"
+              data-reader-font="inc"
+              aria-label="放大字号"
+              disabled={!readerFontCanInc}
+              onclick={() => stepReaderFont(1)}
+            >
+              A+
+            </button>
+          </div>
+        </div>
+        <div class="m-reading-row">
+          <span class="m-reading-label">纸张底色</span>
+          <div class="m-paper-options" role="group" aria-label="纸张底色">
+            {#each READER_PAPER_OPTIONS as opt (opt.value)}
+              <button
+                type="button"
+                class="m-paper-option m-pressable"
+                class:is-active={readerPaper === opt.value}
+                data-reader-paper={opt.value}
+                aria-label={opt.ariaLabel}
+                aria-pressed={readerPaper === opt.value}
+                onclick={() => selectReaderPaper(opt.value)}
+              >
+                <span class="m-paper-swatch is-{opt.value}" aria-hidden="true"></span>
+                <span>{opt.label}</span>
+              </button>
+            {/each}
+          </div>
         </div>
       </section>
 
@@ -619,6 +712,84 @@
     transform: scale(0.97);
   }
 
+  .m-reading-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .m-reading-label {
+    flex-shrink: 0;
+    font-size: var(--m-type-meta);
+    font-weight: 600;
+    color: var(--m-ink-2);
+  }
+
+  .m-reading-stepper {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .m-reading-font-value {
+    min-width: 88px;
+    text-align: center;
+    font-size: var(--m-type-meta);
+    font-weight: 600;
+    color: var(--m-ink);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .m-paper-options {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .m-paper-option {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 0 8px;
+    border-radius: var(--m-radius-pill);
+    border: 1px solid var(--m-air-border);
+    background: var(--m-surface-soft);
+    color: var(--m-ink-2);
+    font: inherit;
+    font-size: var(--m-type-meta);
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+      background-color 180ms ease,
+      border-color 180ms ease,
+      color 180ms ease;
+  }
+
+  .m-paper-option.is-active {
+    border-color: var(--m-accent-soft);
+    background: var(--m-accent-wash);
+    color: var(--m-primary);
+    font-weight: 600;
+  }
+
+  .m-paper-swatch {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 1px solid color-mix(in srgb, var(--m-ink-3) 35%, transparent);
+    flex-shrink: 0;
+  }
+
+  .m-paper-swatch.is-sky { background: #edf3f9; }
+  .m-paper-swatch.is-sepia { background: #f2e8d2; }
+  .m-paper-swatch.is-night { background: #141c26; }
+
   .m-card-note {
     margin: 0;
     font-size: var(--m-type-meta);
@@ -791,12 +962,17 @@
       column-gap: var(--m-pane-gap);
       grid-template-areas:
         'theme update'
-        'haptic update'
-        'packs shell';
+        'reading update'
+        'haptic packs'
+        'shell packs';
     }
 
     .m-settings-theme {
       grid-area: theme;
+    }
+
+    .m-settings-reading {
+      grid-area: reading;
     }
 
     .m-settings-haptic {

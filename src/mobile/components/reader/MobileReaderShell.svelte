@@ -63,6 +63,11 @@
   import MobileWordLookupPopover, {
     type IceWordQuestionContext
   } from './MobileWordLookupPopover.svelte';
+  import {
+    readReaderFontSize,
+    readReaderPaperTone,
+    type ReaderPaperTone
+  } from './readerPrefs';
 
   interface Props {
     title: string;
@@ -101,8 +106,6 @@
 
   const FOCUS_KEY = 'lo.mobile.reader.focus.v1';
   const FIT_KEY = 'lo.mobile.reader.fit.v1';
-  const PAPER_KEY = 'lo.mobile.reader.paper.v1';
-  const SIZE_KEY = 'lo.mobile.reader.size.v1';
   const RAIL_KEY = 'lo.mobile.reader.rail.v1';
   const ICE_QUICK_PROMPTS = [
     '解释这篇文章的核心观点',
@@ -110,7 +113,6 @@
     '给我出 3 道自测题'
   ];
 
-  type ReaderPaperTone = 'sky' | 'sepia' | 'night';
   type RailTab = 'lookup' | 'outline' | 'ice';
 
   function readStoredRail(): boolean {
@@ -122,29 +124,6 @@
       // storage unavailable
     }
     return true;
-  }
-
-  function readStoredPaper(): ReaderPaperTone {
-    try {
-      const raw = localStorage.getItem(PAPER_KEY);
-      if (raw === 'sky' || raw === 'sepia' || raw === 'night') return raw;
-    } catch {
-      // ignore
-    }
-    return 'sky';
-  }
-
-  const readerSteps = [12.8, 16, 20, 25, 31.25];
-  function readStoredFontSize(): number {
-    try {
-      const n = Number(localStorage.getItem(SIZE_KEY));
-      if (Number.isFinite(n) && n > 0) {
-        return readerSteps.reduce((a, b) => Math.abs(b - n) < Math.abs(a - n) ? b : a);
-      }
-    } catch {
-      // ignore
-    }
-    return 20;
   }
 
   function readStoredFlag(key: string, fallback = false): boolean {
@@ -188,8 +167,8 @@
   }: Props = $props();
 
   let chromeVisible = $state(true);
-  let paperTone = $state<ReaderPaperTone>(readStoredPaper());
-  let fontSizePx = $state<number>(readStoredFontSize());
+  let paperTone = $state<ReaderPaperTone>(readReaderPaperTone());
+  let fontSizePx = $state<number>(readReaderFontSize());
   let scrollEl = $state<HTMLDivElement | null>(null);
   let stageEl = $state<HTMLDivElement | null>(null);
   let progress = $state(0);
@@ -435,29 +414,6 @@
   function handleBack() {
     androidBridge.haptic('tap');
     onBack?.();
-  }
-
-  function setPaperTone(next: ReaderPaperTone) {
-    if (paperTone === next) return;
-    paperTone = next;
-    androidBridge.haptic('selection');
-    try {
-      localStorage.setItem(PAPER_KEY, next);
-    } catch {
-      // ignore
-    }
-  }
-
-  function stepFontSize(delta: number) {
-    const next = readerSteps[readerSteps.indexOf(fontSizePx) + delta] ?? fontSizePx;
-    if (next === fontSizePx) return;
-    fontSizePx = next;
-    androidBridge.haptic('selection');
-    try {
-      localStorage.setItem(SIZE_KEY, String(next));
-    } catch {
-      // ignore
-    }
   }
 
   function toggleFitWidth() {
@@ -865,39 +821,6 @@
         </div>
       {:else}
         <div class="m-reader-prose-controls">
-          <div class="m-paper-dots" role="group" aria-label="纸张底色">
-            <button
-              type="button"
-              class="m-paper-dot is-sky m-pressable"
-              class:is-active={paperTone === 'sky'}
-              aria-label="晴空纸白"
-              onclick={() => setPaperTone('sky')}
-            ></button>
-            <button
-              type="button"
-              class="m-paper-dot is-sepia m-pressable"
-              class:is-active={paperTone === 'sepia'}
-              aria-label="护眼羊皮纸"
-              onclick={() => setPaperTone('sepia')}
-            ></button>
-            <button
-              type="button"
-              class="m-paper-dot is-night m-pressable"
-              class:is-active={paperTone === 'night'}
-              aria-label="深夜墨黑"
-              onclick={() => setPaperTone('night')}
-            ></button>
-          </div>
-
-          <div class="m-font-stepper" role="group" aria-label="字号调节">
-            <button type="button" class="m-font-btn m-pressable" aria-label="缩小字号" onclick={() => stepFontSize(-1)}>
-              A-
-            </button>
-            <button type="button" class="m-font-btn m-pressable" aria-label="放大字号" onclick={() => stepFontSize(1)}>
-              A+
-            </button>
-          </div>
-
           <div class="m-reader-focus-toggle">
             <span class="m-reader-bar-label">聚焦</span>
             <MobileSwitch bind:checked={focusMode} label="聚焦阅读" onchange={handleFocusChange} />
@@ -1225,49 +1148,6 @@
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
-  }
-
-  .m-paper-dots {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .m-paper-dot {
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    border: 1.5px solid color-mix(in srgb, var(--m-ink-3) 35%, transparent);
-    cursor: pointer;
-    padding: 0;
-  }
-
-  .m-paper-dot.is-sky { background: #edf3f9; }
-  .m-paper-dot.is-sepia { background: #f2e8d2; }
-  .m-paper-dot.is-night { background: #141c26; }
-
-  .m-paper-dot.is-active {
-    border-color: var(--m-accent);
-    box-shadow: 0 0 0 2px var(--m-accent-wash);
-  }
-
-  .m-font-stepper {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .m-font-btn {
-    min-width: 34px;
-    height: 28px;
-    padding: 0 8px;
-    border: var(--m-hairline) solid var(--m-rule);
-    border-radius: 999px;
-    background: var(--m-surface-soft);
-    color: var(--m-ink);
-    font-size: var(--m-type-meta);
-    font-weight: 600;
-    cursor: pointer;
   }
 
   .m-reader-icon-btn {
