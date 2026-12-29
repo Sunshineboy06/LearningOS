@@ -168,3 +168,33 @@ it('keeps the desktop titlebar interactive while the guide makes the rest of the
   app = undefined;
   expect(main.hasAttribute('inert')).toBe(false);
 });
+
+it('shows a concise non-animated guide on Android without pet or outfit selection', () => {
+  if (app) unmount(app);
+  document.body.innerHTML = '';
+  const originalUa = Object.getOwnPropertyDescriptor(Navigator.prototype, 'userAgent');
+  Object.defineProperty(Navigator.prototype, 'userAgent', {
+    configurable: true,
+    get: () => 'Mozilla/5.0 (Linux; Android 16; PA2455) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36'
+  });
+  try {
+    app = mount(Onboarding, { target: document.body, props: { onNavigate, onDone } });
+    flushSync();
+    const text = document.body.textContent ?? '';
+    expect(text).toContain('安卓版 · 快速开始');
+    expect(text).toContain('欢迎使用 Learning OS');
+    expect(text).toContain('今日推送');
+    expect(text).toContain('开始使用');
+    expect(text).not.toContain('初次见面，我是 Ice');
+    expect(text).not.toContain('装扮');
+    expect(document.querySelector('.ice-stage-wrap')).toBeNull();
+
+    click('开始使用');
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(onNavigate).not.toHaveBeenCalled();
+    expect(readOnboarding()?.done).toBe(true);
+  } finally {
+    if (originalUa) Object.defineProperty(Navigator.prototype, 'userAgent', originalUa);
+    else Reflect.deleteProperty(Navigator.prototype, 'userAgent');
+  }
+});

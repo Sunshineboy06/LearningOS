@@ -24,6 +24,7 @@
   } from '../ice/iceVoice';
   import IceIntroStage from './IceIntroStage.svelte';
   import { iceCue } from '../../iceVoiceEvents';
+  import { isAndroidShellActive } from '../../android/platform';
   import { finishOnboarding, type OnboardingMode, type OnboardingPath } from './onboarding';
 
   interface Props {
@@ -34,7 +35,8 @@
 
   let { onNavigate, onDone, mode = 'new' }: Props = $props();
 
-  type Step = 'ice' | 'style' | 'choose' | 'course' | 'exam';
+  type Step = 'android' | 'ice' | 'style' | 'choose' | 'course' | 'exam';
+  const androidGuide = isAndroidShellActive();
 
   const KIND_OPTIONS: { id: ExamPlan['kind']; label: string }[] = [
     { id: 'quiz', label: '小测' },
@@ -52,12 +54,14 @@
 
   const canChooseSkin = isAtlasSkinAvailable();
   const isReturning = $derived(mode === 'returning');
-  const totalSteps = $derived(isReturning ? (canChooseSkin ? 2 : 1) : (canChooseSkin ? 3 : 2));
+  const totalSteps = $derived(
+    androidGuide ? 1 : isReturning ? (canChooseSkin ? 2 : 1) : (canChooseSkin ? 3 : 2)
+  );
   const voiceAvailable = isIceVoiceSupported();
 
   let selectedIceSkin = $state<Choice>(preferences().choice);
   let selectedSkin = $state<UiSkinId>(getUiSkin());
-  let step = $state<Step>('ice');
+  let step = $state<Step>(androidGuide ? 'android' : 'ice');
   let path = $state<OnboardingPath | undefined>(undefined);
   /** Where to land when the guide closes. */
   let target = $state<string | null>(null);
@@ -247,7 +251,7 @@
   function handleKeydown(event: KeyboardEvent) {
     if (event.key !== 'Escape' || busy) return;
     event.preventDefault();
-    if (step === 'ice') finish();
+    if (step === 'android' || step === 'ice') finish();
     else if (step === 'style') go('ice');
     else if (step === 'choose') go(canChooseSkin ? 'style' : 'ice');
     else go('choose');
@@ -273,7 +277,45 @@
     aria-labelledby="onboarding-title"
     bind:this={dialogEl}
   >
-    {#if step === 'ice'}
+    {#if step === 'android'}
+      <header class="head">
+        <div class="head-left">
+          <span class="brand">Learning OS</span>
+          <span class="step-pill">安卓版 · 快速开始</span>
+        </div>
+        <button type="button" class="skip" onclick={finish} disabled={busy}>跳过</button>
+      </header>
+      <div class="title-block">
+        <h2 id="onboarding-title">欢迎使用 Learning OS</h2>
+        <p class="subtitle">
+          阅读、课程、英语和电脑伴侣同步都在这里。新版不再播放桌宠选择动画，直接开始学习。
+        </p>
+      </div>
+      <ul class="android-features">
+        <li>
+          <strong>今天</strong>
+          <span>接着上次的进度继续学；电脑端生成的今日推送会汇总在这里，配对后自动同步。</span>
+        </li>
+        <li>
+          <strong>课程与课堂</strong>
+          <span>一键开课，实时录音转写、拍照板书，下课自动整理知识概览。</span>
+        </li>
+        <li>
+          <strong>阅读与英语</strong>
+          <span>书架分类、点词查词与 PDF/HTML 阅读；英语背词、双语精听、口语评测和 Coach 陪练。</span>
+        </li>
+        <li>
+          <strong>Ice 与电脑伴侣</strong>
+          <span>点或长按 Ice 球随时提问；到「电脑伴侣与同步」配对后，资料、词书进度和今日推送自动同步。</span>
+        </li>
+      </ul>
+      <div class="style-actions">
+        <button type="button" class="btn btn-primary wide" data-autofocus disabled={busy} onclick={finish}>
+          <span>开始使用</span>
+          <span aria-hidden="true">→</span>
+        </button>
+      </div>
+    {:else if step === 'ice'}
       <header class="head">
         <div class="head-left">
           <span class="brand">Learning OS</span>
@@ -879,6 +921,36 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
+  }
+
+  .android-features {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .android-features li {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 12px 14px;
+    border-radius: var(--radius-control, 12px);
+    background: var(--mat-fill-hover, var(--paper-2));
+    border: 1px solid var(--mat-edge, var(--rule));
+  }
+
+  .android-features strong {
+    font-size: 14.5px;
+    color: var(--ink);
+  }
+
+  .android-features span {
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--ink-2);
   }
 
   .paths {

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { importLocalFiles, LOCAL_IMPORT_ACCEPT, describeImportError } from '../components/reader/mobileFileImporter';
-  import { localDateStamp, pullTodayDailyPush } from '../components/reader/mobileDailyPush';
+  import { localDateStamp, pullTodayDailyPush, todayPushNotificationBody } from '../components/reader/mobileDailyPush';
   import { mobileToast } from '../theme/toast.svelte';
   /**
    * 今天 · 平板级 Bento 模块化学习书桌 × 桌面旧皮肤纯净底色
@@ -129,14 +129,23 @@
     now = new Date();
     syncState = getAndroidRealtimeSyncState();
     hasCompanionConfig = Boolean(getCompanionConfig());
-    void load().then(() => {
+    const scheduleAutoPush = () => {
       if (!daily?.enabled || !hasCompanionConfig) return;
       if (!shouldAutoPullPush()) return;
       stampAutoPullPush();
       void refreshTodayPush(false);
-    });
+    };
+    void load().then(scheduleAutoPush);
 
-    if (typeof window === 'undefined' || prefersReducedMotion()) return;
+    const onVisibility = () => {
+      if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+      hasCompanionConfig = Boolean(getCompanionConfig());
+      scheduleAutoPush();
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibility);
+    }
+
     let rafId = 0;
     const onScroll = () => {
       if (rafId) return;
@@ -145,10 +154,15 @@
         scrollY = Math.max(0, Math.min(200, window.scrollY));
       });
     };
-    window.addEventListener('scroll', onScroll, { passive: true });
+    if (typeof window !== 'undefined' && !prefersReducedMotion()) {
+      window.addEventListener('scroll', onScroll, { passive: true });
+    }
     return () => {
-      if (rafId) window.cancelAnimationFrame(rafId);
-      window.removeEventListener('scroll', onScroll);
+      if (rafId && typeof window !== 'undefined') window.cancelAnimationFrame(rafId);
+      if (typeof window !== 'undefined') window.removeEventListener('scroll', onScroll);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibility);
+      }
     };
   });
 
@@ -234,6 +248,14 @@
         await load();
         if (manual) {
           mobileToast.success('今日推送已同步', `已从电脑拉取今天 ${result.pulled.length} 篇推送`);
+        } else {
+          void androidBridge.notify(
+            '今日推送已更新',
+            todayPushNotificationBody(
+              result.pulled.length,
+              (daily?.items ?? []).map((item) => item.title)
+            )
+          );
         }
         return;
       }
@@ -406,6 +428,24 @@
             : primaryCourse
               ? `lesson/${primaryCourse.id}`
               : 'reading')
+  );
+
+  const isDeskEmpty = $derived(
+    !hasResumeLocation && !upcomingExam && due <= 0 && !primaryRecentArticle && !primaryCourse
+  );
+
+  const resumeActionIcon = $derived<IconName>(
+    hasResumeLocation
+      ? 'play'
+      : upcomingExam
+        ? 'exam'
+        : due > 0
+          ? 'words'
+          : primaryRecentArticle
+            ? 'library'
+            : primaryCourse
+              ? 'lesson'
+              : 'library'
   );
 
   const secondaryArticle = $derived(
@@ -715,21 +755,36 @@
     <div class="m-today-grid">
       <div class="m-today-main">
         <!-- 主模块 1：「接着来」焦点行动舱（整块可点击大焦点 + 行动胶囊 + 节奏快捷条） -->
-        <section class="m-bento-card m-focus-pod m-stagger-in" style:--m-stagger={1} aria-label="接着来">
+        <section class="m-bento-card m-focus-pod m-stagger-in" class:is-empty={isDeskEmpty} style:--m-stagger={1} aria-label="接着来">
           <button
             type="button"
             class="m-focus-pod-top m-pressable"
             data-action="resume"
             onclick={openResume}
           >
+            {#if isDeskEmpty}
+              <span class="m-focus-emblem" aria-hidden="true">
+                <svg viewBox="0 0 88 88" fill="none">
+                  <circle cx="44" cy="44" r="40" fill="var(--m-accent-wash)" />
+                  <circle cx="44" cy="44" r="29" fill="var(--m-surface)" stroke="var(--m-accent-soft)" stroke-width="1.5" />
+                  <path d="M28 38.5c6-2.8 11.2-2.8 16 0 4.8-2.8 10-2.8 16 0v18.5c-6-2.8-11.2-2.8-16 0-4.8-2.8-10-2.8-16 0V38.5Z" fill="var(--m-surface)" stroke="var(--m-accent)" stroke-width="2.2" stroke-linejoin="round" />
+                  <path d="M44 38.5V57" stroke="var(--m-accent)" stroke-width="2.2" stroke-linecap="round" />
+                  <path d="M33 43.5c2.4-.9 4.7-.9 7 0M33 48.5c2.4-.9 4.7-.9 7 0M48 43.5c2.4-.9 4.7-.9 7 0M48 48.5c2.4-.9 4.7-.9 7 0" stroke="var(--m-accent-soft)" stroke-width="2" stroke-linecap="round" />
+                  <path d="M64 20l1.9 4.6 4.6 1.9-4.6 1.9L64 33l-1.9-4.6-4.6-1.9 4.6-1.9L64 20Z" fill="var(--m-accent)" />
+                  <circle cx="24" cy="26" r="2.6" fill="var(--m-accent-soft)" />
+                </svg>
+              </span>
+            {/if}
             <span class="m-focus-copy">
               <span class="m-focus-kicker">
+                <span class="m-focus-kicker-dot" aria-hidden="true"></span>
                 <span>{resumeBadge}</span>
               </span>
               <span class="m-focus-title">{resumeTitle}</span>
             </span>
 
             <span class="m-focus-cta">
+              <Icon name={resumeActionIcon} size={16} />
               <span>{resumeActionLabel}</span>
             </span>
           </button>
@@ -1169,17 +1224,38 @@
 
   /* 主焦点行动舱 */
   .m-focus-pod {
-    padding: 16px 24px 16px;
-    background: linear-gradient(
-      152deg,
-      rgba(255, 255, 255, 0.98) 0%,
-      rgba(241, 248, 255, 0.9) 55%,
-      rgba(230, 242, 255, 0.84) 100%
-    );
+    position: relative;
+    overflow: hidden;
+    padding: 18px 24px;
+    border-color: color-mix(in srgb, var(--m-accent) 12%, var(--m-crystal-border));
+    background:
+      radial-gradient(110% 130% at 92% -20%, rgba(43, 127, 255, 0.14) 0%, rgba(43, 127, 255, 0) 56%),
+      radial-gradient(80% 90% at 0% 110%, rgba(125, 211, 252, 0.16) 0%, rgba(125, 211, 252, 0) 58%),
+      linear-gradient(152deg, #ffffff 0%, #f3f9ff 56%, #e7f2ff 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.94),
+      0 18px 40px -28px rgba(19, 57, 106, 0.42),
+      var(--m-card-shadow);
+  }
+
+  .m-focus-pod.is-empty {
+    padding: 22px 24px;
   }
 
   :global(html[data-theme='dark']) .m-focus-pod {
-    background: var(--m-sky-panel);
+    border-color: var(--m-crystal-border);
+    background:
+      radial-gradient(110% 130% at 92% -20%, rgba(125, 211, 252, 0.10) 0%, rgba(125, 211, 252, 0) 56%),
+      var(--m-sky-panel);
+    box-shadow: var(--m-card-shadow);
+  }
+
+  .m-today[data-form-factor='phone'] .m-focus-pod {
+    padding: 18px 20px;
+  }
+
+  .m-today[data-form-factor='phone'] .m-focus-pod.is-empty {
+    padding: 22px 20px;
   }
 
   .m-focus-pod-top {
@@ -1199,6 +1275,27 @@
   .m-today[data-form-factor='phone'] .m-focus-pod-top {
     flex-direction: column;
     align-items: stretch;
+    gap: 14px;
+  }
+
+  .m-focus-emblem {
+    flex: none;
+    width: 64px;
+    height: 64px;
+    display: grid;
+    place-items: center;
+    align-self: flex-start;
+  }
+
+  .m-focus-emblem svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    filter: drop-shadow(0 10px 14px rgba(19, 57, 106, 0.16));
+  }
+
+  :global(html[data-theme='dark']) .m-focus-emblem svg {
+    filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.42));
   }
 
   .m-focus-copy {
@@ -1212,10 +1309,24 @@
   .m-focus-kicker {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    align-self: flex-start;
+    gap: 7px;
+    padding: 4px 10px 4px 8px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--m-accent-wash) 86%, transparent);
+    border: var(--m-hairline) solid color-mix(in srgb, var(--m-accent) 14%, transparent);
     font-size: var(--m-type-meta);
     font-weight: 600;
-    color: var(--m-accent);
+    line-height: 1.25;
+    color: var(--m-primary);
+  }
+
+  .m-focus-kicker-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--m-accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--m-accent) 18%, transparent);
   }
 
   .m-focus-title {
@@ -1227,19 +1338,30 @@
     color: var(--m-ink);
   }
 
+  .m-focus-pod.is-empty .m-focus-title {
+    font-size: 1.375rem;
+    max-width: 16em;
+  }
 
   .m-focus-cta {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: 8px;
     flex-shrink: 0;
-    min-height: 48px;
-    padding: 0 16px;
-    border-radius: 8px;
+    min-height: 46px;
+    padding: 0 20px;
+    border-radius: var(--m-radius-pill);
     background: var(--m-btn-primary-bg);
     color: var(--m-primary-fg);
-    font-size: var(--m-type-body);
-    font-weight: 500;
+    font-size: var(--m-type-meta);
+    font-weight: 600;
+    letter-spacing: 0.005em;
+    box-shadow: var(--m-btn-primary-shadow);
+  }
+
+  .m-focus-cta :global(svg) {
+    flex-shrink: 0;
   }
 
   /* 节奏横向快捷胶囊条（替代老套纯文字列表） */

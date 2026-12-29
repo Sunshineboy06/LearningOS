@@ -7,6 +7,8 @@ import type {
   HotUpdateCheckResult,
   MobileHapticLevel,
   MobileShellInfo,
+  NotificationPermissionResult,
+  NotificationPostResult,
   P2pTunnelConfig,
   P2pTunnelStatus
 } from './types';
@@ -57,6 +59,8 @@ interface RawNativeAndroidBridge {
   resumeClassRecordingAsync?: (requestId: string) => void;
   stopClassRecordingAsync?: (requestId: string) => void;
   captureBoardPhotoAsync?: (requestId: string, sessionId: string) => void;
+  requestNotificationPermissionAsync?: (requestId: string) => void;
+  notifyAsync?: (requestId: string, title: string, body: string, tag: string) => void;
   openExternalUrl?: (url: string) => boolean;
 }
 
@@ -483,6 +487,38 @@ export const androidBridge: AndroidBridgeApi = {
       return { ok: false, error: '原生相机拍照仅在安卓 App 内可用' };
     }
     return invokeNativeAsync((id) => raw.captureBoardPhotoAsync!(id, sessionId), 60000);
+  },
+
+  async requestNotificationPermission(): Promise<NotificationPermissionResult> {
+    const raw = getRawBridge();
+    if (!raw?.requestNotificationPermissionAsync) return { granted: false };
+    try {
+      const result = await invokeNativeAsync<NotificationPermissionResult>(
+        (id) => raw.requestNotificationPermissionAsync!(id),
+        120000
+      );
+      return { granted: Boolean(result?.granted) };
+    } catch {
+      return { granted: false };
+    }
+  },
+
+  async notify(title: string, body: string, tag = 'daily_push'): Promise<NotificationPostResult> {
+    const raw = getRawBridge();
+    if (!raw?.notifyAsync) return { ok: false, granted: false };
+    try {
+      const result = await invokeNativeAsync<NotificationPostResult>(
+        (id) => raw.notifyAsync!(id, title, body, tag),
+        10000
+      );
+      return {
+        ok: Boolean(result?.ok),
+        granted: Boolean(result?.granted),
+        ...(typeof result?.error === 'string' ? { error: result.error } : {})
+      };
+    } catch {
+      return { ok: false, granted: false };
+    }
   }
 };
 

@@ -22,6 +22,12 @@
   import PageStack from './components/PageStack.svelte';
   import MobileToast from './components/MobileToast.svelte';
   import MobileGlassScrollSlider from './components/MobileGlassScrollSlider.svelte';
+  import MobileOnboarding from './components/MobileOnboarding.svelte';
+  import {
+    finishMobileOnboarding,
+    hasCompletedMobileOnboarding,
+    resetMobileOnboarding
+  } from './components/mobileOnboarding';
   import { startAndroidRealtimeSync } from '../lib/light';
 
   const THEME_STORAGE_KEY = 'lo.mobile.theme.v1';
@@ -66,6 +72,10 @@
   let resolvedTheme = $state<'light' | 'dark'>('light');
   let skyMoodOverride = $state<MobileSkyMood | null>(null);
   let shellInfo = $state<MobileShellInfo | null>(null);
+
+  let onboardingOpen = $state(
+    typeof window !== 'undefined' ? !hasCompletedMobileOnboarding() : false
+  );
 
   let iceOpen = $state(false);
   let iceMood = $state<IceOrbMood>('idle');
@@ -237,6 +247,17 @@
     iceContext = ctx ? { prompt: ctx.prompt, label: ctx.label } : null;
     iceOpen = true;
     loadIceDrawer();
+  }
+
+  function closeOnboarding(next?: 'sync') {
+    finishMobileOnboarding();
+    onboardingOpen = false;
+    if (next === 'sync') navigate('sync');
+  }
+
+  function replayOnboarding() {
+    resetMobileOnboarding();
+    onboardingOpen = true;
   }
 
   function handleIceVoiceHoldStart() {
@@ -484,6 +505,7 @@
           onOpenIce={openIce}
           onWordsDueChange={(n: number) => (wordsDueCount = n)}
           onUpdateAvailable={(avail: boolean) => (hasUpdate = avail)}
+          onReplayOnboarding={replayOnboarding}
         />
       {:else if viewLoading}
         <div class="m-page m-placeholder">
@@ -532,6 +554,10 @@
       </div>
     {/if}
   </BottomSheet>
+
+  {#if onboardingOpen}
+    <MobileOnboarding onDone={closeOnboarding} />
+  {/if}
 </div>
 
 <style>

@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity() {
     }
     internal val camera = BoardCameraHelper(this)
     internal val permission = RecordingPermission(this)
+    internal val notifier = PushNotifier(this)
     internal val imports = SharedImports(this)
     internal val files = FileChooserHelper(this)
     private val main = Handler(Looper.getMainLooper())

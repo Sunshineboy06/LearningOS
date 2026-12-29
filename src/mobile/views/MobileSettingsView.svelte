@@ -35,9 +35,10 @@
 
   interface Props {
     formFactor?: MobileFormFactor;
+    onReplayOnboarding?: () => void;
   }
 
-  let { formFactor = 'phone' }: Props = $props();
+  let { formFactor = 'phone', onReplayOnboarding }: Props = $props();
 
   const isWide = $derived(formFactor !== 'phone');
 
@@ -663,6 +664,26 @@
             </li>
           {/each}
         </ul>
+      </section>
+
+      <section class="m-card m-settings-card is-quiet" aria-labelledby="m-guide-title">
+        <div class="m-card-head">
+          <div>
+            <h3 id="m-guide-title" class="m-card-title">新手引导</h3>
+            <p class="m-card-sub">重新查看最新版安卓功能与今日推送说明，不影响任何数据</p>
+          </div>
+          <button
+            type="button"
+            class="m-mini-btn m-pressable"
+            data-action="replay-onboarding"
+            onclick={() => {
+              androidBridge.haptic('selection');
+              onReplayOnboarding?.();
+            }}
+          >
+            查看引导
+          </button>
+        </div>
       </section>
 
       <div class="m-update-slot">

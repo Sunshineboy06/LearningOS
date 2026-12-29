@@ -177,6 +177,16 @@ export interface CapturedPhotoResult {
   error?: string;
 }
 
+export interface NotificationPermissionResult {
+  granted: boolean;
+}
+
+export interface NotificationPostResult {
+  ok: boolean;
+  granted?: boolean;
+  error?: string;
+}
+
 export interface AndroidBridgeApi {
   getShellInfo(): Promise<MobileShellInfo>;
   markAppReady(): Promise<void>;
@@ -214,4 +224,8 @@ export interface AndroidBridgeApi {
   resumeClassRecording(): Promise<ClassRecordingStatus>;
   stopClassRecording(): Promise<ClassRecordingStatus>;
   captureBoardPhoto(sessionId: string): Promise<CapturedPhotoResult>;
+
+  // System notifications (today's daily push)
+  requestNotificationPermission(): Promise<NotificationPermissionResult>;
+  notify(title: string, body: string, tag?: string): Promise<NotificationPostResult>;
 }

@@ -13,7 +13,8 @@ import {
   localDateStamp,
   missingTodayPushItems,
   pullTodayDailyPush,
-  todayPushItems
+  todayPushItems,
+  todayPushNotificationBody
 } from './mobileDailyPush';
 
 function pushItem(id: string, date: string, extra: Record<string, unknown> = {}) {
@@ -81,6 +82,16 @@ describe('mobileDailyPush', () => {
       syncLearningData: false,
       downloadBinaries: true
     });
+  });
+
+  it('builds a concise notification body for newly pulled push items', () => {
+    expect(todayPushNotificationBody(1, ['Campus Life'])).toBe(
+      '今天有 1 篇新的英文轻读：Campus Life'
+    );
+    expect(todayPushNotificationBody(3, ['Campus Life', 'Science Weekly'])).toBe(
+      '今天有 3 篇新的英文轻读：Campus Life 等 3 篇'
+    );
+    expect(todayPushNotificationBody(2, [])).toBe('今天有 2 篇新的英文轻读，点开查看');
   });
 
   it('does not pull again when today push items are already local', async () => {

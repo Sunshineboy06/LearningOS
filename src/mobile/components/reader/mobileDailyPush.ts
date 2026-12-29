@@ -44,6 +44,15 @@ export function missingTodayPushItems(
   return todayPushItems(items, date).filter((item) => !localIds.has(item.id));
 }
 
+/** 今天推送自动同步成功后的系统通知正文（简洁、限长）。 */
+export function todayPushNotificationBody(count: number, titles: readonly string[]): string {
+  const total = Math.max(1, Math.floor(count));
+  const clean = titles.map((title) => String(title ?? '').trim()).filter(Boolean);
+  if (clean.length === 0) return `今天有 ${total} 篇新的英文轻读，点开查看`;
+  const head = clean.length > 1 ? `${clean[0]} 等 ${total} 篇` : clean[0];
+  return `今天有 ${total} 篇新的英文轻读：${head}`.slice(0, 150);
+}
+
 export async function pullTodayDailyPush(
   options: { date?: string } = {}
 ): Promise<PullTodayPushResult> {

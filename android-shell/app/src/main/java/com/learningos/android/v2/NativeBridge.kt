@@ -140,6 +140,12 @@ internal class NativeBridge(private val activity: MainActivity, private val slot
         }.onFailure { outcome(id, "请检查朗读选项") }
     }
     @JavascriptInterface fun stopSpeaking() = ui { NativeTtsEngine.stop() }
+    @JavascriptInterface fun requestNotificationPermissionAsync(id: String) = ui {
+        activity.notifier.requestPermission { granted -> resolve(id, JSONObject().put("granted", granted)) }
+    }
+    @JavascriptInterface fun notifyAsync(id: String, title: String, body: String, tag: String) = ui {
+        resolve(id, activity.notifier.post(title, body, tag))
+    }
     @JavascriptInterface fun openExternalUrl(url: String): Boolean {
         val safe = externalBrowserUrl(url) ?: return false
         return runCatching {
