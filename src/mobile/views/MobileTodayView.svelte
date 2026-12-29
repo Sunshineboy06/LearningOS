@@ -764,15 +764,7 @@
           >
             {#if isDeskEmpty}
               <span class="m-focus-emblem" aria-hidden="true">
-                <svg viewBox="0 0 88 88" fill="none">
-                  <circle cx="44" cy="44" r="40" fill="var(--m-accent-wash)" />
-                  <circle cx="44" cy="44" r="29" fill="var(--m-surface)" stroke="var(--m-accent-soft)" stroke-width="1.5" />
-                  <path d="M28 38.5c6-2.8 11.2-2.8 16 0 4.8-2.8 10-2.8 16 0v18.5c-6-2.8-11.2-2.8-16 0-4.8-2.8-10-2.8-16 0V38.5Z" fill="var(--m-surface)" stroke="var(--m-accent)" stroke-width="2.2" stroke-linejoin="round" />
-                  <path d="M44 38.5V57" stroke="var(--m-accent)" stroke-width="2.2" stroke-linecap="round" />
-                  <path d="M33 43.5c2.4-.9 4.7-.9 7 0M33 48.5c2.4-.9 4.7-.9 7 0M48 43.5c2.4-.9 4.7-.9 7 0M48 48.5c2.4-.9 4.7-.9 7 0" stroke="var(--m-accent-soft)" stroke-width="2" stroke-linecap="round" />
-                  <path d="M64 20l1.9 4.6 4.6 1.9-4.6 1.9L64 33l-1.9-4.6-4.6-1.9 4.6-1.9L64 20Z" fill="var(--m-accent)" />
-                  <circle cx="24" cy="26" r="2.6" fill="var(--m-accent-soft)" />
-                </svg>
+                <img src="./ice/academy.webp" alt="" draggable="false" />
               </span>
             {/if}
             <span class="m-focus-copy">
@@ -784,7 +776,7 @@
             </span>
 
             <span class="m-focus-cta">
-              <Icon name={resumeActionIcon} size={16} />
+              <Icon name={resumeActionIcon} size={18} />
               <span>{resumeActionLabel}</span>
             </span>
           </button>
@@ -1255,7 +1247,7 @@
   }
 
   .m-today[data-form-factor='phone'] .m-focus-pod.is-empty {
-    padding: 22px 20px;
+    padding: 24px 20px 22px;
   }
 
   .m-focus-pod-top {
@@ -1278,24 +1270,44 @@
     gap: 14px;
   }
 
+  /* 手机端空态与阅读、课程空卡片同构：居中徽章 + 眉标 + 标题 + 单主行动 */
+  .m-today[data-form-factor='phone'] .m-focus-pod.is-empty .m-focus-pod-top {
+    align-items: center;
+    gap: 12px;
+    text-align: center;
+  }
+
   .m-focus-emblem {
     flex: none;
     width: 64px;
     height: 64px;
+    border-radius: 50%;
+    overflow: hidden;
     display: grid;
     place-items: center;
     align-self: flex-start;
+    background:
+      radial-gradient(circle at 32% 24%, rgba(255, 255, 255, 0.98) 0%, rgba(244, 250, 255, 0.94) 46%, var(--m-accent-wash) 100%);
+    border: var(--m-hairline) solid color-mix(in srgb, var(--m-accent) 16%, var(--m-crystal-border));
+    box-shadow:
+      0 0 0 5px rgba(255, 255, 255, 0.62),
+      0 0 0 9px color-mix(in srgb, var(--m-accent) 7%, transparent),
+      0 12px 24px -14px rgba(19, 57, 106, 0.42);
   }
 
-  .m-focus-emblem svg {
+  :global(html[data-theme='dark']) .m-focus-emblem {
+    background: radial-gradient(circle at 32% 24%, rgba(52, 72, 96, 0.96) 0%, var(--m-accent-wash) 72%);
+    box-shadow:
+      0 0 0 5px rgba(22, 27, 34, 0.72),
+      0 0 0 9px rgba(125, 211, 252, 0.06),
+      0 12px 24px -14px rgba(0, 0, 0, 0.6);
+  }
+
+  .m-focus-emblem img {
     width: 100%;
     height: 100%;
-    overflow: visible;
-    filter: drop-shadow(0 10px 14px rgba(19, 57, 106, 0.16));
-  }
-
-  :global(html[data-theme='dark']) .m-focus-emblem svg {
-    filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.42));
+    object-fit: contain;
+    object-position: center bottom;
   }
 
   .m-focus-copy {
@@ -1341,6 +1353,46 @@
   .m-focus-pod.is-empty .m-focus-title {
     font-size: 1.375rem;
     max-width: 16em;
+    text-wrap: balance;
+  }
+
+  .m-today[data-form-factor='phone'] .m-focus-pod.is-empty .m-focus-emblem {
+    width: 76px;
+    height: 76px;
+    align-self: center;
+  }
+
+  .m-today[data-form-factor='phone'] .m-focus-pod.is-empty .m-focus-copy {
+    flex: none;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .m-today[data-form-factor='phone'] .m-focus-pod.is-empty .m-focus-kicker {
+    align-self: center;
+  }
+
+  .m-today[data-form-factor='phone'] .m-focus-pod.is-empty .m-focus-cta {
+    width: 100%;
+    max-width: 248px;
+    margin-top: 4px;
+  }
+
+  .m-today[data-form-factor='tablet-landscape'] .m-focus-pod.is-empty {
+    padding: 20px 24px;
+  }
+
+  .m-today[data-form-factor='tablet-landscape'] .m-focus-pod.is-empty .m-focus-pod-top {
+    gap: 12px;
+  }
+
+  .m-today[data-form-factor='tablet-landscape'] .m-focus-emblem {
+    width: 52px;
+    height: 52px;
+  }
+
+  .m-today[data-form-factor='tablet-landscape'] .m-focus-pod.is-empty .m-focus-title {
+    font-size: 1.125rem;
   }
 
   .m-focus-cta {
@@ -1349,15 +1401,20 @@
     justify-content: center;
     gap: 8px;
     flex-shrink: 0;
-    min-height: 46px;
-    padding: 0 20px;
+    min-height: 50px;
+    padding: 0 22px;
     border-radius: var(--m-radius-pill);
     background: var(--m-btn-primary-bg);
     color: var(--m-primary-fg);
-    font-size: var(--m-type-meta);
+    font-size: 0.9375rem;
     font-weight: 600;
-    letter-spacing: 0.005em;
+    letter-spacing: 0.015em;
+    line-height: 1;
     box-shadow: var(--m-btn-primary-shadow);
+  }
+
+  .m-today[data-form-factor='tablet-landscape'] .m-focus-cta {
+    padding: 0 18px;
   }
 
   .m-focus-cta :global(svg) {

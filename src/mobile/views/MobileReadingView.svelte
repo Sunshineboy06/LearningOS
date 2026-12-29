@@ -955,23 +955,25 @@
             <span class="m-empty-ice" aria-hidden="true">
               <img src="./ice/academy.webp" alt="" draggable="false" />
             </span>
-            <p class="m-state-title">
-              {tab === 'shelf' ? '书架还是空的' : tab === 'english' ? '英语资料架是空的' : '还没有个人收藏'}
-            </p>
-            <p class="m-state-sub">
-              {tab === 'shelf'
-                ? '在电脑端导入课件并同步后，会按课程自动归档；也可以从本机导入 PDF / 课件。'
-                : tab === 'english'
-                  ? '每日轻量英文推送与英语精读材料会出现在这里。'
-                  : '可直接导入本机 PDF、DOCX、Markdown、HTML 网页与图片。'}
-            </p>
+            <div class="m-empty-copy">
+              <p class="m-state-title">
+                {tab === 'shelf' ? '书架还是空的' : tab === 'english' ? '英语资料架是空的' : '还没有个人收藏'}
+              </p>
+              <p class="m-state-sub">
+                {tab === 'shelf'
+                  ? '在电脑端导入课件并同步后，会按课程自动归档；也可以从本机导入 PDF / 课件。'
+                  : tab === 'english'
+                    ? '每日轻量英文推送与英语精读材料会出现在这里。'
+                    : '可直接导入本机 PDF、DOCX、Markdown、HTML 网页与图片。'}
+              </p>
+            </div>
             <div class="m-state-actions">
-              <button type="button" class="m-ghost-btn is-sky m-pressable" onclick={triggerImport}>
-                <Icon name="upload" size={15} />
+              <button type="button" class="m-empty-action is-primary m-pressable" onclick={triggerImport}>
+                <Icon name="upload" size={18} />
                 <span>导入本机文件</span>
               </button>
-              <button type="button" class="m-ghost-btn m-pressable" onclick={goSync}>
-                <Icon name="sync" size={15} />
+              <button type="button" class="m-empty-action m-pressable" onclick={goSync}>
+                <Icon name="sync" size={18} />
                 <span>去同步页拉取</span>
               </button>
             </div>
@@ -1469,7 +1471,7 @@
   .m-empty-shelf-grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    max-width: 540px;
+    max-width: 440px;
     margin-inline: auto;
   }
 
@@ -1479,23 +1481,63 @@
     align-items: center;
     justify-content: center;
     gap: var(--card-gap);
-    max-width: 540px;
+    max-width: 440px;
     margin: 0 auto;
     padding: var(--card-inset);
     color: var(--m-ink-2);
     text-align: center;
   }
 
+  /* 空书架：晴空微光纸面 + 阅读 Ice 立体徽章 + 等宽双胶囊行动 */
+  .m-empty-shelf.m-card {
+    position: relative;
+    width: 100%;
+    gap: 14px;
+    padding: 26px 20px 22px;
+    overflow: hidden;
+    border-color: color-mix(in srgb, var(--m-accent) 14%, var(--m-crystal-border));
+    background:
+      radial-gradient(120% 90% at 86% -12%, rgba(43, 127, 255, 0.16) 0%, rgba(43, 127, 255, 0) 58%),
+      radial-gradient(90% 80% at 6% 112%, rgba(125, 211, 252, 0.18) 0%, rgba(125, 211, 252, 0) 60%),
+      linear-gradient(165deg, #ffffff 0%, #f4f9ff 56%, #e8f2ff 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.94),
+      0 18px 40px -28px rgba(19, 57, 106, 0.42),
+      var(--m-card-shadow);
+  }
+
+  :global(html[data-theme='dark']) .m-empty-shelf.m-card {
+    border-color: var(--m-crystal-border);
+    background:
+      radial-gradient(120% 90% at 86% -12%, rgba(125, 211, 252, 0.12) 0%, rgba(125, 211, 252, 0) 58%),
+      radial-gradient(90% 80% at 6% 112%, rgba(43, 127, 255, 0.10) 0%, rgba(43, 127, 255, 0) 60%),
+      var(--m-surface);
+    box-shadow: var(--m-card-shadow);
+  }
+
   .m-empty-ice {
-    width: 64px;
-    height: 64px;
+    width: 92px;
+    height: 92px;
+    margin-top: 4px;
     border-radius: 50%;
     overflow: hidden;
-    background: var(--m-accent-wash);
-    border: var(--m-hairline) solid var(--m-rule);
-    display: inline-flex;
-    align-items: flex-end;
-    justify-content: center;
+    display: grid;
+    place-items: center;
+    background:
+      radial-gradient(circle at 32% 24%, rgba(255, 255, 255, 0.98) 0%, rgba(244, 250, 255, 0.94) 46%, var(--m-accent-wash) 100%);
+    border: var(--m-hairline) solid color-mix(in srgb, var(--m-accent) 16%, var(--m-crystal-border));
+    box-shadow:
+      0 0 0 6px rgba(255, 255, 255, 0.62),
+      0 0 0 11px color-mix(in srgb, var(--m-accent) 7%, transparent),
+      0 14px 26px -14px rgba(19, 57, 106, 0.42);
+  }
+
+  :global(html[data-theme='dark']) .m-empty-ice {
+    background: radial-gradient(circle at 32% 24%, rgba(52, 72, 96, 0.96) 0%, var(--m-accent-wash) 72%);
+    box-shadow:
+      0 0 0 6px rgba(22, 27, 34, 0.72),
+      0 0 0 11px rgba(125, 211, 252, 0.06),
+      0 14px 26px -14px rgba(0, 0, 0, 0.6);
   }
 
   .m-empty-ice img {
@@ -1503,28 +1545,113 @@
     height: 100%;
     object-fit: contain;
     object-position: center bottom;
+    animation: m-empty-float 5.2s var(--m-ease-gentle) infinite;
+  }
+
+  @keyframes m-empty-float {
+    0%,
+    100% {
+      transform: translate3d(0, 0, 0);
+    }
+    50% {
+      transform: translate3d(0, -3px, 0);
+    }
+  }
+
+  .m-empty-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-width: 30ch;
   }
 
   .m-state-title {
     margin: 0;
-    font-size: var(--m-type-body);
+    font-size: var(--m-type-title);
     font-weight: 600;
+    letter-spacing: -0.012em;
+    line-height: 1.3;
     color: var(--m-ink);
   }
 
   .m-state-sub {
     margin: 0;
-    font-size: var(--m-type-meta);
+    font-size: 0.875rem;
     color: var(--m-ink-2);
-    line-height: 1.55;
+    line-height: 1.6;
   }
 
   .m-state-actions {
-    margin-top: 8px;
+    width: 100%;
+    max-width: 300px;
+    margin-top: 6px;
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .m-empty-action {
+    flex: 1 1 0;
+    display: inline-flex;
+    align-items: center;
     justify-content: center;
     gap: 8px;
+    width: 100%;
+    min-height: 50px;
+    padding: 0 20px;
+    border-radius: var(--m-radius-pill);
+    border: var(--m-hairline) solid transparent;
+    font-family: inherit;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    letter-spacing: 0.015em;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .m-empty-action :global(svg) {
+    flex-shrink: 0;
+  }
+
+  .m-empty-action.is-primary {
+    background: var(--m-btn-primary-bg);
+    color: var(--m-primary-fg);
+    box-shadow: var(--m-btn-primary-shadow);
+  }
+
+  .m-empty-action:not(.is-primary) {
+    background: rgba(255, 255, 255, 0.86);
+    color: var(--m-primary);
+    border-color: rgba(19, 57, 106, 0.12);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.95),
+      0 6px 16px -10px rgba(19, 57, 106, 0.28);
+  }
+
+  .m-empty-action:not(.is-primary):active {
+    background: var(--m-surface);
+  }
+
+  :global(html[data-theme='dark']) .m-empty-action:not(.is-primary) {
+    background: rgba(36, 48, 64, 0.86);
+    border-color: rgba(148, 163, 184, 0.2);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.08),
+      0 6px 16px -10px rgba(0, 0, 0, 0.5);
+  }
+
+  @media (min-width: 600px) {
+    .m-state-actions {
+      max-width: 380px;
+      flex-direction: row;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .m-empty-ice img {
+      animation: none;
+    }
   }
 
   .m-ghost-btn {

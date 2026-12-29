@@ -525,29 +525,46 @@
             </div>
           {:else if spaces.length === 0}
             <div class="m-state-card m-card m-empty-course-card" data-state="empty-courses">
-              <p class="m-state-title">还没有课程</p>
-              <p class="m-state-sub">
-                连接电脑伴侣同步课程与课件，或让 Ice 帮你先搭好学期课表。
-              </p>
+              <span class="m-empty-art" aria-hidden="true">
+                <svg viewBox="0 0 112 84" fill="none">
+                  <rect x="10" y="26" width="58" height="42" rx="12" fill="var(--m-accent-wash)" transform="rotate(-9 39 47)" />
+                  <rect x="46" y="24" width="56" height="42" rx="12" fill="var(--art-card)" stroke="var(--art-stroke)" transform="rotate(7 74 45)" />
+                  <rect x="24" y="14" width="64" height="46" rx="13" fill="var(--art-card)" stroke="var(--art-stroke)" stroke-width="1.5" />
+                  <rect x="35" y="25" width="11" height="11" rx="3.5" fill="var(--m-accent)" />
+                  <rect x="52" y="26.5" width="24" height="4" rx="2" fill="var(--art-stroke)" />
+                  <rect x="52" y="34.5" width="16" height="4" rx="2" fill="var(--art-line)" />
+                  <rect x="35" y="45" width="41" height="4" rx="2" fill="var(--art-line)" />
+                  <path d="M92 10l2.2 5.3 5.3 2.2-5.3 2.2L92 25l-2.2-5.3L84.5 17.5l5.3-2.2L92 10Z" fill="var(--m-accent)" />
+                  <circle cx="20" cy="13" r="3" fill="var(--art-stroke)" />
+                </svg>
+              </span>
+              <div class="m-empty-copy">
+                <p class="m-state-title">还没有课程</p>
+                <p class="m-state-sub">
+                  连接电脑伴侣同步课程与课件，或让 Ice 帮你先搭好学期课表。
+                </p>
+              </div>
               <div class="m-empty-actions">
                 <button
                   type="button"
-                  class="m-primary-btn m-pressable"
+                  class="m-empty-action is-primary m-pressable"
                   onclick={() => {
                     androidBridge.haptic('selection');
                     onNavigate('sync');
                   }}
                 >
+                  <Icon name="sync" size={18} />
                   <span>连接电脑同步</span>
                 </button>
                 <button
                   type="button"
-                  class="m-ghost-btn m-pressable"
+                  class="m-empty-action m-pressable"
                   onclick={() => {
                     androidBridge.haptic('tap');
                     onOpenIce({ prompt: '帮我规划这学期的课程', label: '课程' });
                   }}
                 >
+                  <Icon name="sparkles" size={18} />
                   <span>让 Ice 帮我规划</span>
                 </button>
               </div>
@@ -930,11 +947,70 @@
   }
 
   .m-empty-actions {
-    margin-top: 8px;
+    width: 100%;
+    max-width: 300px;
+    margin-top: 6px;
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .m-empty-action {
+    flex: 1 1 0;
+    display: inline-flex;
+    align-items: center;
     justify-content: center;
     gap: 8px;
+    width: 100%;
+    min-height: 50px;
+    padding: 0 20px;
+    border-radius: var(--m-radius-pill);
+    border: var(--m-hairline) solid transparent;
+    font-family: inherit;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    letter-spacing: 0.015em;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .m-empty-action :global(svg) {
+    flex-shrink: 0;
+  }
+
+  .m-empty-action.is-primary {
+    background: var(--m-btn-primary-bg);
+    color: var(--m-primary-fg);
+    box-shadow: var(--m-btn-primary-shadow);
+  }
+
+  .m-empty-action:not(.is-primary) {
+    background: rgba(255, 255, 255, 0.86);
+    color: var(--m-primary);
+    border-color: rgba(19, 57, 106, 0.12);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.95),
+      0 6px 16px -10px rgba(19, 57, 106, 0.28);
+  }
+
+  .m-empty-action:not(.is-primary):active {
+    background: var(--m-surface);
+  }
+
+  :global(html[data-theme='dark']) .m-empty-action:not(.is-primary) {
+    background: rgba(36, 48, 64, 0.86);
+    border-color: rgba(148, 163, 184, 0.2);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.08),
+      0 6px 16px -10px rgba(0, 0, 0, 0.5);
+  }
+
+  @media (min-width: 600px) {
+    .m-empty-actions {
+      max-width: 380px;
+      flex-direction: row;
+    }
   }
 
   .m-detail-split {
@@ -967,6 +1043,89 @@
     margin: 0;
   }
 
+  /* 空课程：晴空微光纸面 + 叠放课表插画 + 等宽双胶囊行动 */
+  .m-state-card.m-empty-course-card {
+    max-width: 440px;
+    gap: 14px;
+    padding: 26px 20px 22px;
+    overflow: hidden;
+    border-color: color-mix(in srgb, var(--m-accent) 14%, var(--m-crystal-border));
+    background:
+      radial-gradient(120% 90% at 86% -12%, rgba(43, 127, 255, 0.16) 0%, rgba(43, 127, 255, 0) 58%),
+      radial-gradient(90% 80% at 6% 112%, rgba(125, 211, 252, 0.18) 0%, rgba(125, 211, 252, 0) 60%),
+      linear-gradient(165deg, #ffffff 0%, #f4f9ff 56%, #e8f2ff 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.94),
+      0 18px 40px -28px rgba(19, 57, 106, 0.42),
+      var(--m-card-shadow);
+  }
+
+  :global(html[data-theme='dark']) .m-state-card.m-empty-course-card {
+    border-color: var(--m-crystal-border);
+    background:
+      radial-gradient(120% 90% at 86% -12%, rgba(125, 211, 252, 0.12) 0%, rgba(125, 211, 252, 0) 58%),
+      radial-gradient(90% 80% at 6% 112%, rgba(43, 127, 255, 0.10) 0%, rgba(43, 127, 255, 0) 60%),
+      var(--m-surface);
+    box-shadow: var(--m-card-shadow);
+  }
+
+  .m-empty-art {
+    --art-card: var(--m-surface);
+    --art-stroke: var(--m-accent-soft);
+    --art-line: var(--m-surface-muted);
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 112px;
+    height: 84px;
+    margin-top: 2px;
+  }
+
+  :global(html[data-theme='dark']) .m-empty-art {
+    --art-card: #1c2836;
+    --art-stroke: rgba(125, 211, 252, 0.34);
+    --art-line: rgba(148, 163, 184, 0.24);
+  }
+
+  .m-empty-art::before {
+    content: '';
+    position: absolute;
+    inset: -10px -18px;
+    border-radius: 50%;
+    background: radial-gradient(circle, color-mix(in srgb, var(--m-accent) 16%, transparent) 0%, transparent 68%);
+    pointer-events: none;
+  }
+
+  .m-empty-art svg {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    filter: drop-shadow(0 12px 16px rgba(19, 57, 106, 0.14));
+    animation: m-empty-float 5.2s var(--m-ease-gentle) infinite;
+  }
+
+  :global(html[data-theme='dark']) .m-empty-art svg {
+    filter: drop-shadow(0 12px 16px rgba(0, 0, 0, 0.4));
+  }
+
+  @keyframes m-empty-float {
+    0%,
+    100% {
+      transform: translate3d(0, 0, 0);
+    }
+    50% {
+      transform: translate3d(0, -3px, 0);
+    }
+  }
+
+  .m-empty-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-width: 30ch;
+  }
+
   .m-state-loading-dots {
     display: inline-flex;
     gap: 8px;
@@ -990,21 +1149,25 @@
 
   .m-state-title {
     margin: 0;
-    font-size: var(--m-type-body);
+    font-size: var(--m-type-title);
     font-weight: 600;
+    letter-spacing: -0.012em;
+    line-height: 1.3;
     color: var(--m-ink);
   }
 
   .m-state-sub {
     margin: 0;
-    max-width: 44ch;
-    font-size: var(--m-type-meta);
+    max-width: 30ch;
+    font-size: 0.875rem;
     color: var(--m-ink-2);
-    line-height: 1.55;
+    line-height: 1.6;
   }
 
-  .m-state-card .m-primary-btn {
-    margin-top: 8px;
+  @media (prefers-reduced-motion: reduce) {
+    .m-empty-art svg {
+      animation: none;
+    }
   }
 
   .m-course-detail {
@@ -1351,21 +1514,6 @@
     height: 6px;
     border-radius: 50%;
     background: currentColor;
-  }
-
-  .m-ghost-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 38px;
-    padding: 0 16px;
-    border-radius: var(--m-radius-control);
-    border: var(--m-hairline) solid var(--m-rule);
-    background: var(--m-surface-soft);
-    color: var(--m-primary);
-    font-size: var(--m-type-meta);
-    font-weight: 600;
-    cursor: pointer;
   }
 
   @keyframes m-workspace-in {
