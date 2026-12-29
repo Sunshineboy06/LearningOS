@@ -1,5 +1,6 @@
 <script lang="ts">
   import { importLocalFiles, LOCAL_IMPORT_ACCEPT, describeImportError } from '../components/reader/mobileFileImporter';
+  import { localDateStamp, pullTodayDailyPush } from '../components/reader/mobileDailyPush';
   import { mobileToast } from '../theme/toast.svelte';
   /**
    * 今天 · 平板级 Bento 模块化学习书桌 × 桌面旧皮肤纯净底色
@@ -75,7 +76,11 @@
   const margin = $derived(formFactor === 'phone' ? '16' : '24');
   const columns = $derived(formFactor === 'phone' ? '1' : '2');
 
+  const AUTO_PUSH_SYNC_KEY = 'lo.mobile.today.push.auto.v1';
+  const AUTO_PUSH_SYNC_INTERVAL_MS = 10 * 60 * 1000;
+
   let digest = $state<TodayDigest | null>(null);
+  let pushSyncing = $state(false);
   let due = $state(0);
   let examPlans = $state<ExamPlan[]>([]);
   let daily = $state<BookshelfDaily | null>(null);
@@ -124,7 +129,12 @@
     now = new Date();
     syncState = getAndroidRealtimeSyncState();
     hasCompanionConfig = Boolean(getCompanionConfig());
-    void load();
+    void load().then(() => {
+      if (!daily?.enabled || !hasCompanionConfig) return;
+      if (!shouldAutoPullPush()) return;
+      stampAutoPullPush();
+      void refreshTodayPush(false);
+    });
 
     if (typeof window === 'undefined' || prefersReducedMotion()) return;
     let rafId = 0;
@@ -175,6 +185,79 @@
       inquiries = inquiryRes.value.filter((item) => !item.deletedAt);
     }
     loading = false;
+  }
+
+  function todayDateStamp(): string {
+    return localDateStamp(new Date());
+  }
+
+  function shouldAutoPullPush(): boolean {
+    try {
+      const raw = localStorage.getItem(AUTO_PUSH_SYNC_KEY);
+      if (!raw) return true;
+      const parsed = JSON.parse(raw) as { date?: string; at?: number };
+      if (parsed.date !== todayDateStamp()) return true;
+      const at = typeof parsed.at === 'number' ? parsed.at : 0;
+      return Date.now() - at > AUTO_PUSH_SYNC_INTERVAL_MS;
+    } catch {
+      return true;
+    }
+  }
+
+  function stampAutoPullPush(): void {
+    try {
+      localStorage.setItem(
+        AUTO_PUSH_SYNC_KEY,
+        JSON.stringify({ date: todayDateStamp(), at: Date.now() })
+      );
+    } catch {
+      // Storage unavailable: an extra pull attempt is harmless.
+    }
+  }
+
+  async function refreshTodayPush(manual: boolean): Promise<void> {
+    if (pushSyncing) return;
+    if (manual) androidBridge.haptic('tap');
+    pushSyncing = true;
+    try {
+      const result = await pullTodayDailyPush({ date: todayDateStamp() });
+      if (!result.paired) {
+        if (manual) {
+          mobileToast.info(
+            '今日推送需要电脑伴侣',
+            '每日推送由电脑端抓取，配对电脑伴侣后点「刷新」即可同步到本机'
+          );
+        }
+        return;
+      }
+      if (result.pulled.length > 0) {
+        await load();
+        if (manual) {
+          mobileToast.success('今日推送已同步', `已从电脑拉取今天 ${result.pulled.length} 篇推送`);
+        }
+        return;
+      }
+      if (manual) {
+        await load();
+        if ((daily?.items.length ?? 0) > 0) {
+          mobileToast.info('今日推送已是最新');
+        } else {
+          mobileToast.info(
+            '电脑端今天还没有今日推送',
+            '请在电脑端打开「阅读」刷新今日推送，再回来点「刷新」'
+          );
+        }
+      }
+    } catch (err) {
+      if (manual) {
+        mobileToast.warning(
+          '暂未同步到今日推送',
+          err instanceof Error && err.message ? err.message : '请确认电脑伴侣在线后重试'
+        );
+      }
+    } finally {
+      pushSyncing = false;
+    }
   }
 
   function pickSkyMood(next: SkyMood) {
@@ -435,9 +518,20 @@
       <div class="m-bento-title-wrap">
         <h2 class="m-bento-title">今日轻读</h2>
       </div>
-      <button type="button" class="m-text-pill m-pressable" onclick={() => go('reading')}>
-        书架{articles.length > 0 ? ` (${articles.length})` : ''}
-      </button>
+      <div class="m-reading-module-actions">
+        <button
+          type="button"
+          class="m-text-pill m-pressable"
+          data-action="refresh-daily-push"
+          disabled={pushSyncing}
+          onclick={() => void refreshTodayPush(true)}
+        >
+          {pushSyncing ? '同步中…' : '刷新'}
+        </button>
+        <button type="button" class="m-text-pill m-pressable" onclick={() => go('reading')}>
+          书架{articles.length > 0 ? ` (${articles.length})` : ''}
+        </button>
+      </div>
     </div>
 
     {#if dailyItems.length > 0}
@@ -483,7 +577,7 @@
       </div>
     {:else}
       <p class="m-empty-quiet" data-empty="daily-push">
-        {loading ? '正在读取资料…' : '导入本机 PDF / 课件，或让 Ice 挑一篇英文短文。'}
+        {loading ? '正在读取资料…' : '导入本机 PDF / 课件，或让 Ice 挑一篇英文短文；配对电脑伴侣后可点上方「刷新」同步今日推送。'}
       </p>
     {/if}
 
@@ -1059,6 +1153,18 @@
     font-size: var(--m-type-meta);
     font-weight: 600;
     cursor: pointer;
+  }
+
+  .m-text-pill:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+
+  .m-reading-module-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
   }
 
   /* 主焦点行动舱 */

@@ -8,6 +8,7 @@
    */
   import { onDestroy, onMount } from 'svelte';
   import {
+    classifyShelfArticle,
     listArticles,
     listLocalArticleIds,
     listSpaces,
@@ -22,6 +23,7 @@
   import * as libApi from '../../lib';
   import Icon, { type IconName } from '../../components/Icon.svelte';
   import { androidBridge, type MobileFormFactor } from '../bridge';
+  import MobileSegmentedTabs from '../components/MobileSegmentedTabs.svelte';
   import { mobileToast } from '../theme/toast.svelte';
   import MobileSplitReader, {
     type SplitArticle
@@ -42,7 +44,7 @@
     type MaterialRenderKind
   } from '../components/reader/mobileFileImporter';
 
-  type ShelfTab = 'course' | 'english' | 'personal';
+  type ShelfTab = 'shelf' | 'english' | 'personal';
   type ReaderArticle = SplitArticle & {
     kind?: MaterialRenderKind;
     pdfBlob?: Blob;
@@ -74,9 +76,9 @@
   );
 
   const TABS: { key: ShelfTab; label: string; icon: IconName }[] = [
-    { key: 'course', label: '课程', icon: 'spaces' },
+    { key: 'shelf', label: '书架', icon: 'library' },
     { key: 'english', label: '英语', icon: 'english' },
-    { key: 'personal', label: '个人', icon: 'bookmark' }
+    { key: 'personal', label: '个人收藏', icon: 'bookmark' }
   ];
 
   const KIND_LABELS: Record<string, string> = {
@@ -94,7 +96,7 @@
     sample: '示例'
   };
 
-  let tab = $state<ShelfTab>('course');
+  let tab = $state<ShelfTab>('shelf');
   let articles = $state<ArticleSummary[]>([]);
   let cachedIds = $state<Set<string>>(new Set());
   let spaces = $state<StudySpace[]>([]);
@@ -200,35 +202,37 @@
   }
 
   function isEnglishArticle(article: ArticleSummary): boolean {
-    return (
-      article.readingNamespace === 'english' ||
-      article.role === 'english-reading' ||
-      article.dailyPush !== undefined
-    );
+    if (classifyShelfArticle(article) === 'english') return true;
+    // Daily English pushes live under reading namespace but belong to the English shelf;
+    // the People's Daily e-paper issue is not English reading material.
+    return Boolean(article.dailyPush) && article.dailyPush?.source !== '人民日报电子版';
   }
 
   function isCourseArticle(article: ArticleSummary): boolean {
-    return !isEnglishArticle(article) && (Boolean(article.spaceId) || article.role === 'course-material');
+    return !isEnglishArticle(article) && classifyShelfArticle(article) === 'course';
+  }
+
+  function isPersonalArticle(article: ArticleSummary): boolean {
+    return !isEnglishArticle(article) && !isCourseArticle(article) && !article.dailyPush;
   }
 
   function belongsTo(article: ArticleSummary, target: ShelfTab): boolean {
+    if (target === 'shelf') return true;
     if (target === 'english') return isEnglishArticle(article);
-    if (target === 'course') return isCourseArticle(article);
-    return !isEnglishArticle(article) && !isCourseArticle(article);
+    return isPersonalArticle(article);
   }
 
   const counts = $derived.by(() => {
-    const result: Record<ShelfTab, number> = { course: 0, english: 0, personal: 0 };
+    const result: Record<ShelfTab, number> = { shelf: 0, english: 0, personal: 0 };
     for (const article of articles) {
+      result.shelf += 1;
       if (isEnglishArticle(article)) result.english += 1;
-      else if (isCourseArticle(article)) result.course += 1;
-      else result.personal += 1;
+      else if (isPersonalArticle(article)) result.personal += 1;
     }
     return result;
   });
 
   const activeArticles = $derived(articles.filter((article) => belongsTo(article, tab)));
-  const tabIndex = $derived(TABS.findIndex((item) => item.key === tab));
   const cachedCount = $derived(articles.filter((article) => cachedIds.has(article.id)).length);
 
   const heroArticle = $derived.by(() => {
@@ -503,9 +507,9 @@
         const summary = summaryOf(first);
         tab = belongsTo(summary, 'english')
           ? 'english'
-          : belongsTo(summary, 'course')
-            ? 'course'
-            : 'personal';
+          : belongsTo(summary, 'personal')
+            ? 'personal'
+            : 'shelf';
         androidBridge.haptic('tap');
         openReaderFor(summary);
         if (result.failed.length > 0) {
@@ -920,27 +924,15 @@
 
   <div class="m-reading-layout" class:has-side={isLandscape}>
     <div class="m-reading-main">
-      <div class="m-seg" role="tablist" aria-label="书架分类">
-        <span
-          class="m-seg-thumb"
-          aria-hidden="true"
-          style:transform={`translateX(${tabIndex * 100}%)`}
-        ></span>
-        {#each TABS as item (item.key)}
-          <button
-            type="button"
-            role="tab"
-            class="m-seg-btn m-pressable"
-            class:is-active={tab === item.key}
-            aria-selected={tab === item.key}
-            data-shelf-tab={item.key}
-            onclick={() => selectTab(item.key)}
-          >
-            <span class="m-seg-icon" aria-hidden="true"><Icon name={item.icon} size={15} /></span>
-            <span>{item.label}</span>
-            <span class="m-seg-count">{counts[item.key]}</span>
-          </button>
-        {/each}
+      <div class="m-shelf-tabs">
+        <MobileSegmentedTabs
+          items={TABS}
+          value={tab}
+          ariaLabel="书架分类"
+          dataKey="shelf-tab"
+          {counts}
+          onSelect={(key) => selectTab(key as ShelfTab)}
+        />
       </div>
 
       {#if !isLandscape}
@@ -964,10 +956,10 @@
               <img src="./ice/academy.webp" alt="" draggable="false" />
             </span>
             <p class="m-state-title">
-              {tab === 'course' ? '还没有课程资料' : tab === 'english' ? '英语资料架是空的' : '还没有个人收藏'}
+              {tab === 'shelf' ? '书架还是空的' : tab === 'english' ? '英语资料架是空的' : '还没有个人收藏'}
             </p>
             <p class="m-state-sub">
-              {tab === 'course'
+              {tab === 'shelf'
                 ? '在电脑端导入课件并同步后，会按课程自动归档；也可以从本机导入 PDF / 课件。'
                 : tab === 'english'
                   ? '每日轻量英文推送与英语精读材料会出现在这里。'
@@ -1468,86 +1460,10 @@
     font-weight: 600;
   }
 
-  /* 同心圆角分段控件（外 12px / 内 9px） */
-  .m-seg {
-    position: relative;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0;
-    padding: 8px;
-    max-width: 520px;
+  .m-shelf-tabs {
+    width: 100%;
+    max-width: 480px;
     margin: 0 auto var(--m-space-4);
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--m-surface-muted) 86%, transparent);
-    border: var(--m-hairline) solid var(--m-crystal-border);
-    box-shadow:
-      inset 0 1px 3px rgba(19, 57, 106, 0.08),
-      0 1px 0 rgba(255, 255, 255, 0.8);
-  }
-
-  .m-seg-thumb {
-    position: absolute;
-    top: 8px;
-    bottom: 8px;
-    left: 8px;
-    width: calc((100% - 16px) / 3);
-    border-radius: 999px;
-    background: var(--m-crystal-bg);
-    border: var(--m-hairline) solid var(--m-crystal-border);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.98),
-      0 4px 12px -4px rgba(19, 57, 106, 0.16);
-    transition: transform var(--m-dur-smooth) var(--m-ease-smooth);
-    will-change: transform;
-  }
-
-  .m-seg-btn {
-    position: relative;
-    z-index: 1;
-    min-height: 40px;
-    border: none;
-    border-radius: 999px;
-    background: transparent;
-    color: var(--m-ink-2);
-    font-family: inherit;
-    font-size: var(--m-type-meta);
-    font-weight: 600;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    cursor: pointer;
-    transition: color 160ms ease;
-  }
-
-  .m-seg-icon {
-    display: inline-flex;
-    align-items: center;
-    color: var(--m-ink-3);
-    transition: color 160ms ease;
-  }
-
-  .m-seg-btn.is-active {
-    color: var(--m-primary);
-    font-weight: 600;
-  }
-
-  .m-seg-btn.is-active .m-seg-icon {
-    color: var(--m-accent);
-  }
-
-  .m-seg-count {
-    min-width: 18px;
-    height: 18px;
-    padding: 0 8px;
-    border-radius: 99px;
-    background: var(--m-accent-wash);
-    color: var(--m-primary);
-    font-size: var(--m-type-meta);
-    font-weight: 600;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
   }
 
   .m-empty-shelf-grid {
@@ -1871,10 +1787,7 @@
     .m-reader-overlay {
       animation: none;
     }
-    .m-seg-thumb,
-    .m-progress-fill,
-    .m-seg-btn,
-    .m-seg-icon {
+    .m-progress-fill {
       transition: none;
     }
   }

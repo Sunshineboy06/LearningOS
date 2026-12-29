@@ -85,7 +85,8 @@ export const ANDROID_SYNC_METADATA_EXACT_KEYS = new Set<string>([
   'vocab.activeBook',
   'vocab.dailyNew',
   'exam-outline-materials-v1',
-  'recall-items-v1'
+  'recall-items-v1',
+  'ice.bookshelf.settings.v1'
 ]);
 
 export const ANDROID_SYNC_METADATA_PREFIXES = [
@@ -2430,7 +2431,7 @@ export async function sendFileToCompanion(file: File): Promise<{
   }
   // Parse & save locally first so the user never loses the file and we don't hold the sync lock while parsing
   const { importFile } = await import('../import');
-  const imported = await importFile(file);
+  const imported = await importFile(file, { readingNamespace: 'reading' });
 
   return serialCompanionJob(async () => {
     const ping = await refreshCompanionConnection();

@@ -84,6 +84,7 @@ const FULL_ARTICLE: Article = {
   createdAt: 100,
   updatedAt: 200,
   progress: 0.3,
+  readingNamespace: 'english',
   role: 'english-reading',
   readability: 'ok'
 };
@@ -96,6 +97,7 @@ const ARTICLE_SUMMARY: ArticleSummary = {
   createdAt: FULL_ARTICLE.createdAt,
   updatedAt: FULL_ARTICLE.updatedAt,
   progress: FULL_ARTICLE.progress,
+  readingNamespace: 'english',
   role: 'english-reading',
   readability: 'ok'
 };

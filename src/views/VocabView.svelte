@@ -9,6 +9,7 @@
   import VocabImmersive from '../components/VocabImmersive.svelte';
   import VocabStudyLauncher from '../components/VocabStudyLauncher.svelte';
   import VocabMetaBadges from '../components/VocabMetaBadges.svelte';
+  import VocabWordPicker from '../components/VocabWordPicker.svelte';
   import ReviewView from './ReviewView.svelte';
   import { formatDueDelta } from '../components/format';
   import { cleanMeaning, phoneticText, shapeEntry } from '../components/english/dictionary/senses';
@@ -27,6 +28,7 @@
     onVocabChanged,
     onWordsChanged,
     removeVocabBook,
+    reviewWord,
     setActiveVocabBook,
     setVocabDailyNew,
     speakWord,
@@ -37,6 +39,7 @@
     type SavedWord,
     type VocabBookStatus,
     type VocabBookToday,
+    type VocabBookWord,
     type VocabGoal,
     type VocabGoalState
   } from '../lib';
@@ -107,8 +110,38 @@
     otherBooks: []
   });
 
+  const SHUFFLE_KEY = 'lo.vocab.shuffle.v1';
+
+  function loadShufflePref(): boolean {
+    try {
+      return localStorage.getItem(SHUFFLE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function shuffleItems<T>(items: readonly T[]): T[] {
+    const next = [...items];
+    for (let i = next.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const value = next[i];
+      next[i] = next[j];
+      next[j] = value;
+    }
+    return next;
+  }
+
   let view = $state<ViewMode>('card');
   let immersive = $state(false);
+  let shuffleOn = $state(loadShufflePref());
+  let shuffleOrder = $state<string[]>([]);
+  let pickedMode = $state(false);
+  let pickedWords = $state<VocabBookWord[]>([]);
+  let pickedKinds = $state<Record<string, 'new' | 'review'>>({});
+  let pickedTotal = $state(0);
+  let pickerOpen = $state(false);
+  let difficultWords = $state<VocabBookWord[]>([]);
+  let revealedDifficult = $state<string | null>(null);
   let vocabSubviewTour: Feature = $derived(
     immersive
       ? 'vocabImmersive'
@@ -143,7 +176,17 @@
   let dailySaving = $state(false);
   let dailyNewError = $state('');
 
-  let current = $derived(today.newWords[0]);
+  let todayWords = $derived.by(() => {
+    if (!shuffleOn) return today.newWords;
+    const rank = new Map(shuffleOrder.map((key, index) => [key, index]));
+    const ordered = today.newWords
+      .filter((item) => rank.has(item.word.toLowerCase()))
+      .sort((a, b) => rank.get(a.word.toLowerCase())! - rank.get(b.word.toLowerCase())!);
+    const rest = today.newWords.filter((item) => !rank.has(item.word.toLowerCase()));
+    return [...ordered, ...rest];
+  });
+  let studyWords = $derived(pickedMode ? pickedWords : todayWords);
+  let current = $derived(studyWords[0]);
   let currentExt = $state<DictLearnerExtension | null>(null);
   let currentExtLoading = $state(false);
   let currentIpa = $derived(
@@ -207,7 +250,15 @@
   );
 
   let immersiveTotal = $derived(today.learnedToday + today.newWords.length);
-  let immersivePct = $derived(immersiveTotal > 0 ? (today.learnedToday / immersiveTotal) * 100 : 0);
+  let immersivePct = $derived(
+    pickedMode
+      ? pickedTotal > 0
+        ? ((pickedTotal - pickedWords.length) / pickedTotal) * 100
+        : 0
+      : immersiveTotal > 0
+        ? (today.learnedToday / immersiveTotal) * 100
+        : 0
+  );
 
   $effect(() => {
     if (!cardWord) return;
@@ -219,6 +270,10 @@
     if (immersive && (loading || !current)) {
       immersive = false;
       revealed = false;
+      pickedMode = false;
+      pickedWords = [];
+      pickedKinds = {};
+      pickedTotal = 0;
     }
   });
 
@@ -291,6 +346,13 @@
     myBooks = nextMine;
     today = nextToday;
     if (!dailyNewDirty) dailyNew = nextToday.dailyNew;
+    reshuffleToday();
+  }
+
+  function reshuffleToday() {
+    shuffleOrder = shuffleOn
+      ? shuffleItems(today.newWords.map((item) => item.word.toLowerCase()))
+      : [];
   }
 
   async function refreshBookData() {
@@ -340,6 +402,9 @@
     lastReviewNotice = '';
     goalError = '';
     dailyNewError = '';
+    pickerOpen = false;
+    resetStudyRound();
+    reshuffleToday();
     if (!loading && !loadError && next !== 'review') {
       void refreshBookData().catch((error) => {
         const message = errorText(error, '刷新词书进度失败，请重试。');
@@ -394,6 +459,85 @@
     immersive = false;
     revealed = false;
     studyError = '';
+    resetPickedDeck();
+  }
+
+  function resetPickedDeck() {
+    pickedMode = false;
+    pickedWords = [];
+    pickedKinds = {};
+    pickedTotal = 0;
+  }
+
+  function resetStudyRound() {
+    resetPickedDeck();
+    difficultWords = [];
+    revealedDifficult = null;
+  }
+
+  function reshuffleQueue() {
+    if (pickedMode) {
+      pickedWords = shuffleItems(pickedWords);
+    } else {
+      shuffleOrder = shuffleItems(today.newWords.map((item) => item.word.toLowerCase()));
+    }
+    revealed = false;
+  }
+
+  function toggleShuffle() {
+    shuffleOn = !shuffleOn;
+    try {
+      localStorage.setItem(SHUFFLE_KEY, shuffleOn ? '1' : '0');
+    } catch {
+      // Storage may be unavailable in private contexts.
+    }
+    if (pickedMode) {
+      if (shuffleOn) reshuffleQueue();
+      else pickedWords = [...pickedWords];
+    } else {
+      reshuffleToday();
+    }
+    revealed = false;
+  }
+
+  function markDifficult(item: VocabBookWord) {
+    difficultWords = [
+      item,
+      ...difficultWords.filter((word) => word.word.toLowerCase() !== item.word.toLowerCase())
+    ];
+    revealedDifficult = null;
+  }
+
+  function retryDifficult() {
+    if (difficultWords.length === 0) return;
+    const words = [...difficultWords];
+    const kinds = Object.fromEntries(
+      words.map((item) => [item.word.toLowerCase(), 'review' as const])
+    );
+    startPicked(words, kinds);
+  }
+
+  function startPicked(words: VocabBookWord[], kinds: Record<string, 'new' | 'review'>) {
+    if (words.length === 0) return;
+    pickerOpen = false;
+    stopSpeaking();
+    pickedMode = true;
+    pickedKinds = { ...kinds };
+    pickedTotal = words.length;
+    pickedWords = shuffleOn ? shuffleItems(words) : [...words];
+    revealed = false;
+    studyError = '';
+    revealedDifficult = null;
+    immersive = true;
+  }
+
+  async function persistRating(
+    word: string,
+    rating: Rating,
+    kind: 'new' | 'review'
+  ): Promise<SavedWord> {
+    if (kind === 'review') return reviewWord(word, rating);
+    return learnVocabBookWord(word, rating);
   }
 
   function handleKeyDown(e: KeyboardEvent) {
@@ -474,6 +618,7 @@
       view = 'card';
       revealed = false;
       studyError = '';
+      resetStudyRound();
     } catch (error) {
       goalError = errorText(error, '已保存用途，但刷新词书失败，请重试。');
     } finally {
@@ -483,17 +628,25 @@
 
   async function rateCard(rating: Rating) {
     if (ratingBusy || !current) return;
-    const word = current.word;
+    const item = current;
+    const word = item.word;
+    const kind: 'new' | 'review' = pickedMode
+      ? (pickedKinds[word.toLowerCase()] ?? 'new')
+      : 'new';
     ratingBusy = true;
     studyError = '';
     stopSpeaking();
     let saved: SavedWord | null = null;
     try {
-      saved = await learnVocabBookWord(word, rating);
+      saved = await persistRating(word, rating, kind);
     } catch (error) {
       studyError = errorText(error, '记录新词失败，请重试。');
       ratingBusy = false;
       return;
+    }
+    if (rating <= 2) markDifficult(item);
+    if (pickedMode) {
+      pickedWords = pickedWords.filter((entry) => entry.word.toLowerCase() !== word.toLowerCase());
     }
     lastReviewNotice = reviewIntervalText(saved) || `「${word}」已加入背诵。`;
     revealed = false;
@@ -517,14 +670,25 @@
 
   async function rateListWord(word: string, rating: Rating) {
     if (ratingBusy) return;
+    const key = word.toLowerCase();
+    const item =
+      studyWords.find((entry) => entry.word.toLowerCase() === key) ??
+      today.newWords.find((entry) => entry.word.toLowerCase() === key);
+    const kind: 'new' | 'review' = pickedMode
+      ? (pickedKinds[key] ?? 'new')
+      : 'new';
     ratingBusy = true;
     studyError = '';
     let saved: SavedWord | null = null;
     try {
-      saved = await learnVocabBookWord(word, rating);
+      saved = await persistRating(word, rating, kind);
     } catch (error) {
       ratingBusy = false;
       throw new Error(errorText(error, '记录新词失败，请重试。'));
+    }
+    if (rating <= 2 && item) markDifficult(item);
+    if (pickedMode) {
+      pickedWords = pickedWords.filter((entry) => entry.word.toLowerCase() !== key);
     }
     lastReviewNotice = reviewIntervalText(saved) || `「${word}」已加入背诵。`;
     try {
@@ -537,7 +701,7 @@
     } catch (error) {
       today = {
         ...today,
-        newWords: today.newWords.filter((item) => item.word.toLowerCase() !== word.toLowerCase())
+        newWords: today.newWords.filter((item) => item.word.toLowerCase() !== key)
       };
       studyError = errorText(error, '新词已记录，但刷新学习进度失败，请重试。');
     } finally {
@@ -555,7 +719,9 @@
       await setActiveVocabBook(bookId);
       revealed = false;
       view = 'card';
+      resetStudyRound();
       await refreshBookData();
+      reshuffleToday();
       if (goLearn) {
         syncLearnTab();
         studyError = '';
@@ -578,7 +744,9 @@
       await setActiveVocabBook(bookId);
       revealed = false;
       view = 'card';
+      resetStudyRound();
       await refreshBookData();
+      reshuffleToday();
     } catch (error) {
       studyError = errorText(error, '切换到下一本词书失败，请重试。');
     } finally {
@@ -781,6 +949,28 @@
           今日已学 <b>{today.learnedToday}</b> 词 · 剩余 <b>{today.newWords.length}</b> 词 · 待复习
           <b>{today.dueCount}</b> 词
         </p>
+        <div class="study-tools" role="group" aria-label="背词工具">
+          <button
+            type="button"
+            class="btn btn-sm tool-toggle"
+            class:is-active={shuffleOn}
+            aria-pressed={shuffleOn}
+            data-action="vocab-shuffle"
+            title="随机打乱剩余单词顺序"
+            onclick={toggleShuffle}
+          >
+            <Icon name="sync" size={15} />随机
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm"
+            data-action="vocab-picker"
+            title="从当前词书里挑词背诵"
+            onclick={() => (pickerOpen = true)}
+          >
+            <Icon name="search" size={15} />选词
+          </button>
+        </div>
         <form
           class="daily-form"
           data-tour="vocab-daily"
@@ -814,6 +1004,45 @@
       {#if studyError}<p class="alert alert-error" role="alert">{studyError}</p>{/if}
       {#if lastReviewNotice}<p class="review-interval-notice" role="status">{lastReviewNotice}</p>{/if}
 
+      {#if difficultWords.length > 0}
+        <section class="recall-card tile-card" aria-label="本轮难词" data-recall-list="true">
+          <header class="recall-head">
+            <strong>本轮难词</strong>
+            <span class="recall-count">{difficultWords.length} 词</span>
+          </header>
+          <div class="recall-items">
+            {#each difficultWords as item (item.word)}
+              {@const key = item.word.toLowerCase()}
+              {@const open = revealedDifficult === key}
+              <button
+                type="button"
+                class="recall-item"
+                aria-expanded={open}
+                data-recall-word={item.word}
+                onclick={() => (revealedDifficult = open ? null : key)}
+              >
+                <span class="recall-word" lang="en">{item.word}</span>
+                <span class="recall-action">{open ? '收起' : '看释义'}</span>
+                {#if open}
+                  <span class="recall-meaning">
+                    {cleanMeaning(item.entry.senses.map((sense) => sense.meaning).join('；')) || '暂无释义'}
+                  </span>
+                  {#if item.example}<span class="recall-example" lang="en">{item.example}</span>{/if}
+                {/if}
+              </button>
+            {/each}
+          </div>
+          <button
+            type="button"
+            class="btn btn-sm recall-retry"
+            data-action="retry-difficult"
+            onclick={retryDifficult}
+          >
+            <Icon name="rotate" size={14} />回背这 {difficultWords.length} 词
+          </button>
+        </section>
+      {/if}
+
       {#if current && !immersive}
         <VocabStudyLauncher
           title="选一种方式，进入专注背词"
@@ -823,9 +1052,9 @@
         />
       {:else if current && immersive}
         <VocabImmersive
-          title="学新词"
+          title={pickedMode ? '选词背诵' : '学新词'}
           subtitle={today.book?.title ?? ''}
-          progressText={`剩余 ${today.newWords.length} 词`}
+          progressText={pickedMode ? `剩余 ${pickedWords.length} 词` : `剩余 ${today.newWords.length} 词`}
           progressPercent={immersivePct}
           mode={view}
           onModeChange={setView}
@@ -835,9 +1064,9 @@
           {#if lastReviewNotice}<p class="review-interval-notice" role="status">{lastReviewNotice}</p>{/if}
           {#if view === 'list'}
             <VocabListStudy
-              words={today.newWords}
+              words={studyWords}
               onRate={rateListWord}
-              emptyText="今天没有剩余新词了。"
+              emptyText={pickedMode ? '这组词已背完。' : '今天没有剩余新词了。'}
             />
           {:else}
             <article class="study-card" aria-label="新词卡片" aria-live="polite" data-tour="vocab-card">
@@ -1159,6 +1388,13 @@
     </section>
   {/if}
   </TransitionPanel>
+  {#if pickerOpen && today.book}
+    <VocabWordPicker
+      book={today.book}
+      onStart={startPicked}
+      onClose={() => (pickerOpen = false)}
+    />
+  {/if}
 </div>
 
 <style>
@@ -1600,6 +1836,94 @@
   .daily-hint {
     font-size: 11.5px;
     color: var(--ink-3);
+  }
+
+  .study-tools {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .tool-toggle.is-active {
+    border-color: color-mix(in srgb, var(--green-700) 45%, var(--rule));
+    background: var(--green-wash);
+    color: var(--green-800);
+  }
+
+  .recall-card {
+    margin: 10px 0 4px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .recall-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--ink);
+  }
+
+  .recall-count {
+    font-size: 12px;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .recall-items {
+    display: grid;
+    gap: 6px;
+    max-height: 220px;
+    overflow: auto;
+  }
+
+  .recall-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 10px;
+    padding: 8px 10px;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    background: var(--paper-2);
+    color: var(--ink);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .recall-item:hover {
+    border-color: color-mix(in srgb, var(--green-700) 38%, var(--rule));
+  }
+
+  .recall-word {
+    font-family: var(--font-display);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  .recall-action {
+    font-size: 12px;
+    color: var(--green-800);
+    white-space: nowrap;
+  }
+
+  .recall-meaning,
+  .recall-example {
+    grid-column: 1 / -1;
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--ink-2);
+  }
+
+  .recall-example {
+    color: var(--ink-3);
+  }
+
+  .recall-retry {
+    align-self: flex-start;
   }
 
   .vocab :global(.alert) {

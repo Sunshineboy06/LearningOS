@@ -698,7 +698,7 @@ describe('English Coach (英语「练」) core', () => {
     expect(before?.messages).toHaveLength(2);
 
     const exported = await lib.exportBackupJson();
-    expect(exported.schemaVersion).toBe(10);
+    expect(exported.schemaVersion).toBe(11);
     expect(exported.counts.englishCoachSessions).toBe(1);
     expect(exported.counts.englishCoachMaterials).toBe(1);
     expect(exported.counts.englishCoachTasks).toBe(2);

@@ -27,7 +27,7 @@ import {
 import type { BackupRetentionPreview, LocalBackupSnapshot, MaterialBlob } from './types';
 
 export const BACKUP_FORMAT = 'learningos-backup';
-export const BACKUP_SCHEMA_VERSION = 10;
+export const BACKUP_SCHEMA_VERSION = 11;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_KEEP_COUNT = 10;
@@ -91,7 +91,8 @@ const DATA_TABLE_NAMES = [
   'englishCoachMaterials',
   'englishCoachTasks',
   'englishCoachDrafts',
-  'englishCoachMessages'
+  'englishCoachMessages',
+  'chatFolders'
 ] as const;
 
 type DataTableName = (typeof DATA_TABLE_NAMES)[number];
@@ -359,7 +360,7 @@ function parseBackupEnvelope(rawJson: string): BackupPayloadEnvelope {
     throw new Error('备份文件结构无效：根节点必须是对象');
   }
   const obj = parsed as Partial<BackupPayloadEnvelope>;
-  if (obj.format !== BACKUP_FORMAT || ![6,7,8,9,10].includes(obj.schemaVersion ?? 0)) {
+  if (obj.format !== BACKUP_FORMAT || ![6,7,8,9,10,11].includes(obj.schemaVersion ?? 0)) {
     throw new Error('无法识别的备份格式或版本');
   }
   const { tables, counts, schemaVersion } = obj;
@@ -373,9 +374,11 @@ function parseBackupEnvelope(rawJson: string): BackupPayloadEnvelope {
     : schemaVersion === 7 ? DATA_TABLE_NAMES.indexOf('lessons')
     : schemaVersion === 8 ? DATA_TABLE_NAMES.indexOf('translationParagraphs')
     : schemaVersion === 9 ? DATA_TABLE_NAMES.indexOf('vocabPlans') : DATA_TABLE_NAMES.length;
-  // vocabBooks was added after schema version 10: v10 backups may omit it (it is still accepted
-  // and validated when present), while older partial fixtures keep their existing required tables.
+  // vocabBooks was added after schema version 10 and chatFolders after version 11: older
+  // backups may omit them (they are still accepted and validated when present), while older
+  // partial fixtures keep their existing required tables.
   const required = schemaVersion === 6 ? []
+    : schemaVersion === 11 ? DATA_TABLE_NAMES
     : schemaVersion === 10 ? DATA_TABLE_NAMES.slice(0, DATA_TABLE_NAMES.indexOf('vocabBooks'))
     : DATA_TABLE_NAMES.slice(0, firstUnsupported);
   for (const name of new Set([...required, ...Object.keys(counts), ...Object.keys(tables)])) {

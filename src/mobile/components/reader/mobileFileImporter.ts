@@ -166,11 +166,13 @@ export async function getMaterialBlob(articleId: string): Promise<MaterialBlobRe
   }
 }
 
-/** 导入单个本机文件（PDF / DOCX / TXT / MD / 网页 / 图片），完成后已缓存在本机。 */
+/** 导入单个本机文件（PDF / DOCX / TXT / MD / 网页 / 图片），归入个人书架并缓存在本机。 */
 export async function importLocalFile(file: File): Promise<Article> {
-  const importFileFn = getLibFunction<(input: File) => Promise<Article>>('importFile');
+  const importFileFn = getLibFunction<(input: File, opts?: { readingNamespace?: 'reading' }) => Promise<Article>>(
+    'importFile'
+  );
   if (!importFileFn) throw new Error('当前环境不支持导入本机文件');
-  return importFileFn(file);
+  return importFileFn(file, { readingNamespace: 'reading' });
 }
 
 export async function importLocalFiles(
@@ -178,7 +180,9 @@ export async function importLocalFiles(
   options: { onProgress?: (progress: LocalImportProgress) => void } = {}
 ): Promise<LocalImportResult> {
   const list = Array.from(files);
-  const importFileFn = getLibFunction<(input: File) => Promise<Article>>('importFile');
+  const importFileFn = getLibFunction<
+    (input: File, opts?: { readingNamespace?: 'reading' }) => Promise<Article>
+  >('importFile');
   if (!importFileFn) throw new Error('当前环境不支持导入本机文件');
   const imported: Article[] = [];
   const failed: LocalImportFailure[] = [];
@@ -187,7 +191,7 @@ export async function importLocalFiles(
     const fileName = file.name || '未命名文件';
     options.onProgress?.({ index: i, total: list.length, fileName });
     try {
-      const article = await importFileFn(file);
+      const article = await importFileFn(file, { readingNamespace: 'reading' });
       if (article && article.id) imported.push(article);
     } catch (err) {
       failed.push({ fileName, message: describeImportError(err) });

@@ -20,6 +20,7 @@
   } from '../bridge';
   import { mobileToast } from '../theme/toast.svelte';
   import UpdateBanner from '../components/UpdateBanner.svelte';
+  import MobileSegmentedTabs from '../components/MobileSegmentedTabs.svelte';
   import {
     READER_FONT_STEPS,
     READER_PAPER_OPTIONS,
@@ -53,6 +54,9 @@
     { value: 'key-only', label: '仅关键节点', desc: '仅主操作、开关与完成节点轻震。' },
     { value: 'off', label: '关闭', desc: '全程静默。' }
   ];
+
+  const THEME_TABS = THEME_OPTIONS.map((opt) => ({ key: opt.value, label: opt.label }));
+  const HAPTIC_TABS = HAPTIC_OPTIONS.map((opt) => ({ key: opt.value, label: opt.label }));
 
   const PACK_DEFS: ReadonlyArray<{
     id: ExternalPackId;
@@ -111,7 +115,6 @@
   let aiMessage = $state('');
 
   const themeIndex = $derived(Math.max(0, THEME_OPTIONS.findIndex((o) => o.value === theme)));
-  const hapticIndex = $derived(Math.max(0, HAPTIC_OPTIONS.findIndex((o) => o.value === hapticLevel)));
   const hapticDesc = $derived(HAPTIC_OPTIONS.find((o) => o.value === hapticLevel)?.desc ?? '');
   const hasLinearMotor = $derived(shellInfo?.hasLinearMotor !== false);
   const readerFontIndex = $derived(readerFontStepIndex(readerFontSize));
@@ -445,24 +448,13 @@
           </div>
           <span class="m-card-chip">{THEME_OPTIONS[themeIndex]?.label ?? '跟随系统'}</span>
         </div>
-        <div class="m-seg" role="group" aria-label="外观主题">
-          <span
-            class="m-seg-thumb"
-            style:transform={`translateX(${themeIndex * 100}%)`}
-            aria-hidden="true"
-          ></span>
-          {#each THEME_OPTIONS as opt (opt.value)}
-            <button
-              type="button"
-              class="m-seg-btn m-pressable"
-              class:is-active={theme === opt.value}
-              aria-pressed={theme === opt.value}
-              onclick={() => selectTheme(opt.value)}
-            >
-              {opt.label}
-            </button>
-          {/each}
-        </div>
+        <MobileSegmentedTabs
+          items={THEME_TABS}
+          value={theme}
+          ariaLabel="外观主题"
+          role="group"
+          onSelect={(key) => selectTheme(key as MobileThemeMode)}
+        />
       </section>
 
       <section
@@ -618,24 +610,13 @@
             {hasLinearMotor ? '线性马达' : '转子马达'}
           </span>
         </div>
-        <div class="m-seg" role="group" aria-label="触觉反馈档位">
-          <span
-            class="m-seg-thumb"
-            style:transform={`translateX(${hapticIndex * 100}%)`}
-            aria-hidden="true"
-          ></span>
-          {#each HAPTIC_OPTIONS as opt (opt.value)}
-            <button
-              type="button"
-              class="m-seg-btn m-pressable"
-              class:is-active={hapticLevel === opt.value}
-              aria-pressed={hapticLevel === opt.value}
-              onclick={() => selectHaptic(opt.value)}
-            >
-              {opt.label}
-            </button>
-          {/each}
-        </div>
+        <MobileSegmentedTabs
+          items={HAPTIC_TABS}
+          value={hapticLevel}
+          ariaLabel="触觉反馈档位"
+          role="group"
+          onSelect={(key) => selectHaptic(key as MobileHapticLevel)}
+        />
         <p class="m-card-note">
           {hapticDesc}
           {#if hasLinearMotor}支持流式微震。{:else}当前设备为转子马达，流式微震已自动静默。{/if}
@@ -843,60 +824,6 @@
   .m-card-chip.is-quiet {
     background: var(--m-surface-muted);
     color: var(--m-ink-3);
-  }
-
-  .m-seg {
-    position: relative;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    padding: 8px;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--m-surface-muted) 86%, transparent);
-    border: var(--m-hairline) solid var(--m-crystal-border);
-    box-shadow:
-      inset 0 1px 3px rgba(19, 57, 106, 0.08),
-      0 1px 0 rgba(255, 255, 255, 0.8);
-  }
-
-  .m-seg-thumb {
-    position: absolute;
-    top: 8px;
-    bottom: 8px;
-    left: 8px;
-    width: calc((100% - 16px) / 3);
-    border-radius: 999px;
-    background: var(--m-crystal-bg);
-    border: var(--m-hairline) solid var(--m-crystal-border);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.98),
-      0 4px 12px -4px rgba(19, 57, 106, 0.16);
-    transition: transform var(--m-dur-smooth) var(--m-ease-smooth);
-  }
-
-  .m-seg-btn {
-    position: relative;
-    z-index: 1;
-    min-height: 38px;
-    padding: 0 8px;
-    border: none;
-    border-radius: 999px;
-    background: transparent;
-    color: var(--m-ink-2);
-    font-size: var(--m-type-meta);
-    font-weight: 600;
-    cursor: pointer;
-    transition:
-      color 160ms ease,
-      transform var(--m-dur-snappy) var(--m-ease-snappy);
-  }
-
-  .m-seg-btn.is-active {
-    color: var(--m-primary);
-    font-weight: 600;
-  }
-
-  .m-seg-btn:active {
-    transform: scale(0.97);
   }
 
   .m-ai-form {
@@ -1230,11 +1157,6 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .m-seg-thumb {
-      transition: none;
-    }
-
-    .m-seg-btn:active,
     .m-mini-btn:active:not(:disabled) {
       transform: none;
     }

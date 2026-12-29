@@ -10,6 +10,7 @@
    */
   import { onDestroy, onMount } from 'svelte';
   import Icon, { type IconName } from '../../components/Icon.svelte';
+  import MobileSegmentedTabs from '../components/MobileSegmentedTabs.svelte';
   import MobileVocabDeck from '../components/english/MobileVocabDeck.svelte';
   import MobileVocabListStudy from '../components/english/MobileVocabListStudy.svelte';
   import MobileVocabPicker from '../components/english/MobileVocabPicker.svelte';
@@ -529,7 +530,6 @@
     }
   }
 
-  const segmentIndex = $derived(SEGMENTS.findIndex((item) => item.key === segment));
   const book = $derived(vocabToday?.book ?? null);
   const bookProgress = $derived(
     typeof book?.progress === 'number' ? Math.min(1, Math.max(0, book.progress)) : 0
@@ -888,26 +888,14 @@
       {/if}
     </header>
 
-    <div class="m-seg" role="tablist" aria-label="英语功能">
-      <span
-        class="m-seg-thumb"
-        aria-hidden="true"
-        style:transform={`translateX(${segmentIndex * 100}%)`}
-      ></span>
-      {#each SEGMENTS as item (item.key)}
-        <button
-          type="button"
-          role="tab"
-          class="m-seg-btn m-pressable"
-          class:is-active={segment === item.key}
-          aria-selected={segment === item.key}
-          data-english-segment={item.key}
-          onclick={() => selectSegment(item.key)}
-        >
-          <Icon name={item.icon} size={16} />
-          <span>{item.label}</span>
-        </button>
-      {/each}
+    <div class="m-english-seg">
+      <MobileSegmentedTabs
+        items={SEGMENTS}
+        value={segment}
+        ariaLabel="英语功能"
+        dataKey="english-segment"
+        onSelect={(key) => selectSegment(key as EnglishSegment)}
+      />
     </div>
   </div>
 
@@ -1246,9 +1234,6 @@
   }
 
   .m-english[data-form-factor='tablet-landscape'] .m-english-head-bar {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
     max-width: 1120px;
     padding-inline: 8px;
   }
@@ -1256,12 +1241,6 @@
   .m-english[data-form-factor='tablet-landscape'] .m-english-head {
     margin: 0;
     padding-inline: 0;
-  }
-
-  .m-english[data-form-factor='tablet-landscape'] .m-seg {
-    margin: 0;
-    width: 340px;
-    flex-shrink: 0;
   }
 
   .m-english[data-form-factor='tablet-landscape'] .m-form-measure {
@@ -1465,59 +1444,10 @@
     font-weight: 600;
   }
 
-  .m-seg {
-    position: relative;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0;
-    padding: 8px;
+  .m-english-seg {
+    width: 100%;
     max-width: 480px;
     margin: 0 auto var(--m-space-4);
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--m-surface-muted) 86%, transparent);
-    border: var(--m-hairline) solid var(--m-crystal-border);
-    box-shadow:
-      inset 0 1px 3px rgba(19, 57, 106, 0.08),
-      0 1px 0 rgba(255, 255, 255, 0.8);
-  }
-
-  .m-seg-thumb {
-    position: absolute;
-    top: 8px;
-    bottom: 8px;
-    left: 8px;
-    width: calc((100% - 16px) / 3);
-    border-radius: 999px;
-    background: var(--m-crystal-bg);
-    border: var(--m-hairline) solid var(--m-crystal-border);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.98),
-      0 4px 12px -4px rgba(19, 57, 106, 0.16);
-    transition: transform var(--m-dur-smooth) var(--m-ease-smooth);
-    will-change: transform;
-  }
-
-  .m-seg-btn {
-    position: relative;
-    z-index: 1;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    min-height: 40px;
-    border: none;
-    border-radius: 999px;
-    background: transparent;
-    color: var(--m-ink-2);
-    font-size: var(--m-type-meta);
-    font-weight: 600;
-    cursor: pointer;
-    transition: color 160ms ease;
-  }
-
-  .m-seg-btn.is-active {
-    color: var(--m-primary);
-    font-weight: 600;
   }
 
   .m-english-layout {
@@ -1976,14 +1906,11 @@
   }
   .book-extras[open] .m-engine-strip { margin-top: 8px; }
   .m-english[data-form-factor='tablet-portrait'] .m-english-head-bar {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    max-width: 560px;
+    max-width: 720px;
   }
-  .m-english[data-form-factor='tablet-portrait'] .m-english-head,
-  .m-english[data-form-factor='tablet-portrait'] .m-seg { margin: 0; }
-  .m-english[data-form-factor='tablet-portrait'] .m-seg { width: 56%; }
+  .m-english[data-form-factor='tablet-portrait'] .m-english-head {
+    margin: 0;
+  }
 
   .recall {
     padding: var(--card-inset);
@@ -2282,13 +2209,6 @@
       grid-template-columns: minmax(0, 1fr) var(--m-side-pane);
       align-items: start;
       gap: var(--m-pane-gap);
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .m-seg-thumb,
-    .m-seg-btn {
-      transition: none;
     }
   }
 </style>

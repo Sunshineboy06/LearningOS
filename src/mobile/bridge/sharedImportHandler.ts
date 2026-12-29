@@ -110,7 +110,10 @@ export interface StorageLike {
 export interface SharedImportHandlerOptions {
   native?: NativeSharedFilesBridge | (() => NativeSharedFilesBridge | null) | null;
   fetch?: (input: string, init?: RequestInit) => Promise<Response>;
-  importFile?: (file: File, opts?: { spaceId?: string }) => Promise<unknown>;
+  importFile?: (
+    file: File,
+    opts?: { spaceId?: string; readingNamespace?: 'reading' | 'english' }
+  ) => Promise<unknown>;
   addLessonAssets?: (lessonId: string, files: File[]) => Promise<unknown>;
   sendFileToCompanion?: (file: File) => Promise<unknown>;
   isCompanionOnline?: () => boolean | Promise<boolean>;
@@ -393,7 +396,10 @@ export function createSharedImportHandler(options: SharedImportHandlerOptions = 
         log('shared import to lesson failed, fallback to shelf', err);
       }
     }
-    await importFile(file, context.spaceId ? { spaceId: context.spaceId } : undefined);
+    await importFile(
+      file,
+      context.spaceId ? { spaceId: context.spaceId } : { readingNamespace: 'reading' }
+    );
   };
 
   const acknowledgeSharedFile = async (id: string) => {

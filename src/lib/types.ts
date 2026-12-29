@@ -3625,6 +3625,8 @@ export interface CompanionCatalogItem {
   hasBinary: boolean;
   sizeBytes: number;
   updatedAt: number;
+  /** Present for daily-push articles so Android can pull today's push automatically. */
+  dailyPush?: Omit<BookshelfItem, 'articleId'>;
 }
 
 export interface CompanionCatalog {

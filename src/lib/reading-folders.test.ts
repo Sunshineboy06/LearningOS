@@ -28,6 +28,24 @@ it('课程、英语专题、个人往返保留原文', async () => {
   await moveShelfArticle(a.id, 'english');
   expect((await getArticle(a.id))?.spaceId).toBeUndefined();
 });
+it('content-derived english role does not sweep ordinary books into the English folder', () => {
+  expect(
+    classifyShelfArticle({
+      sourceType: 'article',
+      role: 'english-reading'
+    })
+  ).toBe('other');
+  expect(
+    classifyShelfArticle({ sourceType: 'article', roleOverride: 'english-reading' })
+  ).toBe('english');
+  expect(
+    classifyShelfArticle({ sourceType: 'article', readingNamespace: 'reading', role: 'english-reading' })
+  ).toBe('other');
+  expect(
+    classifyShelfArticle({ sourceType: 'article', readingNamespace: 'english' })
+  ).toBe('english');
+});
+
 it('同名确认后才合并，失效课程不接收资料', async () => {
   const s = await createShelfCourse('代数');
   const f = folder('代数');

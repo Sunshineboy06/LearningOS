@@ -207,11 +207,9 @@ export function classifyShelfArticle(
   ) {
     return 'course';
   }
-  if (article.readingNamespace === 'english') return 'english';
-  if (
-    !article.readingNamespace &&
-    (article.roleOverride === 'english-reading' || article.role === 'english-reading')
-  ) {
+  // Only explicit folder membership belongs to English; a content-derived `role` must never
+  // sweep ordinary books/imports into the English folder.
+  if (article.readingNamespace === 'english' || article.roleOverride === 'english-reading') {
     return 'english';
   }
   return 'other';

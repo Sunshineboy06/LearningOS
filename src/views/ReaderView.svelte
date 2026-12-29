@@ -103,6 +103,13 @@
   import { registerCompanionToggle } from '../components/companionHotkey';
   import { readerChatDefaultOpen } from '../components/companionPref';
   import { dismissTtsPackPrompt, shouldShowTtsPackPromptNow } from '../components/ttsPrompt';
+  import {
+    READER_FONT_STEPS,
+    readReaderFontSize,
+    readReaderPaperTone,
+    saveReaderFontSize,
+    type ReaderPaperTone
+  } from '../components/reader/readerPreferences';
 
   interface Props {
     articleId: string;
@@ -151,7 +158,6 @@
     height: number;
   }
 
-  const FONT_SIZE_KEY = 'lo.readerFontSize';
   const LINE_HEIGHT_KEY = 'lo.readerLineHeight';
   /** Liquid glass for the round dock buttons (Aa, and the folded dock). */
   const BALL_GLASS = { bezel: 14, refraction: 26, dispersion: 0.08, blur: 1.5, elastic: true };
@@ -170,8 +176,8 @@
   const SAMPLE_HINT_DISMISSED_KEY = 'lo.reader.sampleHintDismissed';
   const DWELL_MS = 1500;
   const DEFAULT_FONT_SIZE = 19;
-  const MIN_FONT_SIZE = 16;
-  const MAX_FONT_SIZE = 25;
+  const MIN_FONT_SIZE = READER_FONT_STEPS[0];
+  const MAX_FONT_SIZE = READER_FONT_STEPS[READER_FONT_STEPS.length - 1];
   const RATES = [0.8, 1, 1.2] as const;
 
   function loadReadBlocks(id: string, blockCount: number, legacyProgress: number): Set<number> {
@@ -223,15 +229,7 @@
   let sampleHintDismissed = $state(loadSampleHintDismissed());
 
   function loadFontSize(): number {
-    try {
-      const raw = Number(localStorage.getItem(FONT_SIZE_KEY));
-      if (Number.isFinite(raw) && raw >= MIN_FONT_SIZE && raw <= MAX_FONT_SIZE) {
-        return Math.round(raw);
-      }
-    } catch {
-      // Ignore storage errors
-    }
-    return DEFAULT_FONT_SIZE;
+    return readReaderFontSize(DEFAULT_FONT_SIZE);
   }
 
   function loadLineHeight(): number {
@@ -289,6 +287,7 @@
   let latestPdfProgress = 0;
   let progressRaf = 0;
   let fontSize = $state(loadFontSize());
+  let paperTone = $state<ReaderPaperTone>(readReaderPaperTone());
   let fontStepDir = $state<1 | -1>(1);
   let lineHeight = $state(loadLineHeight());
   let fontFamily = $state<FontFamily>(loadFontFamily());
@@ -588,15 +587,11 @@
   }
 
   function setFontSize(value: number) {
-    const next = Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Math.round(value)));
+    const next = Math.round(Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, value)) * 100) / 100;
     if (next === fontSize) return;
     fontStepDir = next > fontSize ? 1 : -1;
     fontSize = next;
-    try {
-      localStorage.setItem(FONT_SIZE_KEY, String(next));
-    } catch {
-      // Ignore storage errors
-    }
+    saveReaderFontSize(next);
   }
 
   function setLineHeight(value: number) {
@@ -5049,6 +5044,7 @@
   class:chrome-dormant={chromeDormant && !focusMode}
   class:has-left-browser={!isNarrow && !focusMode && browserOpen && browserSide === 'left'}
   class:split-view={seamlessReading}
+  data-paper-tone={paperTone}
   data-ice-article-title={article?.title ?? undefined}
   data-ice-page={article ? currentPage : undefined}
   data-ice-page-count={article ? pageCount : undefined}
@@ -7322,6 +7318,36 @@
     --reader-room: calc(100dvh - var(--reader-top));
     min-height: calc(100dvh - var(--titlebar-h, 0px));
     background: var(--paper);
+    color: var(--ink);
+  }
+
+  .reader-page[data-paper-tone='sepia'] {
+    --paper: #f5efe2;
+    --card: #f8f3e7;
+    --paper-2: #efe7d5;
+    --ink: #2c2419;
+    --ink-2: #4f4333;
+    --ink-3: #776954;
+    --rule: #dfd3bc;
+    --rule-strong: #c9b999;
+    --green-wash: #e9e0cd;
+    background: #f5efe2;
+    color: #2c2419;
+  }
+
+  .reader-page[data-paper-tone='night'] {
+    --paper: #0d1218;
+    --card: #141b24;
+    --paper-2: #10161e;
+    --ink: #dce5f0;
+    --ink-2: #b6c3d3;
+    --ink-3: #8595a8;
+    --rule: #263140;
+    --rule-strong: #39485c;
+    --green-wash: color-mix(in srgb, #2c7a66 28%, #0d1218);
+    --accent: #7dd3fc;
+    background: #0d1218;
+    color: #dce5f0;
   }
 
   /* ---- R2 三栏工作台 ---- */

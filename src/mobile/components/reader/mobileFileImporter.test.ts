@@ -2,6 +2,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, tick, unmount } from 'svelte';
 
 const api = vi.hoisted(() => ({
+  classifyShelfArticle: (article: {
+    spaceId?: string;
+    sourceType?: string;
+    readingNamespace?: string;
+    roleOverride?: string;
+  }) => {
+    if (article.spaceId || ['textbook', 'slides', 'notes', 'exercise'].includes(article.sourceType ?? '')) {
+      return 'course';
+    }
+    if (article.readingNamespace === 'english' || article.roleOverride === 'english-reading') {
+      return 'english';
+    }
+    return 'other';
+  },
   importFile: vi.fn(),
   getArticleBlob: vi.fn(),
   getCompanionConfig: vi.fn(),
@@ -63,7 +77,11 @@ function makeArticle(overrides: Record<string, unknown> = {}) {
 }
 
 function resetApi() {
-  for (const fn of Object.values(api)) fn.mockReset();
+  for (const fn of Object.values(api)) {
+    if (typeof (fn as { mockReset?: unknown }).mockReset === 'function') {
+      (fn as { mockReset: () => void }).mockReset();
+    }
+  }
   for (const fn of Object.values(toast)) fn.mockReset();
   android.hapticCalls.length = 0;
   android.immersiveCalls.length = 0;
@@ -218,7 +236,7 @@ describe('mobileFileImporter · 本机文件导入', () => {
     api.importFile.mockResolvedValue(imported);
 
     await expect(importLocalFile(file)).resolves.toBe(imported);
-    expect(api.importFile).toHaveBeenCalledWith(file);
+    expect(api.importFile).toHaveBeenCalledWith(file, { readingNamespace: 'reading' });
   });
 
   it('imports multiple local files in order and reports progress and per-file failures', async () => {
@@ -355,7 +373,7 @@ describe('MobileReadingView · 本机导入 / 云端拉取即读 / 沉浸状态�
 
     await waitUntil(() => target.querySelector('[data-reader-overlay="true"]') !== null);
 
-    expect(api.importFile).toHaveBeenCalledWith(file);
+    expect(api.importFile).toHaveBeenCalledWith(file, { readingNamespace: 'reading' });
     expect(android.immersiveCalls).toContain(true);
     expect(props.onImmersiveChange).toHaveBeenCalledWith(true);
     expect(toast.success).toHaveBeenCalled();

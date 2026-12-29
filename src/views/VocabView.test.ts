@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   setActiveVocabBook: vi.fn(),
   setVocabDailyNew: vi.fn(),
   getVocabBookToday: vi.fn(),
+  getVocabBookWords: vi.fn(),
   learnVocabBookWord: vi.fn(),
   speakWord: vi.fn(),
   stopSpeaking: vi.fn(),
@@ -345,12 +346,37 @@ function text(): string {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
   mocks.dueWords.mockResolvedValue([]);
   mocks.dueFlashcards.mockResolvedValue([]);
   mocks.dueFlashcardCount.mockResolvedValue(0);
   mocks.listSavedWords.mockResolvedValue([]);
   mocks.previewIntervals.mockReturnValue({});
   mocks.previewFlashcardIntervals.mockReturnValue({});
+  mocks.getVocabBookWords.mockImplementation(async (_bookId: string, options: { offset?: number; limit?: number } = {}) => ({
+    items: [...WORDS],
+    total: WORDS.length,
+    offset: options.offset ?? 0,
+    limit: options.limit ?? 40
+  }));
+  mocks.reviewWord.mockImplementation(async (word: string) => ({
+    word: word.toLowerCase(),
+    entry: makeEntry(word, '', ''),
+    contexts: [],
+    savedAt: Date.now(),
+    srs: {
+      due: Date.now() + 10 * 60_000,
+      stability: 0,
+      difficulty: 0,
+      elapsedDays: 0,
+      scheduledDays: 0,
+      reps: 1,
+      lapses: 0,
+      state: 1
+    },
+    memorized: true,
+    memorizedAt: Date.now()
+  }));
   createStore();
 });
 
@@ -789,5 +815,125 @@ describe('VocabView', () => {
 
     await vi.waitFor(() => expect(text()).toContain('今天的新词已学完'));
     expect(text()).toContain('可以调高每日新词数量');
+  });
+
+  it('shuffles the remaining queue with 随机 and remembers the preference', async () => {
+    createStore({
+      onboarded: true,
+      goals: ['cet4'],
+      myIds: ['cet4-frequency'],
+      activeId: 'cet4-frequency'
+    });
+    const randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0);
+    mountView();
+    await vi.waitFor(() => expect(document.querySelector('.study-launcher')).not.toBeNull());
+
+    const shuffleBtn = document.querySelector<HTMLButtonElement>('[data-action="vocab-shuffle"]')!;
+    expect(shuffleBtn.getAttribute('aria-pressed')).toBe('false');
+    click(shuffleBtn);
+    expect(shuffleBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(localStorage.getItem('lo.vocab.shuffle.v1')).toBe('1');
+
+    click(button(document, '卡片背诵'));
+    await vi.waitFor(() => expect(document.querySelector('.word-title')?.textContent).toBe('brisk'));
+    randomSpy.mockRestore();
+  });
+
+  it('opens quick picker, filters the book, and studies picked words with review semantics', async () => {
+    createStore({
+      onboarded: true,
+      goals: ['cet4'],
+      myIds: ['cet4-frequency'],
+      activeId: 'cet4-frequency'
+    });
+    mocks.listSavedWords.mockResolvedValue([{ word: 'brisk' }] as unknown as SavedWord[]);
+    mountView();
+    await vi.waitFor(() => expect(document.querySelector('.study-launcher')).not.toBeNull());
+
+    click(document.querySelector('[data-action="vocab-picker"]')!);
+    await vi.waitFor(() => expect(document.querySelector('[data-vocab-picker]')).not.toBeNull());
+    await vi.waitFor(() => expect(document.querySelectorAll('.picker-row')).toHaveLength(2));
+    expect(mocks.getVocabBookWords).toHaveBeenCalledWith('cet4-frequency', {
+      query: '',
+      status: 'unlearned',
+      offset: 0,
+      limit: 40
+    });
+
+    click(document.querySelector('[data-picker-status="learned"]')!);
+    await vi.waitFor(() =>
+      expect(mocks.getVocabBookWords).toHaveBeenLastCalledWith('cet4-frequency', {
+        query: '',
+        status: 'learned',
+        offset: 0,
+        limit: 40
+      })
+    );
+
+    const input = document.querySelector<HTMLInputElement>('.picker-search input')!;
+    input.value = 'bri';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    await vi.waitFor(() =>
+      expect(mocks.getVocabBookWords).toHaveBeenLastCalledWith('cet4-frequency', {
+        query: 'bri',
+        status: 'learned',
+        offset: 0,
+        limit: 40
+      })
+    );
+
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-picker-word="brisk"]')?.textContent).toContain('已学')
+    );
+    click(document.querySelector('[data-picker-word="brisk"]')!);
+    expect(document.querySelector('.picker-selected-count')?.textContent).toContain('已选 1 词');
+    click(document.querySelector('[data-picker-speak="brisk"]')!);
+    expect(mocks.speakWord).toHaveBeenCalledWith('brisk');
+    expect(document.querySelector('.picker-selected-count')?.textContent).toContain('已选 1 词');
+
+    click(document.querySelector('[data-action="start-picked"]')!);
+    expect(document.querySelector('[data-vocab-picker]')).toBeNull();
+    await vi.waitFor(() => expect(document.querySelector('.vocab-immersive')).not.toBeNull());
+    expect(document.querySelector('.word-title')?.textContent).toBe('brisk');
+
+    click(button(document, '查看释义'));
+    click(button(document, '记得'));
+    await vi.waitFor(() => expect(mocks.reviewWord).toHaveBeenCalledWith('brisk', 3));
+    expect(mocks.learnVocabBookWord).not.toHaveBeenCalled();
+  });
+
+  it('collects forgotten words in 本轮难词 and retries them through reviewWord', async () => {
+    createStore({
+      onboarded: true,
+      goals: ['cet4'],
+      myIds: ['cet4-frequency'],
+      activeId: 'cet4-frequency'
+    });
+    mountView();
+    await vi.waitFor(() => expect(document.querySelector('.study-launcher')).not.toBeNull());
+
+    click(button(document, '卡片背诵'));
+    await vi.waitFor(() => expect(document.querySelector('.word-title')?.textContent).toBe('abandon'));
+    click(button(document, '查看释义'));
+    click(button(document, '忘了'));
+    await vi.waitFor(() => expect(mocks.learnVocabBookWord).toHaveBeenCalledWith('abandon', 1));
+    await vi.waitFor(() => expect(document.querySelector('.word-title')?.textContent).toBe('brisk'));
+
+    click(button(document, '退出'));
+    await vi.waitFor(() => expect(document.querySelector('[data-recall-list]')).not.toBeNull());
+    const recall = document.querySelector('[data-recall-list]')!;
+    expect(recall.textContent).toContain('本轮难词');
+    expect(recall.textContent).toContain('1 词');
+    expect(recall.textContent).toContain('回背这 1 词');
+
+    click(document.querySelector('[data-recall-word="abandon"]')!);
+    expect(document.querySelector('[data-recall-list]')?.textContent).toContain('放弃；抛弃');
+    click(document.querySelector('[data-action="retry-difficult"]')!);
+    await vi.waitFor(() => expect(document.querySelector('.vocab-immersive')).not.toBeNull());
+    await vi.waitFor(() => expect(document.querySelector('.word-title')?.textContent).toBe('abandon'));
+    click(button(document, '查看释义'));
+    click(button(document, '记得'));
+    await vi.waitFor(() => expect(mocks.reviewWord).toHaveBeenCalledWith('abandon', 3));
   });
 });

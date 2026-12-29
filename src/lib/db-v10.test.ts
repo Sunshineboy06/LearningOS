@@ -28,7 +28,7 @@ it('reads v9 backups without a plans table and keeps a manual inquiry choice',as
   delete old.counts.vocabPlans;
   delete old.tables.vocabBooks;
   delete old.counts.vocabBooks;
-  for (const name of ['englishCoachSessions', 'englishCoachMaterials', 'englishCoachTasks', 'englishCoachDrafts', 'englishCoachMessages']) {
+  for (const name of ['englishCoachSessions', 'englishCoachMaterials', 'englishCoachTasks', 'englishCoachDrafts', 'englishCoachMessages', 'chatFolders']) {
     delete old.tables[name];
     delete old.counts[name];
   }

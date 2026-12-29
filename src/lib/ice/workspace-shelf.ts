@@ -136,8 +136,8 @@ export async function syncGeneratedFilesToShelf(
         } else {
           const file = new File([binary.bytes.slice().buffer], fileName, { type: 'application/pdf' });
           const imported = await lib.importFile(file, {
-            sourceType: 'notes',
-            ...(scopedSpaceId ? { spaceId: scopedSpaceId } : {})
+            sourceType: scopedSpaceId ? 'notes' : 'article',
+            ...(scopedSpaceId ? { spaceId: scopedSpaceId } : { readingNamespace: 'reading' })
           });
           await db.articleSummaries.update(imported.id, { source: sourceKey });
           articleId = imported.id;
@@ -173,8 +173,8 @@ export async function syncGeneratedFilesToShelf(
         } else {
           const importOpts = {
             source: sourceKey,
-            sourceType: 'notes' as const,
-            ...(scopedSpaceId ? { spaceId: scopedSpaceId } : {})
+            sourceType: scopedSpaceId ? 'notes' as const : 'article' as const,
+            ...(scopedSpaceId ? { spaceId: scopedSpaceId } : { readingNamespace: 'reading' as const })
           };
           const imported = isHtml
             ? await lib.importReadableHtml(text, title, importOpts)

@@ -6,7 +6,8 @@
    * - 平板横屏：左 360px 目录 + 右弹性正文预览
    */
   import { onMount, tick } from 'svelte';
-  import Icon from '../../components/Icon.svelte';
+  import Icon, { type IconName } from '../../components/Icon.svelte';
+  import MobileSegmentedTabs from '../components/MobileSegmentedTabs.svelte';
   import {
     listInquiries,
     listNotes,
@@ -30,9 +31,9 @@
   const margin = $derived(formFactor === 'phone' ? '16' : '24');
   const columns = $derived(isLandscape ? '2' : '1');
 
-  const TABS: { key: FootprintsTab; label: string }[] = [
-    { key: 'inquiries', label: '问题归档' },
-    { key: 'notes', label: '笔记' }
+  const TABS: { key: FootprintsTab; label: string; icon: IconName }[] = [
+    { key: 'inquiries', label: '问题归档', icon: 'question' },
+    { key: 'notes', label: '笔记', icon: 'note' }
   ];
 
   const STATUS_LABELS: Record<Inquiry['status'], string> = {
@@ -85,7 +86,6 @@
     isLandscape ? hasSelection : detailOpen && hasSelection
   );
 
-  const tabIndex = $derived(TABS.findIndex((item) => item.key === tab));
   const openCount = $derived(sortedInquiries.filter((item) => item.status === 'open').length);
 
   onMount(() => {
@@ -226,26 +226,14 @@
     {/if}
   </header>
 
-  <div class="m-seg" role="tablist" aria-label="足迹分类">
-    <span
-      class="m-seg-thumb"
-      aria-hidden="true"
-      style:transform={`translateX(${tabIndex * 100}%)`}
-    ></span>
-    {#each TABS as item (item.key)}
-      <button
-        type="button"
-        role="tab"
-        class="m-seg-btn m-pressable"
-        class:is-active={tab === item.key}
-        aria-selected={tab === item.key}
-        data-footprints-tab={item.key}
-        onclick={() => selectTab(item.key)}
-      >
-        <Icon name={item.key === 'inquiries' ? 'question' : 'note'} size={15} />
-        {item.label}
-      </button>
-    {/each}
+  <div class="m-footprints-seg">
+    <MobileSegmentedTabs
+      items={TABS}
+      value={tab}
+      ariaLabel="足迹分类"
+      dataKey="footprints-tab"
+      onSelect={(key) => selectTab(key as FootprintsTab)}
+    />
   </div>
 
   <div
@@ -472,59 +460,10 @@
     font-weight: 600;
   }
 
-  .m-seg {
-    position: relative;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0;
-    padding: 8px;
+  .m-footprints-seg {
+    width: 100%;
     max-width: 480px;
     margin: 0 auto var(--m-space-4);
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--m-surface-muted) 86%, transparent);
-    border: var(--m-hairline) solid var(--m-crystal-border);
-    box-shadow:
-      inset 0 1px 3px rgba(19, 57, 106, 0.08),
-      0 1px 0 rgba(255, 255, 255, 0.8);
-  }
-
-  .m-seg-thumb {
-    position: absolute;
-    top: 8px;
-    bottom: 8px;
-    left: 8px;
-    width: calc((100% - 16px) / 2);
-    border-radius: 999px;
-    background: var(--m-crystal-bg);
-    border: var(--m-hairline) solid var(--m-crystal-border);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.98),
-      0 4px 12px -4px rgba(19, 57, 106, 0.16);
-    transition: transform var(--m-dur-smooth) var(--m-ease-smooth);
-    will-change: transform;
-  }
-
-  .m-seg-btn {
-    position: relative;
-    z-index: 1;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    min-height: 40px;
-    border: none;
-    border-radius: 999px;
-    background: transparent;
-    color: var(--m-ink-2);
-    font-size: var(--m-type-meta);
-    font-weight: 600;
-    cursor: pointer;
-    transition: color 160ms ease;
-  }
-
-  .m-seg-btn.is-active {
-    color: var(--m-primary);
-    font-weight: 600;
   }
 
   .m-footprints-layout {
@@ -867,13 +806,6 @@
     .m-foot-master {
       position: sticky;
       top: calc(var(--m-safe-top) + 16px);
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .m-seg-thumb,
-    .m-seg-btn {
-      transition: none;
     }
   }
 </style>

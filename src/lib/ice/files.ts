@@ -1048,7 +1048,12 @@ async function exportPdfTool(
     try {
       const lib = await import('../index');
       const file = new File([pdf.bytes.slice().buffer], outputPath.split('/').pop() || `${title}.pdf`, { type: 'application/pdf' });
-      const article = await lib.importFile(file, typeof args.spaceId === 'string' && args.spaceId ? { spaceId: args.spaceId } : undefined);
+      const article = await lib.importFile(
+        file,
+        typeof args.spaceId === 'string' && args.spaceId
+          ? { spaceId: args.spaceId }
+          : { readingNamespace: 'reading' }
+      );
       savedArticle = { id: article.id, title: article.title, url: `#/read/${encodeURIComponent(article.id)}` };
     } catch (err) {
       const reason = err instanceof Error && err.message ? err.message.slice(0, 120) : '资料库导入失败';

@@ -261,7 +261,7 @@ async function handleNativeDrop(paths: string[], position: { x: number; y: numbe
   if (firstDoc) {
     try {
       const { importFile } = await import('./import');
-      const article = await importFile(firstDoc);
+      const article = await importFile(firstDoc, { readingNamespace: 'reading' });
       window.location.hash = `#/read/${encodeURIComponent(article.id)}`;
     } catch {
       // Let user import explicitly if parsing fails.

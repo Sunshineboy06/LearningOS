@@ -22,7 +22,9 @@ beforeEach(async () => {
     db.objects.clear(),
     db.materialBlobs.clear(),
     db.knowledgePoints.clear(),
-    db.dictEnCache.clear()
+    db.dictEnCache.clear(),
+    db.chatFolders.clear(),
+    db.chatSessions.clear()
   ]);
 });
 
@@ -294,7 +296,7 @@ describe('local backup & retention policy (G3)', () => {
 
     const exported = await exportBackupJson();
     expect(exported.schemaVersion).toBe(BACKUP_SCHEMA_VERSION);
-    expect(exported.schemaVersion).toBe(10);
+    expect(exported.schemaVersion).toBe(11);
     expect(exported.counts.dictEnCache).toBe(1);
     const parsed = JSON.parse(exported.json) as { tables: { dictEnCache: unknown[] } };
     expect(parsed.tables.dictEnCache).toEqual([record]);
@@ -320,5 +322,49 @@ describe('local backup & retention policy (G3)', () => {
       'local-only',
       'serendipity'
     ]);
+  });
+
+  it('exports and restores chatFolders and still accepts v10 backups without them', async () => {
+    const now = 1_700_000_000_000;
+    const folder = { id: 'folder-1', name: '期末复习', createdAt: now, updatedAt: now };
+    await db.chatFolders.put(folder);
+    await db.chatSessions.put({
+      id: 'session-1',
+      title: '极限复习',
+      origin: 'ice',
+      createdAt: now,
+      updatedAt: now,
+      folderId: folder.id
+    });
+
+    const exported = await exportBackupJson();
+    expect(exported.counts.chatFolders).toBe(1);
+    const parsed = JSON.parse(exported.json) as { tables: { chatFolders: unknown[] } };
+    expect(parsed.tables.chatFolders).toEqual([folder]);
+
+    await db.chatFolders.clear();
+    const imported = await importBackupJson(exported.json, {
+      mode: 'replace',
+      skipPreRestoreSnapshot: true
+    });
+    expect(imported.restoredCounts.chatFolders).toBe(1);
+    expect(await db.chatFolders.get('folder-1')).toEqual(folder);
+    expect((await db.chatSessions.get('session-1'))?.folderId).toBe('folder-1');
+
+    // Legacy v10 backups exported before chatFolders existed are still accepted.
+    const legacy = JSON.parse(exported.json) as {
+      schemaVersion: number;
+      counts: Record<string, number>;
+      tables: Record<string, unknown[]>;
+    };
+    legacy.schemaVersion = 10;
+    delete legacy.counts.chatFolders;
+    delete legacy.tables.chatFolders;
+    const legacyImported = await importBackupJson(JSON.stringify(legacy), {
+      mode: 'merge',
+      skipPreRestoreSnapshot: true
+    });
+    expect(legacyImported.restoredCounts.chatFolders).toBe(0);
+    expect(await db.chatFolders.get('folder-1')).toEqual(folder);
   });
 });

@@ -12,6 +12,20 @@ import { resolveMobileFormFactor, MOBILE_BREAKPOINTS } from './theme/motion';
 import type { MobileFormFactor } from './bridge/types';
 
 const api = vi.hoisted(() => ({
+  classifyShelfArticle: (article: {
+    spaceId?: string;
+    sourceType?: string;
+    readingNamespace?: string;
+    roleOverride?: string;
+  }) => {
+    if (article.spaceId || ['textbook', 'slides', 'notes', 'exercise'].includes(article.sourceType ?? '')) {
+      return 'course';
+    }
+    if (article.readingNamespace === 'english' || article.roleOverride === 'english-reading') {
+      return 'english';
+    }
+    return 'other';
+  },
   importFile: vi.fn(),
   dueCount: vi.fn(),
   getTodayDigest: vi.fn(),

@@ -61,7 +61,8 @@ export const ANDROID_SYNC_METADATA_EXACT_KEYS = new Set([
   'vocab.activeBook',
   'vocab.dailyNew',
   'exam-outline-materials-v1',
-  'recall-items-v1'
+  'recall-items-v1',
+  'ice.bookshelf.settings.v1'
 ]);
 
 export const ANDROID_SYNC_METADATA_PREFIXES = [
@@ -692,7 +693,10 @@ export class CompanionManager {
         ...(mat?.mime ? { mime: mat.mime } : merged.mime ? { mime: String(merged.mime) } : {}),
         hasBinary: Boolean(mat?.hasBinary),
         sizeBytes: (mat?.sizeBytes ?? 0) + textBytes,
-        updatedAt: Number(merged.updatedAt ?? merged.createdAt ?? r.updated_at ?? 0)
+        updatedAt: Number(merged.updatedAt ?? merged.createdAt ?? r.updated_at ?? 0),
+        ...(merged.dailyPush && typeof merged.dailyPush === 'object'
+          ? { dailyPush: merged.dailyPush }
+          : {})
       });
     }
     // Include summary-only records if any exist
@@ -711,7 +715,8 @@ export class CompanionManager {
         ...(mat?.mime ? { mime: mat.mime } : {}),
         hasBinary: Boolean(mat?.hasBinary),
         sizeBytes: mat?.sizeBytes ?? 0,
-        updatedAt: Number(s.updatedAt ?? s.createdAt ?? entry.updatedAt ?? 0)
+        updatedAt: Number(s.updatedAt ?? s.createdAt ?? entry.updatedAt ?? 0),
+        ...(s.dailyPush && typeof s.dailyPush === 'object' ? { dailyPush: s.dailyPush } : {})
       });
     }
 

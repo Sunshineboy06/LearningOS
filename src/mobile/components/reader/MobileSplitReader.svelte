@@ -361,7 +361,7 @@
 
   .m-reader-tabs-ball {
     position: absolute;
-    right: 24px;
+    left: 24px;
     z-index: 30;
     width: var(--m-touch-min);
     height: var(--m-touch-min);

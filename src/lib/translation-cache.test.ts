@@ -246,7 +246,7 @@ it('round trips both tables through backups and rebuilds missing paragraphs for 
   legacy.schemaVersion = 8;
   for (const name of [
     'translationParagraphs', 'contextMeanings', 'vocabPlans', 'vocabBooks',
-    'englishCoachSessions', 'englishCoachMaterials', 'englishCoachTasks', 'englishCoachDrafts', 'englishCoachMessages'
+    'englishCoachSessions', 'englishCoachMaterials', 'englishCoachTasks', 'englishCoachDrafts', 'englishCoachMessages', 'chatFolders'
   ]) {
     delete legacy.tables[name];
     delete legacy.counts[name];

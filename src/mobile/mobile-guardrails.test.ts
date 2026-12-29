@@ -157,6 +157,25 @@ describe('移动端 120fps 渲染红线：云海背景与悬浮对话卡形态',
   });
 });
 
+describe('移动端分段切换统一', () => {
+  it('阅读、英语、足迹、设置统一复用 MobileSegmentedTabs，不再各自维护 .m-seg 样式', () => {
+    for (const view of [
+      'MobileReadingView',
+      'MobileEnglishView',
+      'MobileFootprintsView',
+      'MobileSettingsView'
+    ]) {
+      const source = stripComments(
+        readFileSync(join(MOBILE_ROOT, 'views', `${view}.svelte`), 'utf8')
+      );
+      expect(source, view).toMatch(
+        /import MobileSegmentedTabs from '\.\.\/components\/MobileSegmentedTabs\.svelte'/
+      );
+      expect(source, `${view} 不应再复制 .m-seg 样式`).not.toMatch(/\.m-seg(?:-thumb|-btn|-icon|-count)?\s*\{/);
+    }
+  });
+});
+
 describe('移动端安全红线：严禁 {@html} 与 innerHTML', () => {
   it('src/mobile/** 生产组件与模块均不使用 {@html} / innerHTML', () => {
     const files = walk(MOBILE_ROOT).filter(

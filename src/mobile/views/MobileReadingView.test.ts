@@ -2,6 +2,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount, unmount } from 'svelte';
 
 const api = vi.hoisted(() => ({
+  classifyShelfArticle: (article: {
+    spaceId?: string;
+    sourceType?: string;
+    readingNamespace?: string;
+    roleOverride?: string;
+  }) => {
+    if (article.spaceId || ['textbook', 'slides', 'notes', 'exercise'].includes(article.sourceType ?? '')) {
+      return 'course';
+    }
+    if (article.readingNamespace === 'english' || article.roleOverride === 'english-reading') {
+      return 'english';
+    }
+    return 'other';
+  },
   listArticles: vi.fn(),
   listLocalArticleIds: vi.fn(),
   listSpaces: vi.fn(),
@@ -265,5 +279,52 @@ describe('MobileReadingView HTML reading', () => {
     expect(fetchMock.mock.calls.map((call) => String(call[0]))).toEqual([
       'http://192.168.1.20:5202/api/v1/companion/capabilities'
     ]);
+  });
+
+  it('groups synced books by explicit folder namespace instead of the derived english role', async () => {
+    const syncedBook = {
+      id: 'book-1',
+      title: '同步来的书',
+      kind: 'pdf',
+      wordCount: 1200,
+      createdAt: 1000,
+      updatedAt: 1000,
+      progress: 0,
+      role: 'english-reading'
+    };
+    const englishArticle = {
+      id: 'en-shelf',
+      title: 'Explicit English Shelf Item',
+      kind: 'article',
+      wordCount: 300,
+      createdAt: 900,
+      updatedAt: 900,
+      progress: 0,
+      role: 'english-reading',
+      readingNamespace: 'english'
+    };
+    api.listArticles.mockResolvedValue([syncedBook, englishArticle]);
+    api.listLocalArticleIds.mockResolvedValue(new Set(['book-1', 'en-shelf']));
+
+    render('');
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-article-id="book-1"]')).not.toBeNull();
+    });
+    expect(document.querySelector('[data-shelf-tab="english"]')?.textContent).toContain('1');
+    expect(document.querySelector('[data-shelf-tab="personal"]')?.textContent).toContain('1');
+
+    const englishTab = document.querySelector<HTMLButtonElement>('[data-shelf-tab="english"]')!;
+    englishTab.click();
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-article-id="en-shelf"]')).not.toBeNull();
+    });
+    expect(document.querySelector('[data-article-id="book-1"]')).toBeNull();
+
+    const personalTab = document.querySelector<HTMLButtonElement>('[data-shelf-tab="personal"]')!;
+    personalTab.click();
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-article-id="book-1"]')).not.toBeNull();
+    });
+    expect(document.querySelector('[data-article-id="en-shelf"]')).toBeNull();
   });
 });

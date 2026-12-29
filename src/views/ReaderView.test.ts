@@ -95,6 +95,18 @@ describe('ReaderView new-user reading flow', () => {
     expect(localStorage.getItem('lo.reader.sampleHintDismissed')).toBe('1');
   });
 
+  it('applies the saved reading preferences for font size and paper tone', async () => {
+    localStorage.setItem('lo.readerFontSize', '25');
+    localStorage.setItem('lo.readerPaper', 'sepia');
+    await mountSample();
+
+    const page = document.querySelector<HTMLElement>('.reader-page')!;
+    expect(page.dataset.paperTone).toBe('sepia');
+    expect(
+      document.querySelector<HTMLElement>('.reader-column')?.style.getPropertyValue('--reader-font-size')
+    ).toBe('25px');
+  });
+
   it('shows reader tabs, switches and closes them, and reports loaded article info', async () => {
     await ensureSampleArticle();
     const list = await listArticles();

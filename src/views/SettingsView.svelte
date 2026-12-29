@@ -66,6 +66,7 @@
   import ModelTiersCard from '../components/settings/ModelTiersCard.svelte';
   import LocalModelsCard from '../components/settings/LocalModelsCard.svelte';
   import VoiceSettingsCard from '../components/settings/VoiceSettingsCard.svelte';
+  import ReadingPreferencesCard from '../components/settings/ReadingPreferencesCard.svelte';
   import AboutCard from '../components/settings/AboutCard.svelte';
   import FileName from '../components/FileName.svelte';
   import Icon from '../components/Icon.svelte';
@@ -1147,6 +1148,7 @@
 
     </div>
   <div class="sections" hidden={active !== 'reading'} data-tour="settings-reading">
+    <div data-tour="settings-reading-prefs"><ReadingPreferencesCard /></div>
     <div data-tour="settings-voice"><VoiceSettingsCard /></div>
     <section class="tile-card settings-card" aria-labelledby="companion-default-heading" data-tour="settings-companion">
       <div class="section-head">
