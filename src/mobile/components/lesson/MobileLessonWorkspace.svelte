@@ -14,14 +14,13 @@
   /**
    * 课程听课工作台（手机专注采集 / 平板解锁展示资料）：
    * - 手机（<600px）：专注实时录音转写流 + 一键拍照 + 3 锚点，不展示重课件分栏；
-   * - 平板（>=600px）：看课件、听课、记笔记、查词、问 Ice 在同一工作台完成：
-   *   横屏打开资料后左资料、右课堂助手栏（转写 / 标记 / 板书 / 查词 / 问 Ice）；
+   * - 平板（>=600px）：看课件、听课在同一工作台完成：
+   *   横屏打开资料后左资料、右录音台 + 直接铺满的实时转写流（查词用轻量浮卡）；
    *   竖屏保留「底部实时字幕条 + 完整转写」；
    * - 下课二次轻确认后，使用 AI 概览或本机整理结果渲染「本课知识概览」卡。
    */
   import LessonMaterialPreview from './LessonMaterialPreview.svelte';
   import { onDestroy, untrack } from 'svelte';
-  import type { Component } from 'svelte';
   import { androidBridge, type MobileFormFactor } from '../../bridge';
   import { mobileToast } from '../../theme/toast.svelte';
   import Icon, { type IconName } from '../../../components/Icon.svelte';
@@ -55,11 +54,6 @@
     height: number;
   }
 
-  interface IcePanelContext {
-    label: string;
-    detail?: string;
-  }
-
   interface Props {
     formFactor: MobileFormFactor;
     title?: string;
@@ -81,8 +75,6 @@
     onWordSelected?: (word: string) => void;
     onSpeakWord?: (word: string) => void;
     onToggleVocab?: (word: string, next: boolean) => void;
-    icePanel?: Component<any> | null;
-    onOpenSettings?: () => void;
     onBack?: () => void;
     onCapturePhoto?: () =>
       | Promise<LessonBoardPhoto | null | undefined>
@@ -123,8 +115,6 @@
     onWordSelected,
     onSpeakWord,
     onToggleVocab,
-    icePanel = null,
-    onOpenSettings,
     onBack,
     onCapturePhoto,
     onAnchor,
@@ -144,12 +134,6 @@
     link: 'external'
   };
 
-  const ICE_QUICK_PROMPTS = [
-    '结合当前课件帮我梳理这节课的重点',
-    '用一句话解释刚才没听懂的地方',
-    '给我出 2 道随堂自测题'
-  ];
-
   function latestTime(list: LessonTranscriptSegment[]): number {
     return list.length > 0 ? list[list.length - 1].timeMs : 0;
   }
@@ -167,7 +151,6 @@
     { key: 'photos', label: '板书' }
   ] as const;
   let stream = $state<(typeof streams)[number]['key']>('all');
-  let railPanel = $state<'timeline' | 'lookup' | 'ice'>('timeline');
   const activeStream = $derived(isPhone || status === 'ended' ? 'all' : stream);
   const markedIds = $derived(new Set(anchors.map(item => item.segmentId)));
   const visibleSegments = $derived(activeStream === 'all' ? segments :
@@ -210,14 +193,13 @@
     return counts;
   });
 
-  // 查词状态（平板横屏在右栏展示，竖屏用轻量浮卡）
+  // 查词状态（课件点词时以轻量浮卡展示）
   let lookupWord = $state('');
   let lookupContext = $state('');
   let lookupInfo = $state<ReaderLookupInfo | null>(null);
   let lookupPending = $state(false);
   let lookupAnchor = $state<WordAnchor | null>(null);
   let lookupParagraph = $state<number | null>(null);
-  let lookupQuery = $state('');
   let lookupToken = 0;
   let localSaved = $state<Record<string, boolean>>({});
   const savedWordSet = $derived(new Set(savedWords.map((word) => word.toLowerCase())));
@@ -227,14 +209,11 @@
     return localSaved[key] ?? savedWordSet.has(key);
   });
   const showLookupPopover = $derived(
-    formFactor === 'tablet-portrait' &&
+    (formFactor === 'tablet-portrait' || formFactor === 'tablet-landscape') &&
       materialOpen &&
       status !== 'ended' &&
       Boolean(lookupWord && lookupAnchor)
   );
-
-  let iceContext = $state<IcePanelContext | null>(null);
-  let iceMounted = $state(false);
 
   $effect(() => {
     const sid = sessionId;
@@ -290,7 +269,6 @@
     materialOpen = !materialOpen;
     if (materialOpen) {
       portraitTranscriptExpanded = false;
-      railPanel = 'timeline';
     }
   }
 
@@ -315,7 +293,6 @@
 
   function pickStream(key: (typeof streams)[number]['key']) {
     stream = key;
-    railPanel = 'timeline';
     androidBridge.haptic('selection');
   }
 
@@ -460,7 +437,6 @@
     anchors = [...anchors, note];
     draft = '';
     stream = 'marks';
-    railPanel = 'timeline';
     androidBridge.haptic('tap');
     onAnchor?.(noteTag, note);
   }
@@ -476,7 +452,6 @@
     lookupContext = context;
     lookupAnchor = opts.anchor ?? null;
     lookupParagraph = opts.paragraphIndex ?? null;
-    lookupQuery = word;
     onWordSelected?.(word);
     lookupToken += 1;
     const token = lookupToken;
@@ -509,18 +484,6 @@
   ) {
     androidBridge.haptic('selection');
     requestLookup(word, context, { anchor, paragraphIndex });
-    if (isLandscape && materialOpen) {
-      railPanel = 'lookup';
-    }
-  }
-
-  function handleLookupSearch(event: SubmitEvent) {
-    event.preventDefault();
-    const word = lookupQuery.trim();
-    if (!word) return;
-    androidBridge.haptic('tap');
-    requestLookup(word, '', { anchor: null, paragraphIndex: null });
-    if (isLandscape) railPanel = 'lookup';
   }
 
   function handleLookupSpeak() {
@@ -558,28 +521,12 @@
   }
 
   function openIceForClass() {
-    if (isLandscape && materialOpen && icePanel) {
-      iceMounted = true;
-      iceContext = null;
-      railPanel = 'ice';
-      androidBridge.haptic('tap');
-      return;
-    }
     androidBridge.haptic('tap');
     onAskIce?.({ label: `课堂 · ${title}` });
   }
 
   function openIceWithContext(ctx: { prompt?: string; label?: string }) {
     androidBridge.haptic('tap');
-    if (isLandscape && materialOpen && icePanel) {
-      iceMounted = true;
-      iceContext = {
-        label: ctx.label ?? `课堂 · ${title}`,
-        ...(ctx.prompt ? { detail: ctx.prompt } : {})
-      };
-      railPanel = 'ice';
-      return;
-    }
     onAskIce?.(ctx);
   }
 
@@ -666,14 +613,14 @@
   }
 </script>
 
-{#snippet streamTabs(inRail = false)}
+{#snippet streamTabs()}
   {#if !isPhone && status !== 'ended'}
     <nav class="mlw-stream" aria-label="课堂记录">
       {#each streams as item}
         <button
           type="button"
           data-stream={item.key}
-          aria-pressed={inRail ? railPanel === 'timeline' && stream === item.key : stream === item.key}
+          aria-pressed={stream === item.key}
           onclick={() => pickStream(item.key)}
         >
           {item.label} {item.key === 'marks' ? anchors.length : item.key === 'photos' ? photos.length : segments.length}
@@ -715,19 +662,21 @@
   {/if}
 {/snippet}
 
-{#snippet transcriptBody(compact = false)}
-  {#if activeStream === 'marks' && !anchors.length}
+{#snippet transcriptBody(compact = false, forceAll = false)}
+  {@const viewStream = forceAll ? 'all' : activeStream}
+  {@const viewSegments = forceAll ? segments : visibleSegments}
+  {#if viewStream === 'marks' && !anchors.length}
     <p class="mlw-tip">在转写中标出重点，或轻点下方「没听懂」留个时间点。</p>
-  {:else if activeStream === 'photos' && !photos.length}
+  {:else if viewStream === 'photos' && !photos.length}
     <p class="mlw-tip">拍下板书后，可以在这里按上课时间回看。</p>
   {:else}
-    {#key activeStream}
+    {#key viewStream}
       <MobileLiveTranscript
-        segments={visibleSegments}
-        photos={activeStream === 'marks' ? [] : photos}
-        anchors={activeStream === 'photos' ? [] : anchors}
+        segments={viewSegments}
+        photos={viewStream === 'marks' ? [] : photos}
+        anchors={viewStream === 'photos' ? [] : anchors}
         {compact}
-        recording={status === 'recording' && activeStream === 'all'}
+        recording={status === 'recording' && viewStream === 'all'}
         {focusSegmentId}
         onTagSegment={handleTagSegment}
         onAnchorRemove={handleRemoveAnchor}
@@ -738,137 +687,13 @@
 {/snippet}
 
 {#snippet timeline(compact = false)}
-  {@render streamTabs(false)}
+  {@render streamTabs()}
   {@render noteComposer()}
   {@render transcriptBody(compact)}
 {/snippet}
 
 {#snippet rail()}
-  <div class="mlw-rail-top">
-    {@render streamTabs(true)}
-    <div class="mlw-rail-tools">
-      <button
-        type="button"
-        class="mlw-rail-tool m-pressable"
-        class:is-active={railPanel === 'lookup'}
-        data-action="open-lookup"
-        aria-pressed={railPanel === 'lookup'}
-        onclick={() => {
-          androidBridge.haptic('selection');
-          railPanel = railPanel === 'lookup' ? 'timeline' : 'lookup';
-        }}
-      >
-        <Icon name="search" size={14} />
-        <span>查词</span>
-      </button>
-      <button
-        type="button"
-        class="mlw-rail-tool m-pressable"
-        class:is-active={railPanel === 'ice'}
-        data-action="rail-ask-ice"
-        aria-pressed={railPanel === 'ice'}
-        onclick={openIceForClass}
-      >
-        <Icon name="sparkles" size={14} />
-        <span>问 Ice</span>
-      </button>
-    </div>
-  </div>
-
-  {#if railPanel === 'lookup'}
-    <div class="mlw-lookup" data-region="lesson-lookup">
-      <form class="mlw-lookup-form" onsubmit={handleLookupSearch}>
-        <input
-          type="search"
-          data-lesson-lookup-input
-          aria-label="输入英文单词查词"
-          placeholder="输入英文单词查词"
-          bind:value={lookupQuery}
-        />
-        <button type="submit" data-lesson-lookup-submit disabled={!lookupQuery.trim()}>查词</button>
-      </form>
-      {#if lookupWord}
-        <section class="mlw-lookup-card" data-lookup-word={lookupWord}>
-          <div class="mlw-lookup-head">
-            <div class="mlw-lookup-title">
-              <strong>{lookupWord}</strong>
-              {#if lookupInfo?.phonetic}
-                <span class="mlw-lookup-phonetic">{lookupInfo.phonetic}</span>
-              {/if}
-            </div>
-            {#if onSpeakWord}
-              <button
-                type="button"
-                class="mlw-lookup-speak m-pressable"
-                data-action="speak-lookup-word"
-                aria-label={`朗读 ${lookupWord}`}
-                onclick={handleLookupSpeak}
-              >
-                <Icon name="volume" size={16} />
-              </button>
-            {/if}
-          </div>
-          {#if lookupContext}
-            <p class="mlw-lookup-context">{lookupContext}</p>
-          {/if}
-          <p class="mlw-lookup-def">
-            {lookupPending
-              ? '正在查词…'
-              : lookupInfo?.definition ?? (resolveLookup ? '离线词典未命中该词' : '当前环境暂未接入离线词典')}
-          </p>
-          <div class="mlw-lookup-actions">
-            <button
-              type="button"
-              class="mlw-lookup-action m-pressable"
-              class:is-saved={lookupSaved}
-              data-action="save-lookup-word"
-              aria-pressed={lookupSaved}
-              onclick={() => handleLookupToggleSave(!lookupSaved)}
-            >
-              {lookupSaved ? '已在生词本' : '加入生词本'}
-            </button>
-            <button
-              type="button"
-              class="mlw-lookup-action is-ice m-pressable"
-              data-action="ask-ice-word"
-              onclick={handleLookupAskIce}
-            >
-              <Icon name="sparkles" size={13} />
-              问 Ice
-            </button>
-          </div>
-        </section>
-      {:else}
-        <p class="mlw-lookup-hint">
-          轻点课件里的英文单词，或直接输入单词查词。释义、朗读、生词本与问 Ice 都会在这里展开。
-        </p>
-      {/if}
-    </div>
-  {:else if railPanel === 'timeline'}
-    {@render transcriptBody(true)}
-    {@render noteComposer()}
-  {/if}
-
-  {#if icePanel && iceMounted}
-    {@const IcePanel = icePanel}
-    <div
-      class="mlw-ice-panel"
-      class:is-hidden={railPanel !== 'ice'}
-      hidden={railPanel !== 'ice'}
-      data-region="lesson-ice"
-    >
-      <IcePanel
-        scene="reading"
-        contextRef={iceContext}
-        autoSendContext={true}
-        quickPrompts={ICE_QUICK_PROMPTS}
-        placeholder="问 Ice：还有哪里没懂？"
-        fill={true}
-        onDismissContext={() => (iceContext = null)}
-        onOpenSettings={onOpenSettings}
-      />
-    </div>
-  {/if}
+  {@render transcriptBody(true, true)}
 {/snippet}
 
 {#snippet recorderPanel()}
@@ -1714,53 +1539,6 @@
     min-height: 0;
   }
 
-  .mlw-rail-top {
-    flex-shrink: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .mlw-side-pane .mlw-stream {
-    padding: 4px;
-    border-radius: var(--m-radius-pill);
-    background: var(--m-surface-muted);
-  }
-
-  .mlw-rail-tools {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .mlw-rail-tool {
-    flex: 1;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    min-height: 36px;
-    padding: 0 12px;
-    border: 1px solid var(--m-air-border);
-    border-radius: var(--m-radius-pill);
-    background: var(--m-veil);
-    color: var(--m-ink-2);
-    font: inherit;
-    font-size: var(--m-type-meta);
-    font-weight: 600;
-    cursor: pointer;
-    transition:
-      background-color 180ms ease,
-      color 180ms ease,
-      border-color 180ms ease;
-  }
-
-  .mlw-rail-tool.is-active {
-    background: var(--m-accent-wash);
-    border-color: var(--m-accent-soft);
-    color: var(--m-primary);
-  }
-
   .mlw-note {
     display: flex;
     flex-direction: column;
@@ -1860,212 +1638,6 @@
     background: var(--m-surface-muted);
     color: var(--m-ink-3);
     cursor: default;
-  }
-
-  .mlw-lookup {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .mlw-lookup-form {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .mlw-lookup-form input {
-    flex: 1;
-    min-width: 0;
-    min-height: 40px;
-    padding: 0 12px;
-    border-radius: var(--m-radius-pill);
-    border: 1px solid var(--m-air-border);
-    background: var(--m-veil-strong);
-    color: var(--m-ink);
-    font: inherit;
-    font-size: var(--m-type-meta);
-  }
-
-  .mlw-lookup-form input::placeholder {
-    color: var(--m-ink-3);
-  }
-
-  .mlw-lookup-form input::-webkit-search-cancel-button {
-    display: none;
-  }
-
-  .mlw-lookup-form input:focus-visible {
-    outline: none;
-    border-color: var(--m-accent-soft);
-  }
-
-  .mlw-lookup-form button {
-    flex-shrink: 0;
-    min-height: 40px;
-    padding: 0 16px;
-    border-radius: var(--m-radius-pill);
-    border: 1px solid var(--m-accent-soft);
-    background: var(--m-accent-wash);
-    color: var(--m-primary);
-    font: inherit;
-    font-size: var(--m-type-meta);
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  .mlw-lookup-form button:disabled {
-    border-color: transparent;
-    background: var(--m-surface-muted);
-    color: var(--m-ink-3);
-    cursor: default;
-  }
-
-  .mlw-lookup-card {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 16px;
-    border-radius: 16px;
-    border: 1px solid var(--m-air-border);
-    background: var(--m-veil-strong);
-  }
-
-  .mlw-lookup-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  .mlw-lookup-title {
-    min-width: 0;
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .mlw-lookup-title strong {
-    font-size: var(--m-type-title);
-    font-weight: 600;
-    color: var(--m-ink);
-    overflow-wrap: anywhere;
-  }
-
-  .mlw-lookup-phonetic {
-    font-family: var(--m-font-mono);
-    font-size: var(--m-type-meta);
-    color: var(--m-ink-3);
-  }
-
-  .mlw-lookup-speak {
-    width: 40px;
-    height: 40px;
-    flex-shrink: 0;
-    border-radius: 50%;
-    border: 1px solid var(--m-accent-soft);
-    background: var(--m-accent-wash);
-    color: var(--m-accent);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-  }
-
-  .mlw-lookup-context {
-    margin: 0;
-    padding-left: 8px;
-    border-left: 2px solid var(--m-accent-soft);
-    color: var(--m-ink-2);
-    font-family: var(--m-font-serif);
-    font-size: var(--m-type-meta);
-    line-height: 1.55;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    overflow: hidden;
-  }
-
-  .mlw-lookup-def {
-    margin: 0;
-    color: var(--m-ink);
-    font-size: var(--m-type-body);
-    line-height: 1.6;
-    max-height: 140px;
-    overflow-y: auto;
-    overflow-wrap: anywhere;
-  }
-
-  .mlw-lookup-actions {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 8px;
-  }
-
-  .mlw-lookup-action {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    min-height: 44px;
-    padding: 0 8px;
-    border-radius: var(--m-radius-pill);
-    border: 1px solid var(--m-air-border);
-    background: var(--m-surface);
-    color: var(--m-ink);
-    font: inherit;
-    font-size: var(--m-type-meta);
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  .mlw-lookup-action.is-saved {
-    border-color: transparent;
-    background: var(--m-success-wash);
-    color: var(--m-success);
-  }
-
-  .mlw-lookup-action.is-ice {
-    border-color: var(--m-accent-soft);
-    background: var(--m-accent-wash);
-    color: var(--m-primary);
-  }
-
-  .mlw-lookup-hint {
-    margin: 0;
-    padding: 16px;
-    border-radius: 16px;
-    border: 1px solid var(--m-air-border);
-    background: var(--m-veil-soft);
-    color: var(--m-ink-2);
-    font-size: var(--m-type-meta);
-    line-height: 1.65;
-  }
-
-  .mlw-ice-panel {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    padding: 8px;
-    border-radius: 16px;
-    border: 1px solid var(--m-air-border);
-    background: var(--m-veil-strong);
-  }
-
-  .mlw-ice-panel.is-hidden,
-  .mlw-ice-panel[hidden] {
-    display: none;
-  }
-
-  .mlw-ice-panel :global(.ice-chat-list) {
-    max-height: none;
   }
 
   .mlw-portrait {

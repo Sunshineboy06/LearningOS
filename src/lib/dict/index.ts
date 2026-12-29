@@ -1,5 +1,8 @@
 import type { DictEntry, ExamTag, LookupResult } from '../types';
 import { getCachedEnSenses } from './en-cache';
+import { getDictionaryProvider } from './provider';
+
+export { setDictionaryProvider, getDictionaryProvider, type DictionaryProvider } from './provider';
 
 export {
   deleteCachedEnSenses,
@@ -166,6 +169,19 @@ export async function lookup(word: string): Promise<LookupResult> {
   const normalized = word.trim().replace(/[‘’]/g, "'").replace(/[‐‑]/g, '-').replace(/^['-]+|['-]+$/g, '');
   if (!HEADWORD.test(normalized)) return miss;
 
+  const provider = getDictionaryProvider();
+  if (provider) {
+    try {
+      const result = await provider.lookup(word);
+      if (result.entry) {
+        return { ...result, query: word, entry: await withStoredEnSenses(result.entry) };
+      }
+      return { query: word, entry: null };
+    } catch {
+      // A missing pack falls through to the JSON shards below.
+    }
+  }
+
   try {
     const lower = normalized.toLowerCase();
     const shard = await loadShard(lower);
@@ -212,6 +228,14 @@ export async function lookup(word: string): Promise<LookupResult> {
 }
 
 export async function exactEntry(word: string): Promise<DictEntry> {
+  const provider = getDictionaryProvider();
+  if (provider) {
+    try {
+      return await provider.exactEntry(word);
+    } catch {
+      // Fall back to JSON shards when the host pack is unavailable.
+    }
+  }
   const shard = await loadShard(word);
   // Word-book keys are lower case; some ECDICT headwords keep a capital (AIDS, China, …).
   const entry = getEntry(shard, word) ?? getFoldedEntry(shard, word.toLowerCase());

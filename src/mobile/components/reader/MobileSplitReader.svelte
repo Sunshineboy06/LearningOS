@@ -85,8 +85,8 @@
 
 <script lang="ts">
   import { untrack } from 'svelte';
-  import type { Component } from 'svelte';
   import { androidBridge, type MobileFormFactor } from '../../bridge';
+  import Icon from '../../../components/Icon.svelte';
   import MobileReaderShell, {
     type ReaderLookupInfo,
     type ReaderWordSelection
@@ -103,8 +103,6 @@
     maxActive?: number;
     safeTop?: number;
     safeBottom?: number;
-    savedWords?: string[];
-    icePanel?: Component<any> | null;
     resolveLookup?: (
       word: string,
       context: string
@@ -114,7 +112,6 @@
     onToggleVocab?: (word: string, next: boolean) => void;
     onAskIce?: (context: IceWordQuestionContext, selection: ReaderWordSelection) => void;
     onBack?: () => void;
-    onOpenSettings?: () => void;
     onActiveChange?: (id: string) => void;
     onSplitChange?: (next: boolean) => void;
     onEvict?: (ids: string[]) => void;
@@ -132,15 +129,12 @@
     maxActive = MAX_ACTIVE_READERS,
     safeTop = 0,
     safeBottom = 0,
-    savedWords = [],
-    icePanel = null,
     resolveLookup,
     vocabSaved = false,
     onSpeakWord,
     onToggleVocab,
     onAskIce,
     onBack,
-    onOpenSettings,
     onActiveChange,
     onSplitChange,
     onEvict,
@@ -184,6 +178,13 @@
 
   let lruOrder = $state<string[]>([]);
   let readerChromeVisible = $state(true);
+  let chromeRevealSignal = $state(0);
+
+  function expandReaderTabs() {
+    androidBridge.haptic('tap');
+    readerChromeVisible = true;
+    chromeRevealSignal += 1;
+  }
 
   const mountedIds = $derived(canSplit ? lruOrder : primaryId ? [primaryId] : []);
 
@@ -264,6 +265,18 @@
         onToggleSplit={handleToggleSplit}
       />
     </div>
+    {#if !readerChromeVisible}
+      <button
+        type="button"
+        class="m-reader-tabs-ball m-glass-pill m-pressable"
+        data-action="expand-reader-tabs"
+        aria-label={`展开阅读标签（${tabList.length} 篇）`}
+        style:top={`calc(var(--m-safe-top, 0px) + ${safeTop + 10}px)`}
+        onclick={expandReaderTabs}
+      >
+        <Icon name="library" size={17} />
+      </button>
+    {/if}
   {/if}
 
   {#if splitEffective}
@@ -304,7 +317,6 @@
         >
           <MobileReaderShell
             comparing={splitEffective}
-            allowStudyRail={isPrimary && !splitEffective}
             title={article.title}
             subtitle={article.subtitle ?? ''}
             paragraphs={article.paragraphs}
@@ -317,18 +329,16 @@
             {formFactor}
             {safeTop}
             {safeBottom}
-            {savedWords}
-            {icePanel}
             {resolveLookup}
             {vocabSaved}
             {onSpeakWord}
             {onToggleVocab}
             {onAskIce}
             {onBack}
-            {onOpenSettings}
             {onSelectWord}
             {translateParagraph}
             onChromeChange={isPrimary ? (visible) => (readerChromeVisible = visible) : undefined}
+            revealChromeSignal={isPrimary ? chromeRevealSignal : undefined}
           />
         </div>
       {/if}
@@ -338,6 +348,7 @@
 
 <style>
   .m-split-reader {
+    position: relative;
     display: flex;
     flex-direction: column;
     width: 100%;
@@ -346,6 +357,21 @@
     background: var(--m-bg-top-glow), var(--m-bg);
     background-repeat: no-repeat;
     color: var(--m-ink);
+  }
+
+  .m-reader-tabs-ball {
+    position: absolute;
+    right: 24px;
+    z-index: 30;
+    width: var(--m-touch-min);
+    height: var(--m-touch-min);
+    padding: 0;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--m-primary);
+    cursor: pointer;
   }
 
   .m-tabs-host {

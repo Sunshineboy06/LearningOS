@@ -791,11 +791,12 @@ describe('LessonAsrPipeline 下课概览免 Key 直通电脑伴侣 AI', () => {
     expect(overview.topics).toHaveLength(2);
   });
 
-  it('本机 AI 已成功时不重复请求伴侣；伴侣 aiChat=false 或请求失败时回退本机整理', async () => {
+  it('电脑伴侣 aiChat=true 时优先走电脑 AI，即使本机也配置了 API', async () => {
     const localComplete = vi.fn(async () => JSON.stringify(AI_OVERVIEW));
-    const fetchMock = vi.fn(async () => jsonResponse({ content: '不应调用' }));
+    const fetchMock = vi.fn(async () => jsonResponse({ content: JSON.stringify(AI_OVERVIEW) }));
     const caps = vi.fn(async () => ({ ok: true, asr: true, aiChat: true }));
-    const onlinePipeline = new LessonAsrPipeline({
+    const saveSpy = vi.fn(async (_payload: LessonOverviewSavePayload) => 'lesson-12');
+    const pipeline = new LessonAsrPipeline({
       fetch: fetchMock as unknown as typeof fetch,
       now: () => NOW,
       getCompanionConfig: () => COMPANION_CONFIG,
@@ -803,29 +804,115 @@ describe('LessonAsrPipeline 下课概览免 Key 直通电脑伴侣 AI', () => {
       getCompanionCapabilities: caps,
       completeAi: localComplete,
       buildLocalOverview: localFallbackOverview,
-      saveLessonOverview: vi.fn()
+      saveLessonOverview: saveSpy
     });
-    const local = await onlinePipeline.generateLessonOverview(OVERVIEW_INPUT);
-    expect(local.title).toBe('伴侣 AI 概览');
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(caps).not.toHaveBeenCalled();
 
-    const noAiPipeline = new LessonAsrPipeline({
+    const overview = await pipeline.generateLessonOverview(OVERVIEW_INPUT);
+
+    expect(overview.title).toBe('伴侣 AI 概览');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(localComplete).not.toHaveBeenCalled();
+    expect(caps).toHaveBeenCalledTimes(1);
+    expect((saveSpy.mock.calls[0][0] as LessonOverviewSavePayload).source).toBe('ai');
+  });
+
+  it('电脑伴侣 aiChat=false 时回退本机 API 直连', async () => {
+    const localComplete = vi.fn(async () => JSON.stringify(AI_OVERVIEW));
+    const fetchMock = vi.fn(async () => jsonResponse({ content: '不应调用' }));
+    const pipeline = new LessonAsrPipeline({
       fetch: fetchMock as unknown as typeof fetch,
       now: () => NOW,
       getCompanionConfig: () => COMPANION_CONFIG,
       isCompanionOnline: () => true,
       getCompanionCapabilities: () => ({ ok: true, asr: true, aiChat: false }),
-      completeAi: async () => {
-        throw new Error('尚未配置 AI 接口');
-      },
+      completeAi: localComplete,
       buildLocalOverview: localFallbackOverview,
       saveLessonOverview: vi.fn()
     });
-    const localFallback = await noAiPipeline.generateLessonOverview(OVERVIEW_INPUT);
-    expect(localFallback.pendingSync).toBe(true);
-    expect(fetchMock).not.toHaveBeenCalled();
 
+    const overview = await pipeline.generateLessonOverview(OVERVIEW_INPUT);
+
+    expect(overview.title).toBe('伴侣 AI 概览');
+    expect(overview.pendingSync).toBe(false);
+    expect(localComplete).toHaveBeenCalledTimes(1);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('电脑伴侣 AI 请求失败时刷新连接（跨网端点）并重试一次', async () => {
+    const refreshedConfig: LessonCompanionConfig = {
+      baseUrl: 'http://127.0.0.1:5203',
+      deviceToken: 'lo_dev_test_token',
+      deviceId: 'android-dev-1'
+    };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).startsWith('http://192.168.1.8:5202')) {
+        return jsonResponse({ error: '旧局域网端点不可达' }, 503);
+      }
+      return jsonResponse({ content: JSON.stringify(AI_OVERVIEW) });
+    });
+    const refresh = vi.fn(async () => refreshedConfig);
+    const caps = vi.fn(async () => ({ ok: true, asr: true, aiChat: true }));
+    const localComplete = vi.fn(async () => JSON.stringify(AI_OVERVIEW));
+    const pipeline = new LessonAsrPipeline({
+      fetch: fetchMock as unknown as typeof fetch,
+      now: () => NOW,
+      getCompanionConfig: () => COMPANION_CONFIG,
+      refreshCompanionConfig: refresh,
+      isCompanionOnline: () => true,
+      getCompanionCapabilities: caps,
+      completeAi: localComplete,
+      buildLocalOverview: localFallbackOverview,
+      saveLessonOverview: vi.fn()
+    });
+
+    const overview = await pipeline.generateLessonOverview(OVERVIEW_INPUT);
+
+    expect(overview.title).toBe('伴侣 AI 概览');
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(caps).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[0][0])).toBe(
+      'http://192.168.1.8:5202/api/v1/companion/ai/chat'
+    );
+    expect(String(fetchMock.mock.calls[1][0])).toBe(
+      'http://127.0.0.1:5203/api/v1/companion/ai/chat'
+    );
+    expect(localComplete).not.toHaveBeenCalled();
+  });
+
+  it('刷新后电脑伴侣仍失败时回退本机 AI', async () => {
+    const refreshedConfig: LessonCompanionConfig = {
+      baseUrl: 'http://127.0.0.1:5203',
+      deviceToken: 'lo_dev_test_token',
+      deviceId: 'android-dev-1'
+    };
+    const fetchMock = vi.fn(async () => jsonResponse({ error: '电脑端 AI 未配置' }, 503));
+    const refresh = vi.fn(async () => refreshedConfig);
+    const localComplete = vi.fn(async () => JSON.stringify(AI_OVERVIEW));
+    const saveSpy = vi.fn(async (_payload: LessonOverviewSavePayload) => 'lesson-12');
+    const pipeline = new LessonAsrPipeline({
+      fetch: fetchMock as unknown as typeof fetch,
+      now: () => NOW,
+      getCompanionConfig: () => COMPANION_CONFIG,
+      refreshCompanionConfig: refresh,
+      isCompanionOnline: () => true,
+      getCompanionCapabilities: () => ({ ok: true, asr: true, aiChat: true }),
+      completeAi: localComplete,
+      buildLocalOverview: localFallbackOverview,
+      saveLessonOverview: saveSpy
+    });
+
+    const overview = await pipeline.generateLessonOverview(OVERVIEW_INPUT);
+
+    expect(overview.title).toBe('伴侣 AI 概览');
+    expect(overview.pendingSync).toBe(false);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(localComplete).toHaveBeenCalledTimes(1);
+    expect((saveSpy.mock.calls[0][0] as LessonOverviewSavePayload).source).toBe('ai');
+  });
+
+  it('电脑伴侣 AI 失败且本机未配 AI 时本机整理兜底', async () => {
     const failingFetch = vi.fn(async () => jsonResponse({ error: '电脑端 AI 未配置' }, 503));
     const failingPipeline = new LessonAsrPipeline({
       fetch: failingFetch as unknown as typeof fetch,

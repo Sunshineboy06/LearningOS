@@ -10,10 +10,16 @@
    */
   import { onDestroy, onMount } from 'svelte';
   import Icon, { type IconName } from '../../components/Icon.svelte';
-  import MobileVocabDeck, {
+  import MobileVocabDeck from '../components/english/MobileVocabDeck.svelte';
+  import MobileVocabListStudy from '../components/english/MobileVocabListStudy.svelte';
+  import MobileVocabPicker from '../components/english/MobileVocabPicker.svelte';
+  import {
+    buildStudyCards,
+    shuffleItems,
+    vocabRatingToFsrs,
     type VocabDeckCard,
     type VocabRating
-  } from '../components/english/MobileVocabDeck.svelte';
+  } from '../components/english/mobileVocabStudy';
   import MobileBilingualStream, {
     type BilingualPair
   } from '../components/english/MobileBilingualStream.svelte';
@@ -29,16 +35,33 @@
     createEnglishAudioController
   } from '../components/english/englishAudioController';
   import {
+    addVocabBook,
+    chooseVocabGoals,
     dueCount,
     getVocabBookToday,
+    getVocabGoalState,
     listEnglishCoachSessions,
+    listMyVocabBooks,
+    listVocabBooks,
+    lookupLearnerExtension,
+    setActiveVocabBook,
+    setVocabDailyNew,
+    type DictLearnerExtension,
     type EnglishCoachSession,
     type Rating,
-    type VocabBookToday
+    type VocabBookStatus,
+    type VocabBookToday,
+    type VocabGoal,
+    type VocabGoalState
   } from '../../lib';
   import { androidBridge, type MobileFormFactor } from '../bridge';
 
   type EnglishSegment = 'vocab' | 'listen' | 'coach';
+  type StudyMode = 'card' | 'list';
+
+  const STUDY_MODE_KEY = 'lo.mobile.vocab.mode.v1';
+  const SHUFFLE_KEY = 'lo.mobile.vocab.shuffle.v1';
+  const DAILY_NEW_MAX = 200;
 
   interface Props {
     formFactor: MobileFormFactor;
@@ -47,15 +70,6 @@
     onWordsDueChange?: (count: number) => void;
     onNavigate: (route: string) => void;
     onOpenIce: (context?: { prompt?: string; label?: string }) => void;
-  }
-
-  interface DueWordLike {
-    word: string;
-    entry?: {
-      phonetic?: string;
-      senses?: { pos?: string; meaning?: string }[];
-    };
-    contexts?: { sentence?: string }[];
   }
 
   let {
@@ -98,6 +112,22 @@
     fuzzy: 2,
     remembered: 3,
     easy: 4
+  };
+
+  const GOAL_OPTIONS: { id: VocabGoal; label: string; en: string; desc: string }[] = [
+    { id: 'cet4', label: '四级', en: 'CET-4', desc: '真题高频词 + 完整大纲词' },
+    { id: 'cet6', label: '六级', en: 'CET-6', desc: '高频词、新增词与全量词' },
+    { id: 'kaoyan', label: '考研', en: '考研英语', desc: '高频词与考研大纲词' },
+    { id: 'ielts', label: '雅思', en: 'IELTS', desc: '学术核心词与高频词' },
+    { id: 'toefl', label: '托福', en: 'TOEFL', desc: '核心高频词与大纲词' }
+  ];
+
+  const GOAL_LABELS: Record<VocabGoal, string> = {
+    cet4: '四级',
+    cet6: '六级',
+    kaoyan: '考研',
+    ielts: '雅思',
+    toefl: '托福'
   };
 
   const LISTEN_TITLE = '校园晨听 · 精听练习';
@@ -152,6 +182,26 @@
   let difficult = $state<VocabDeckCard[]>([]);
   let revealed = $state<string | null>(null);
   let deckIndex = $state(0);
+  let studyMode = $state<StudyMode>(
+    typeof localStorage !== 'undefined' && localStorage.getItem(STUDY_MODE_KEY) === 'list' ? 'list' : 'card'
+  );
+  let shuffleOn = $state(
+    typeof localStorage !== 'undefined' && localStorage.getItem(SHUFFLE_KEY) === '1'
+  );
+  let pickerOpen = $state(false);
+  let extensions = $state<Record<string, DictLearnerExtension | null>>({});
+  let extLoadingWord = $state<string | null>(null);
+  let goalState = $state<VocabGoalState>({ onboarded: false, goals: [] });
+  let catalog = $state<VocabBookStatus[]>([]);
+  let myBooks = $state<VocabBookStatus[]>([]);
+  let goalBusy = $state<VocabGoal | null>(null);
+  let bookBusy = $state<string | null>(null);
+  let bookMessage = $state('');
+  let bookError = $state('');
+  let dailyNew = $state(10);
+  let dailyNewSaving = $state(false);
+  let dailyNewError = $state('');
+  let dueHydrated = false;
 
   let playing = $state(false);
   let audioRate = $state<AudioRate>(1);
@@ -191,6 +241,7 @@
       const today = await getVocabBookToday();
       vocabToday = today;
       totalDue = today.dueCount;
+      if (!dueHydrated) dailyNew = today.dailyNew;
     } catch {
       // The book snapshot already includes the global review queue.
       totalDue = await dueCount().catch(() => totalDue);
@@ -198,68 +249,51 @@
     onWordsDueChange?.(totalDue);
   }
 
+  async function refreshBooks() {
+    const safe = <T,>(fn: (() => Promise<T>) | undefined, fallback: T): Promise<T> =>
+      typeof fn === 'function' ? Promise.resolve().then(fn).catch(() => fallback) : Promise.resolve(fallback);
+    const [catalogRes, mineRes, goalRes] = await Promise.all([
+      safe<VocabBookStatus[]>(typeof listVocabBooks === 'function' ? listVocabBooks : undefined, []),
+      safe<VocabBookStatus[]>(typeof listMyVocabBooks === 'function' ? listMyVocabBooks : undefined, []),
+      safe<VocabGoalState>(
+        typeof getVocabGoalState === 'function' ? getVocabGoalState : undefined,
+        { onboarded: false, goals: [] }
+      )
+    ]);
+    catalog = Array.isArray(catalogRes) ? catalogRes : [];
+    myBooks = Array.isArray(mineRes) ? mineRes : [];
+    goalState = goalRes ?? { onboarded: false, goals: [] };
+  }
+
   async function load() {
     loading = true;
     const [, coachRes] = await Promise.allSettled([
-      refreshVocab(),
+      Promise.all([refreshVocab(), refreshBooks()]),
       listEnglishCoachSessions(3)
     ]);
     coachSessions = coachRes.status === 'fulfilled' ? coachRes.value : [];
-    vocabCards = buildNewCards(vocabToday?.newWords ?? []);
+    resetQueue(vocabToday ? buildStudyCards(vocabToday) : []);
     loading = false;
     void hydrateExtras();
   }
 
-  function senseText(entry: { senses?: { pos?: string; meaning?: string }[] } | undefined): string {
-    const senses = entry?.senses ?? [];
-    return senses
-      .slice(0, 2)
-      .map((sense) => `${sense.pos ? `${sense.pos} ` : ''}${sense.meaning ?? ''}`.trim())
-      .filter(Boolean)
-      .join('；');
-  }
-
-  function buildNewCards(words: VocabBookToday['newWords']): VocabDeckCard[] {
-    return words.map((item) => ({
-      id: item.word,
-      word: item.word,
-      phonetic: item.entry?.phonetic ? `/${item.entry.phonetic}/` : undefined,
-      definition: senseText(item.entry),
-      example: item.example,
-      tag: item.meta?.cefr
-        ? `CEFR ${item.meta.cefr}`
-        : item.meta?.examFrequency
-          ? `真题 ${item.meta.examFrequency} 次`
-          : undefined,
-      kind: 'new' as const
-    }));
-  }
-
-  function buildDueCards(words: DueWordLike[]): VocabDeckCard[] {
-    return words
-      .filter((item) => item && typeof item.word === 'string' && item.word.trim().length > 0)
-      .map((item) => ({
-        id: item.word,
-        word: item.word,
-        phonetic: item.entry?.phonetic ? `/${item.entry.phonetic}/` : undefined,
-        definition: senseText(item.entry),
-        example: item.contexts?.[0]?.sentence,
-        kind: 'review' as const
-      }));
+  function resetQueue(cards: VocabDeckCard[]) {
+    vocabCards = shuffleOn ? shuffleItems(cards) : cards;
+    deckIndex = 0;
+    revealed = null;
   }
 
   async function hydrateExtras() {
     try {
       const mod = (await import('../../lib')) as unknown as {
-        dueWords?: () => Promise<DueWordLike[]>;
+        dueWords?: () => Promise<unknown[]>;
       };
-      if (typeof mod.dueWords === 'function') {
+      if (typeof mod.dueWords === 'function' && vocabToday) {
         const dueList = await mod.dueWords();
-        const dueCards = buildDueCards(Array.isArray(dueList) ? dueList : []);
-        if (dueCards.length > 0) {
-          const existing = new Set(vocabCards.map((card) => card.word));
-          vocabCards = [...vocabCards, ...dueCards.filter((card) => !existing.has(card.word))];
-        }
+        const safeList = Array.isArray(dueList) ? (dueList as Parameters<typeof buildStudyCards>[1]) : [];
+        const base = buildStudyCards(vocabToday, safeList);
+        dueHydrated = true;
+        if (deckIndex === 0 && difficult.length === 0 && !pickerOpen) resetQueue(base);
       }
     } catch {
       // 离线或测试桩缺少接口时仅展示今日新词，不阻塞页面
@@ -277,34 +311,221 @@
     }
   }
 
-  async function handleVocabRate(payload: {
-    card: VocabDeckCard;
-    rating: VocabRating;
-    index: number;
-  }) {
-    if (payload.rating === 'forgot' || payload.rating === 'fuzzy') {
-      difficult = [payload.card, ...difficult.filter(item => item.word !== payload.card.word)];
-      revealed = null;
-    }
-    const fsrsRating = VOCAB_TO_FSRS[payload.rating];
+  function errorText(error: unknown, fallback: string): string {
+    return error instanceof Error && error.message ? error.message : fallback;
+  }
+
+  function markDifficult(card: VocabDeckCard) {
+    difficult = [card, ...difficult.filter(item => item.word !== card.word)];
+    revealed = null;
+  }
+
+  async function persistRating(card: VocabDeckCard, rating: VocabRating): Promise<boolean> {
+    const fsrsRating = VOCAB_TO_FSRS[rating] ?? vocabRatingToFsrs(rating);
     try {
       const mod = (await import('../../lib')) as unknown as {
         learnVocabBookWord?: (word: string, rating: Rating) => Promise<unknown>;
         reviewWord?: (word: string, rating: Rating) => Promise<unknown>;
       };
       let wrote = false;
-      if (payload.card.kind === 'review') {
+      if (card.kind === 'review') {
         if (typeof mod.reviewWord === 'function') {
-          await mod.reviewWord(payload.card.word, fsrsRating);
+          await mod.reviewWord(card.word, fsrsRating);
           wrote = true;
         }
       } else if (typeof mod.learnVocabBookWord === 'function') {
-        await mod.learnVocabBookWord(payload.card.word, fsrsRating);
+        await mod.learnVocabBookWord(card.word, fsrsRating);
         wrote = true;
       }
-      if (wrote) await refreshVocab();
+      if (wrote) {
+        await refreshVocab();
+        void refreshBooks();
+      }
+      return true;
     } catch {
-      mobileToast.warning('未能保存评分', payload.card.word + ' · 请稍后重新复习');
+      mobileToast.warning('未能保存评分', card.word + ' · 请稍后重新复习');
+      return false;
+    }
+  }
+
+  async function handleVocabRate(payload: {
+    card: VocabDeckCard;
+    rating: VocabRating;
+    index: number;
+  }) {
+    if (payload.rating === 'forgot' || payload.rating === 'fuzzy') markDifficult(payload.card);
+    await persistRating(payload.card, payload.rating);
+  }
+
+  async function handleListRate(payload: { card: VocabDeckCard; rating: VocabRating }) {
+    if (payload.rating === 'forgot' || payload.rating === 'fuzzy') markDifficult(payload.card);
+    const ok = await persistRating(payload.card, payload.rating);
+    if (!ok) return;
+    const key = payload.card.word.toLowerCase();
+    vocabCards = vocabCards.filter((card) => card.word.toLowerCase() !== key);
+  }
+
+  function persistPref(key: string, value: string) {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      // Storage may be unavailable in private/embedded contexts.
+    }
+  }
+
+  function switchMode(next: StudyMode) {
+    if (studyMode === next) return;
+    const remaining = studyMode === 'card'
+      ? vocabCards.slice(Math.min(deckIndex, vocabCards.length))
+      : vocabCards;
+    studyMode = next;
+    persistPref(STUDY_MODE_KEY, next);
+    vocabCards = shuffleOn ? shuffleItems(remaining) : remaining;
+    deckIndex = 0;
+    revealed = null;
+    androidBridge.haptic('selection');
+  }
+
+  function reshuffleRemaining() {
+    if (studyMode === 'card') {
+      const cut = Math.min(deckIndex, vocabCards.length);
+      vocabCards = [...vocabCards.slice(0, cut), ...shuffleItems(vocabCards.slice(cut))];
+    } else {
+      vocabCards = shuffleItems(vocabCards);
+    }
+    revealed = null;
+  }
+
+  function toggleShuffle() {
+    shuffleOn = !shuffleOn;
+    persistPref(SHUFFLE_KEY, shuffleOn ? '1' : '0');
+    if (shuffleOn) reshuffleRemaining();
+    androidBridge.haptic('selection');
+  }
+
+  function openPicker() {
+    pickerOpen = true;
+    androidBridge.haptic('tap');
+  }
+
+  function closePicker() {
+    pickerOpen = false;
+    androidBridge.haptic('selection');
+  }
+
+  function startPicked(cards: VocabDeckCard[]) {
+    pickerOpen = false;
+    resetQueue(cards);
+    androidBridge.haptic('tap');
+  }
+
+  function retryDifficult() {
+    if (difficult.length === 0) return;
+    resetQueue(difficult);
+    androidBridge.haptic('tap');
+  }
+
+  async function handleReveal(card: VocabDeckCard) {
+    const word = card.word;
+    if (Object.hasOwn(extensions, word) || extLoadingWord === word) return;
+    extLoadingWord = word;
+    try {
+      const ext = typeof lookupLearnerExtension === 'function'
+        ? await lookupLearnerExtension(word)
+        : null;
+      extensions = { ...extensions, [word]: ext };
+    } catch {
+      extensions = { ...extensions, [word]: null };
+    } finally {
+      if (extLoadingWord === word) extLoadingWord = null;
+    }
+  }
+
+  function handleSpeak(word: string) {
+    try {
+      void androidBridge.speakEnglish(word, { voiceId: voice, rate: audioRate }).catch(() => {});
+    } catch {
+      // Browser preview without speech synthesis is a silent no-op.
+    }
+  }
+
+  async function reloadVocab() {
+    await Promise.all([refreshVocab(), refreshBooks()]);
+    difficult = [];
+    dueHydrated = false;
+    resetQueue(vocabToday ? buildStudyCards(vocabToday) : []);
+    void hydrateExtras();
+  }
+
+  async function chooseGoal(goal: VocabGoal) {
+    if (goalBusy || typeof chooseVocabGoals !== 'function') return;
+    goalBusy = goal;
+    bookError = '';
+    bookMessage = '';
+    try {
+      await chooseVocabGoals([goal]);
+      await reloadVocab();
+    } catch (error) {
+      bookError = errorText(error, '保存学习目标失败，请重试。');
+    } finally {
+      goalBusy = null;
+    }
+  }
+
+  async function addBookById(bookId: string) {
+    if (bookBusy || typeof addVocabBook !== 'function') return;
+    bookBusy = bookId;
+    bookError = '';
+    bookMessage = '';
+    try {
+      await addVocabBook(bookId);
+      await reloadVocab();
+      const added = catalog.find((item) => item.id === bookId) ?? myBooks.find((item) => item.id === bookId);
+      bookMessage = added ? `已添加《${added.title}》` : '已添加到我的词书';
+    } catch (error) {
+      bookError = errorText(error, '添加词书失败，请重试。');
+    } finally {
+      bookBusy = null;
+    }
+  }
+
+  async function activateBook(bookId: string) {
+    if (bookBusy || typeof setActiveVocabBook !== 'function') return;
+    bookBusy = bookId;
+    bookError = '';
+    bookMessage = '';
+    try {
+      await setActiveVocabBook(bookId);
+      pickerOpen = false;
+      await reloadVocab();
+    } catch (error) {
+      bookError = errorText(error, '切换当前词书失败，请重试。');
+    } finally {
+      bookBusy = null;
+    }
+  }
+
+  async function saveDailyNew() {
+    if (dailyNewSaving) return;
+    const count = Math.round(Number(dailyNew));
+    if (!Number.isSafeInteger(count) || count < 1 || count > DAILY_NEW_MAX) {
+      dailyNewError = `每日新词需为 1–${DAILY_NEW_MAX} 的整数`;
+      return;
+    }
+    if (typeof setVocabDailyNew !== 'function') {
+      dailyNewError = '当前环境暂不支持修改每日新词';
+      return;
+    }
+    dailyNewSaving = true;
+    dailyNewError = '';
+    try {
+      await setVocabDailyNew(count);
+      await reloadVocab();
+      bookMessage = `每日新词已设为 ${count}`;
+    } catch (error) {
+      dailyNewError = errorText(error, '保存每日新词失败，请重试。');
+    } finally {
+      dailyNewSaving = false;
     }
   }
 
@@ -341,10 +562,14 @@
     segment = next;
   }
 
-  // 在精听 / Coach 子页按系统返回键时先回到默认背词页，而不是直接跳出英语空间。
+  // 在精听 / Coach 子页或选词面板按系统返回键时先回到默认背词页，而不是直接跳出英语空间。
   $effect(() => {
-    if (segment === 'vocab') return;
+    if (segment === 'vocab' && !pickerOpen) return;
     return androidBridge.onSystemBack(() => {
+      if (pickerOpen) {
+        pickerOpen = false;
+        return true;
+      }
       selectSegment('vocab');
       return true;
     });
@@ -434,6 +659,10 @@
           </button>
         {/each}
       </div>
+      <button type="button" class="recall-retry m-pressable" data-action="retry-difficult" onclick={retryDifficult}>
+        <Icon name="rotate" size={14} />
+        回背这 {difficult.length} 词
+      </button>
     {:else}
       <p>选「忘了」或「模糊」的词会留在这里，回看不计分。</p>
     {/if}
@@ -523,22 +752,105 @@
     </div>
 
     <details class="book-extras">
-      <summary>其他词书与语音设置状态</summary>
-    {#if vocabToday && vocabToday.otherBooks.length > 0}
+      <summary>词书管理与语音设置状态</summary>
+    {#if bookError}<p class="m-book-error" role="alert">{bookError}</p>{/if}
+    {#if bookMessage}<p class="m-book-notice" role="status">{bookMessage}</p>{/if}
+    {#if myBooks.length > 0}
+      <div class="m-other-books">
+        <p class="m-other-title">我的词书</p>
+        <ul class="m-other-list">
+          {#each myBooks as item (item.id)}
+            <li class="m-other-row">
+              <button
+                type="button"
+                class="m-other-switch m-pressable"
+                class:is-active={item.active}
+                disabled={bookBusy !== null}
+                data-book-switch={item.id}
+                onclick={() => void activateBook(item.id)}
+              >
+                <span class="m-other-name">
+                  <Icon name={item.active ? 'check' : 'bookmark'} size={13} />
+                  {item.title}
+                </span>
+                <span class="m-other-meta">{item.memorizedCount}/{item.wordCount} · {Math.round(item.progress * 100)}%</span>
+              </button>
+            </li>
+          {/each}
+        </ul>
+      </div>
+    {:else if vocabToday && vocabToday.otherBooks.length > 0}
       <div class="m-other-books">
         <p class="m-other-title">我的其他词书</p>
         <ul class="m-other-list">
           {#each vocabToday.otherBooks as other (other.id)}
             <li class="m-other-row">
-              <span class="m-other-name">
-                <Icon name="bookmark" size={13} />
-                {other.title}
-              </span>
-              <span class="m-other-meta">{Math.round(other.progress * 100)}% · 剩 {other.remaining} 词</span>
+              <button
+                type="button"
+                class="m-other-switch m-pressable"
+                disabled={bookBusy !== null}
+                data-book-switch={other.id}
+                onclick={() => void activateBook(other.id)}
+              >
+                <span class="m-other-name">
+                  <Icon name="bookmark" size={13} />
+                  {other.title}
+                </span>
+                <span class="m-other-meta">{Math.round(other.progress * 100)}% · 剩 {other.remaining} 词</span>
+              </button>
             </li>
           {/each}
         </ul>
       </div>
+    {/if}
+
+    {#if catalog.length > 0}
+      <div class="m-other-books">
+        <p class="m-other-title">添加词书</p>
+        <ul class="m-other-list">
+          {#each catalog.filter((item) => !item.added) as item (item.id)}
+            <li class="m-other-row">
+              <span class="m-other-name">
+                <Icon name="library" size={13} />
+                {item.title}
+              </span>
+              <button
+                type="button"
+                class="m-book-add m-pressable"
+                disabled={bookBusy !== null}
+                data-book-add={item.id}
+                onclick={() => void addBookById(item.id)}
+              >{bookBusy === item.id ? '添加中…' : `+ 添加 · ${item.wordCount} 词`}</button>
+            </li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
+
+    {#if book}
+      <form
+        class="m-daily-form"
+        onsubmit={(event) => {
+          event.preventDefault();
+          void saveDailyNew();
+        }}
+      >
+        <label for="mobile-vocab-daily">每日新词</label>
+        <input
+          id="mobile-vocab-daily"
+          type="number"
+          min="1"
+          max={DAILY_NEW_MAX}
+          step="1"
+          inputmode="numeric"
+          bind:value={dailyNew}
+          disabled={dailyNewSaving}
+        />
+        <button type="submit" class="m-book-add m-pressable" disabled={dailyNewSaving}>
+          {dailyNewSaving ? '保存中…' : '保存'}
+        </button>
+      </form>
+      {#if dailyNewError}<p class="m-book-error" role="alert">{dailyNewError}</p>{/if}
     {/if}
 
     <div class="m-engine-strip" aria-label="离线语音与测评状态">
@@ -603,23 +915,153 @@
     <div class="m-english-main">
       {#if segment === 'vocab'}
         <section class="m-vocab-stage m-form-measure" data-english-panel="vocab">
+          {#if pickerOpen}
+            <MobileVocabPicker book={book} mode={studyMode} onStart={startPicked} onClose={closePicker} onSpeak={handleSpeak} />
+          {:else}
           <div class="m-vocab-deck-shell">
-            {#if loading && vocabCards.length === 0}
+            {#if loading && !vocabToday}
               <div class="m-english-loading m-card" role="status">
                 <span class="m-loading-orb" aria-hidden="true">
                   <Icon name="words" size={22} />
                 </span>
                 <p>正在整理今天的词单…</p>
               </div>
+            {:else if !book && !loading}
+              <div class="m-vocab-onboarding m-card" data-vocab-onboarding="true">
+                <h2 class="m-onboard-title">选择你的背词目标</h2>
+                <p class="m-onboard-desc">
+                  {#if goalState.onboarded && goalState.goals.length > 0}
+                    当前目标：{goalState.goals.map((goal) => GOAL_LABELS[goal] ?? goal).join('、')}。选择新的目标会加入对应词书，已背的词不会丢失。
+                  {:else}
+                    选一个主要用途，自动加入与电脑端相同的词书，按真题考频或词频顺序背词。
+                  {/if}
+                </p>
+                {#if bookError}<p class="m-book-error" role="alert">{bookError}</p>{/if}
+                <div class="goal-grid">
+                  {#each GOAL_OPTIONS as option (option.id)}
+                    {@const books = catalog.filter((item) => item.goal === option.id)}
+                    <button
+                      type="button"
+                      class="goal-card m-pressable"
+                      data-goal={option.id}
+                      disabled={goalBusy !== null}
+                      onclick={() => void chooseGoal(option.id)}
+                    >
+                      <span class="goal-head">
+                        <strong>{option.label}</strong>
+                        <span>{option.en}</span>
+                      </span>
+                      <span class="goal-desc">{option.desc}</span>
+                      <span class="goal-meta">
+                        {#if books.length > 0}
+                          {books.length} 本词书 · {books.reduce((sum, item) => sum + item.wordCount, 0)} 词
+                        {:else}
+                          点击添加对应词书
+                        {/if}
+                      </span>
+                      <span class="goal-cta">{goalBusy === option.id ? '正在添加…' : '选择并开始背'}</span>
+                    </button>
+                  {/each}
+                </div>
+                {#if catalog.length > 0}
+                  <div class="m-onboard-catalog">
+                    <p class="m-other-title">或者直接添加单本词书</p>
+                    <ul class="m-other-list">
+                      {#each catalog as item (item.id)}
+                        <li class="m-other-row">
+                          <span class="m-other-name">
+                            <Icon name="library" size={13} />
+                            {item.title}
+                          </span>
+                          <button
+                            type="button"
+                            class="m-book-add m-pressable"
+                            disabled={bookBusy !== null || item.added}
+                            data-book-add={item.id}
+                            onclick={() => void addBookById(item.id)}
+                          >{item.added ? '已添加' : bookBusy === item.id ? '添加中…' : `+ 添加 · ${item.wordCount} 词`}</button>
+                        </li>
+                      {/each}
+                    </ul>
+                  </div>
+                {/if}
+              </div>
             {:else}
-              <MobileVocabDeck
-                cards={vocabCards}
-                bind:index={deckIndex}
-                bookTitle={book?.title ?? '今日背词'}
-                embedded={true}
-                numericRatingKeys={true}
-                onRate={handleVocabRate}
-              />
+              <div class="m-vocab-toolbar" data-vocab-toolbar="true">
+                <div class="m-vocab-mode" role="group" aria-label="背诵形式">
+                  <button
+                    type="button"
+                    class="m-vocab-tool m-pressable"
+                    class:is-active={studyMode === 'card'}
+                    aria-pressed={studyMode === 'card'}
+                    data-study-mode="card"
+                    onclick={() => switchMode('card')}
+                  >
+                    <Icon name="review" size={15} />
+                    卡片
+                  </button>
+                  <button
+                    type="button"
+                    class="m-vocab-tool m-pressable"
+                    class:is-active={studyMode === 'list'}
+                    aria-pressed={studyMode === 'list'}
+                    data-study-mode="list"
+                    onclick={() => switchMode('list')}
+                  >
+                    <Icon name="columns" size={15} />
+                    列表
+                  </button>
+                </div>
+                <div class="m-vocab-tools" role="group" aria-label="背词工具">
+                  <button
+                    type="button"
+                    class="m-vocab-tool m-pressable"
+                    class:is-active={shuffleOn}
+                    aria-pressed={shuffleOn}
+                    data-action="vocab-shuffle"
+                    title="随机打乱剩余单词顺序"
+                    onclick={toggleShuffle}
+                  >
+                    <Icon name="rotate" size={15} />
+                    随机
+                  </button>
+                  <button
+                    type="button"
+                    class="m-vocab-tool m-pressable"
+                    data-action="vocab-pick"
+                    onclick={openPicker}
+                  >
+                    <Icon name="search" size={15} />
+                    选词
+                  </button>
+                </div>
+              </div>
+
+              {#if studyMode === 'list'}
+                <MobileVocabListStudy
+                  cards={vocabCards}
+                  bookTitle={book?.title ?? '今日背词'}
+                  extensions={extensions}
+                  extLoadingWord={extLoadingWord}
+                  onReveal={handleReveal}
+                  onSpeak={handleSpeak}
+                  onRate={handleListRate}
+                  onBackToCard={() => switchMode('card')}
+                />
+              {:else}
+                <MobileVocabDeck
+                  cards={vocabCards}
+                  bind:index={deckIndex}
+                  bookTitle={book?.title ?? '今日背词'}
+                  embedded={true}
+                  numericRatingKeys={true}
+                  extensions={extensions}
+                  extLoadingWord={extLoadingWord}
+                  onReveal={handleReveal}
+                  onSpeak={handleSpeak}
+                  onRate={handleVocabRate}
+                />
+              {/if}
             {/if}
 
             <div class="m-vocab-actions">
@@ -634,6 +1076,7 @@
               </button>
             </div>
           </div>
+          {/if}
           {#if !isLandscape}
             {#if formFactor !== 'phone'}{@render recallList()}{/if}
             {@render vocabSummary()}
@@ -1573,6 +2016,257 @@
   }
   .recall button[aria-expanded='true'] { background: var(--m-accent-wash); border-radius: 8px; }
   .sense { flex-basis: 100%; color: var(--m-ink); font-weight: 400; }
+  .recall-retry {
+    width: 100%;
+    min-height: 44px;
+    margin-top: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: var(--m-hairline) solid var(--m-rule);
+    border-radius: var(--m-radius-pill);
+    background: var(--m-surface);
+    color: var(--m-primary);
+    font: inherit;
+    font-size: var(--m-type-meta);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .m-vocab-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .m-vocab-mode {
+    display: inline-flex;
+    gap: 8px;
+    padding: 8px;
+    border: var(--m-hairline) solid var(--m-rule);
+    border-radius: var(--m-radius-pill);
+    background: var(--m-surface-soft);
+  }
+
+  .m-vocab-tools {
+    display: inline-flex;
+    gap: 8px;
+  }
+
+  .m-vocab-tool {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 16px;
+    border: var(--m-hairline) solid var(--m-rule);
+    border-radius: var(--m-radius-pill);
+    background: var(--m-surface);
+    color: var(--m-ink-2);
+    font: inherit;
+    font-size: var(--m-type-meta);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .m-vocab-mode .m-vocab-tool {
+    padding: 0 16px;
+    border: none;
+    background: transparent;
+  }
+
+  .m-vocab-mode .m-vocab-tool.is-active {
+    background: var(--m-surface);
+    color: var(--m-primary);
+    box-shadow: var(--m-card-shadow);
+  }
+
+  .m-vocab-tools .m-vocab-tool.is-active {
+    border-color: transparent;
+    background: var(--m-accent-wash);
+    color: var(--m-primary);
+  }
+
+  .m-vocab-onboarding {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: var(--card-inset);
+    border-radius: var(--m-radius-md);
+  }
+
+  .m-onboard-title {
+    margin: 0;
+    color: var(--m-ink);
+    font-size: var(--m-type-title);
+    font-weight: 600;
+  }
+
+  .m-onboard-desc {
+    margin: 0;
+    color: var(--m-ink-2);
+    font-size: var(--m-type-meta);
+    line-height: 1.55;
+  }
+
+  .goal-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 8px;
+  }
+
+  .goal-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+    padding: 16px;
+    border: var(--m-hairline) solid var(--m-rule);
+    border-radius: var(--m-radius-md);
+    background: var(--m-surface);
+    color: var(--m-ink);
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .goal-card:disabled {
+    opacity: 0.6;
+  }
+
+  .goal-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .goal-head strong {
+    font-family: var(--m-font-serif);
+    font-size: var(--m-type-title);
+    font-weight: 600;
+    color: var(--m-primary);
+  }
+
+  .goal-head span,
+  .goal-meta {
+    color: var(--m-ink-3);
+    font-size: var(--m-type-meta);
+  }
+
+  .goal-desc {
+    color: var(--m-ink-2);
+    font-size: var(--m-type-meta);
+    line-height: 1.5;
+  }
+
+  .goal-cta {
+    color: var(--m-primary);
+    font-size: var(--m-type-meta);
+    font-weight: 600;
+  }
+
+  .m-onboard-catalog {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .m-book-error,
+  .m-book-notice {
+    margin: 0;
+    padding: 8px;
+    border-radius: var(--m-radius-sm);
+    font-size: var(--m-type-meta);
+    line-height: 1.5;
+  }
+
+  .m-book-error {
+    background: var(--m-danger-wash);
+    color: var(--m-danger);
+  }
+
+  .m-book-notice {
+    background: var(--m-success-wash);
+    color: var(--m-success);
+  }
+
+  .m-other-switch {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 8px;
+    border: var(--m-hairline) solid var(--m-rule);
+    border-radius: var(--m-radius-sm);
+    background: var(--m-surface);
+    color: var(--m-ink);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .m-other-switch.is-active {
+    border-color: transparent;
+    background: var(--m-accent-wash);
+    color: var(--m-primary);
+  }
+
+  .m-other-switch:disabled {
+    opacity: 0.6;
+  }
+
+  .m-book-add {
+    flex-shrink: 0;
+    min-height: 44px;
+    padding: 0 16px;
+    border: var(--m-hairline) solid var(--m-rule);
+    border-radius: var(--m-radius-pill);
+    background: var(--m-surface);
+    color: var(--m-primary);
+    font: inherit;
+    font-size: var(--m-type-meta);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .m-book-add:disabled {
+    opacity: 0.55;
+  }
+
+  .m-daily-form {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    color: var(--m-ink-2);
+    font-size: var(--m-type-meta);
+  }
+
+  .m-daily-form label {
+    font-weight: 600;
+  }
+
+  .m-daily-form input {
+    width: 72px;
+    min-height: 44px;
+    padding: 0 8px;
+    border: var(--m-hairline) solid var(--m-rule);
+    border-radius: var(--m-radius-sm);
+    background: var(--m-surface);
+    color: var(--m-ink);
+    font: inherit;
+    font-size: var(--m-type-body);
+    text-align: center;
+  }
 
   .m-side-pane {
     min-width: 0;

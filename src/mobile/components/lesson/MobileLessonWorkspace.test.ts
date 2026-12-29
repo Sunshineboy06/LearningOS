@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { flushSync, mount, tick, unmount, type ComponentProps } from 'svelte';
+import { flushSync, mount, unmount, type ComponentProps } from 'svelte';
 import MobileLessonWorkspace from './MobileLessonWorkspace.svelte';
 import {
   formatLessonTime,
@@ -95,7 +95,7 @@ afterEach(() => {
 describe('MobileLessonWorkspace 双端分工', () => {
   it('平板无转写时可以独立记下问题，不生成伪转写', () => {
     const onAnchor = vi.fn();
-    const { target } = mountWorkspace({ formFactor: 'tablet-landscape', segments: [], onAnchor });
+    const { target } = mountWorkspace({ formFactor: 'tablet-portrait', segments: [], onAnchor });
     const note = target.querySelector<HTMLInputElement>('[data-lesson-note]')!;
     expect(button(target, '[data-save-note]').disabled).toBe(true);
     note.value = '为什么要先固定 ε？';
@@ -108,7 +108,7 @@ describe('MobileLessonWorkspace 双端分工', () => {
   });
 
   it('平板筛选标记后能回到完整转写', () => {
-    const { target } = mountWorkspace({ formFactor: 'tablet-landscape', anchors: [
+    const { target } = mountWorkspace({ formFactor: 'tablet-portrait', anchors: [
       { id: 'one', tag: 'confused', timeMs: 42000, segmentId: 'seg-2' }
     ] });
     click(button(target, '[data-stream="marks"]'));
@@ -138,14 +138,23 @@ describe('MobileLessonWorkspace 双端分工', () => {
     expect(target.querySelector('.mlw-split .mlw-material-pane')).not.toBeNull();
     expect(target.querySelector('.mlw-side-pane .mlt')).not.toBeNull();
     expect(target.querySelector('.mlw-side-pane .mlt')?.classList.contains('is-compact')).toBe(true);
+    expect(target.querySelector('.mlw-side-pane .mlt-seg')).not.toBeNull();
+    expect(target.querySelector('.mlw-side-pane .mlw-stream')).toBeNull();
+    expect(target.querySelector('.mlw-rail-tools')).toBeNull();
+    expect(target.querySelector('.mlw-rail-tool')).toBeNull();
+    expect(target.querySelector('.mlw-note')).toBeNull();
+    expect(target.querySelector('[data-region="lesson-lookup"]')).toBeNull();
+    expect(target.querySelector('[data-region="lesson-ice"]')).toBeNull();
     expect(target.querySelector('.mlw-main')).toBeNull();
     expect(target.querySelector('.mlw-recorder-dock')).toBeNull();
 
     const recorder = target.querySelector('[data-region="lesson-recorder"]');
-    expect(recorder?.querySelector('[data-action="cycle-channel"]')).not.toBeNull();
+    expect(recorder?.querySelector('[data-action="cycle-channel"]')?.textContent).toContain('本地引擎');
     expect(recorder?.querySelector('[data-action="toggle-pause"]')?.textContent).toContain('暂停录音');
-    expect(recorder?.querySelector('[data-action="capture-photo"]')?.textContent).toContain('拍照');
+    expect(recorder?.querySelector('[data-action="capture-photo"]')?.getAttribute('aria-label')).toBe('拍照');
+    expect(recorder?.querySelector('[data-action="capture-photo"]')?.textContent?.trim()).toBe('');
     expect(recorder?.querySelector('[data-action="end-class"]')?.textContent).toContain('下课');
+    expect(recorder?.querySelectorAll('.mcr-anchor')).toHaveLength(0);
     click(recorder!.querySelector('[data-action="capture-photo"]'));
     expect(target.querySelectorAll('.mlt .mlt-photo').length).toBe(1);
 
@@ -329,14 +338,14 @@ describe('转写通道、滚动锁定与本地概览整理', () => {
     const onChannelChange = vi.fn();
     const { target } = mountWorkspace({ formFactor: 'phone', onChannelChange });
     const cycle = button(target, '[data-action="cycle-channel"]');
-    expect(cycle.textContent).toContain('免费接口');
+    expect(cycle.textContent).toContain('本地引擎');
     click(cycle);
-    expect(cycle.textContent).toContain('电脑代算');
+    expect(cycle.textContent).toContain('电脑远端');
     expect(onChannelChange).toHaveBeenLastCalledWith('companion');
     click(cycle);
-    expect(cycle.textContent).toContain('超省电纯录音');
+    expect(cycle.textContent).toContain('仅存录音');
     click(cycle);
-    expect(cycle.textContent).toContain('免费接口');
+    expect(cycle.textContent).toContain('本地引擎');
     expect(onChannelChange).toHaveBeenLastCalledWith('free-api');
     expect(haptics.filter((item) => item === 'selection').length).toBe(3);
   });
@@ -395,12 +404,11 @@ describe('转写通道、滚动锁定与本地概览整理', () => {
   });
 });
 
-describe('平板课堂工作台：看课件、记笔记、查词与问 Ice', () => {
-  it('轻点课件单词在右栏展开查词，可勾选笔记类型并带上原文问 Ice', async () => {
+describe('平板课堂工作台：看课件与直接转写', () => {
+  it('右栏直接展示转写，课件点词用浮卡查词、朗读、生词本与问 Ice', async () => {
     const onAskIce = vi.fn();
     const onSpeakWord = vi.fn();
     const onToggleVocab = vi.fn();
-    const onAnchor = vi.fn();
     const { target } = mountWorkspace({
       formFactor: 'tablet-landscape',
       savedWords: [],
@@ -411,74 +419,53 @@ describe('平板课堂工作台：看课件、记笔记、查词与问 Ice', () 
       }),
       onSpeakWord,
       onToggleVocab,
-      onAnchor,
       onAskIce
     });
     await vi.waitFor(() => expect(target.querySelectorAll('.mlw-word').length).toBeGreaterThan(0));
+
+    const side = target.querySelector('[data-region="side-transcript"]')!;
+    expect(side.querySelectorAll('.mlt-seg')).toHaveLength(3);
+    expect(side.querySelector('.mlt-seg')?.textContent).toContain('今天我们讲极限');
 
     const word = Array.from(target.querySelectorAll<HTMLButtonElement>('.mlw-word')).find(
       (node) => node.textContent === 'resilient'
     )!;
     click(word);
-    expect(target.querySelector('[data-region="lesson-lookup"]')?.textContent).toContain('有韧性的');
-    expect(target.querySelector('[data-lookup-word="resilient"]')?.textContent).toContain(
-      '/rɪˈzɪliənt/'
-    );
+    const popover = target.querySelector('.m-word-popover');
+    expect(popover).not.toBeNull();
+    expect(popover?.textContent).toContain('有韧性的');
+    expect(popover?.textContent).toContain('/rɪˈzɪliənt/');
     expect(target.querySelector('.mlw-word.is-selected')?.textContent).toBe('resilient');
+    expect(side.querySelectorAll('.mlt-seg')).toHaveLength(3);
 
-    click(button(target, '[data-action="speak-lookup-word"]'));
+    click(popover!.querySelector('[aria-label="朗读 resilient"]'));
     expect(onSpeakWord).toHaveBeenCalledWith('resilient');
 
-    click(button(target, '[data-action="save-lookup-word"]'));
+    click(popover!.querySelector('.m-word-action'));
     expect(onToggleVocab).toHaveBeenCalledWith('resilient', true);
-    expect(button(target, '[data-action="save-lookup-word"]').textContent).toContain('已在生词本');
+    expect(popover!.textContent).toContain('已在生词本');
 
-    click(button(target, '[data-action="ask-ice-word"]'));
+    click(popover!.querySelector('[aria-label="向 Ice 提问：resilient"]'));
     expect(onAskIce).toHaveBeenCalledTimes(1);
     expect(onAskIce.mock.calls[0][0].label).toBe('查词：resilient');
     expect(onAskIce.mock.calls[0][0].prompt).toContain('resilient');
     expect(onAskIce.mock.calls[0][0].prompt).toContain('Continuous functions');
-
-    click(button(target, '[data-stream="all"]'));
-    click(button(target, '[data-note-tag="important"]'));
-    const note = target.querySelector<HTMLInputElement>('[data-lesson-note]')!;
-    note.value = '定理成立需要连续';
-    note.dispatchEvent(new Event('input'));
-    flushSync();
-    click(button(target, '[data-save-note]'));
-    expect(onAnchor).toHaveBeenLastCalledWith(
-      'important',
-      expect.objectContaining({ text: '定理成立需要连续' })
-    );
-    click(button(target, '[data-ask-ice-anchor]'));
-    expect(onAskIce).toHaveBeenCalledTimes(2);
-    expect(onAskIce.mock.calls[1][0].label).toContain('课堂');
-    expect(onAskIce.mock.calls[1][0].prompt).toContain('定理成立需要连续');
   });
 
-  it('右栏可直接输入单词查词，空输入不提交', async () => {
+  it('转写流可直接点段落标记，问 Ice 走顶部入口，无需切换标签或笔记条', () => {
     const onAskIce = vi.fn();
-    const { target } = mountWorkspace({
-      formFactor: 'tablet-landscape',
-      resolveLookup: (word: string) => ({ word, definition: '连续的' }),
-      onAskIce
-    });
-    click(button(target, '[data-action="open-lookup"]'));
-    const submit = button(target, '[data-lesson-lookup-submit]');
-    expect(submit.disabled).toBe(true);
-    const input = target.querySelector<HTMLInputElement>('[data-lesson-lookup-input]')!;
-    input.value = 'continuous';
-    input.dispatchEvent(new Event('input'));
-    flushSync();
-    expect(submit.disabled).toBe(false);
-    target.querySelector('form.mlw-lookup-form')!.dispatchEvent(
-      new Event('submit', { bubbles: true, cancelable: true })
+    const { target } = mountWorkspace({ formFactor: 'tablet-landscape', onAskIce });
+    click(target.querySelector('.mlt-seg[data-segment-id="seg-2"] .mlt-seg-btn'));
+    click(target.querySelector('.mlt-seg[data-segment-id="seg-2"] [data-tag="important"]'));
+    expect(
+      target.querySelector('.mlt-seg[data-segment-id="seg-2"]')?.classList.contains('is-marked')
+    ).toBe(true);
+    expect(target.querySelector('.mlt-seg[data-segment-id="seg-2"]')?.getAttribute('data-mark')).toBe(
+      'important'
     );
-    flushSync();
-    await tick();
-    expect(target.querySelector('[data-lookup-word="continuous"]')?.textContent).toContain('连续的');
-    click(button(target, '[data-action="ask-ice-word"]'));
-    expect(onAskIce.mock.calls[0][0].prompt).toContain('continuous');
+    click(button(target, '[data-action="ask-ice-class"]'));
+    expect(onAskIce).toHaveBeenCalledTimes(1);
+    expect(onAskIce.mock.calls[0][0].label).toBe('课堂 · 高等数学 · 第 12 讲');
   });
 
   it('平板未打开资料时顶部「问 Ice」交回全景 Ice 抽屉', () => {

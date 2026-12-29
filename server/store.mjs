@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { randomBytes } from 'node:crypto';
 import { inside, requireValid } from './files.mjs';
 import { notePath, scanNotes } from './knowledge.mjs';
 import { isExcludedAndroidArticle, isSyncableMetadataKey, mergeReadingCountRecords, mergeWordRecords } from './companion.mjs';
@@ -41,7 +42,14 @@ CREATE TABLE IF NOT EXISTS paired_devices(
   scopes TEXT NOT NULL,
   created_at INTEGER NOT NULL,
   last_seen_at INTEGER NOT NULL,
-  revoked_at INTEGER
+  revoked_at INTEGER,
+  last_sync_at INTEGER,
+  last_pull_at INTEGER,
+  last_push_at INTEGER,
+  last_pushed_rows INTEGER,
+  last_pulled_rows INTEGER,
+  last_conflicts INTEGER,
+  last_sync_ms INTEGER
 );
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY,value TEXT);
 INSERT OR IGNORE INTO meta VALUES ('schema','1');
@@ -53,6 +61,7 @@ export class Store {
     this.db = new DatabaseSync(inside(root,'database/learning.db'));
     try {
       this.db.exec(schema);
+      this.ensurePairedDeviceColumns();
       this.db.prepare('ATTACH DATABASE ? AS search').run(inside(root,'database/search.db'));
       const rebuild = !this.db.prepare("SELECT 1 FROM search.sqlite_master WHERE name='docs'").get();
       this.db.exec("CREATE VIRTUAL TABLE IF NOT EXISTS search.docs USING fts5(tbl UNINDEXED,id UNINDEXED,title,body,tokenize='trigram')");
@@ -69,8 +78,29 @@ export class Store {
     try { const result = fn(); this.db.exec('COMMIT'); return result; }
     catch (error) { this.db.exec('ROLLBACK'); throw error; }
   }
+  ensurePairedDeviceColumns() {
+    const existing = new Set(this.db.prepare('PRAGMA table_info(paired_devices)').all().map(c => c.name));
+    const columns = [
+      ['last_sync_at', 'INTEGER'], ['last_pull_at', 'INTEGER'], ['last_push_at', 'INTEGER'],
+      ['last_pushed_rows', 'INTEGER'], ['last_pulled_rows', 'INTEGER'],
+      ['last_conflicts', 'INTEGER'], ['last_sync_ms', 'INTEGER']
+    ];
+    for (const [name, type] of columns) {
+      if (!existing.has(name)) this.db.exec(`ALTER TABLE paired_devices ADD COLUMN ${name} ${type}`);
+    }
+  }
   meta(key) { return this.db.prepare('SELECT value FROM meta WHERE key=?').get(key)?.value; }
   setMeta(key,value) { this.db.prepare('INSERT OR REPLACE INTO meta VALUES (?,?)').run(key,String(value)); }
+  /** Dataset generation id: changes whenever the database is recreated/restored. */
+  dataEpoch() {
+    let epoch = this.meta('dataEpoch');
+    if (!epoch) {
+      epoch = 'lo_ep_' + randomBytes(8).toString('hex');
+      this.setMeta('dataEpoch', epoch);
+    }
+    return epoch;
+  }
+  revision() { return Number(this.meta('revision') ?? 0); }
   row(tbl,id) {
     if (!id) return;
     const r = this.db.prepare('SELECT json FROM records WHERE tbl=? AND id=?').get(tbl,id);
@@ -132,7 +162,34 @@ export class Store {
   }
   findPairedDeviceByHash(tokenHash) {
     const row = this.db.prepare('SELECT * FROM paired_devices WHERE token_hash=?').get(tokenHash);
-    if (!row) return null;
+    return row ? this.pairedDeviceView(row) : null;
+  }
+  touchPairedDevice(deviceId, sync = null) {
+    const now = Date.now();
+    if (!sync) {
+      this.db.prepare('UPDATE paired_devices SET last_seen_at=? WHERE device_id=?').run(now, deviceId);
+      return;
+    }
+    if (sync.kind === 'pull') {
+      this.db.prepare(`UPDATE paired_devices SET last_seen_at=?, last_sync_at=?, last_pull_at=?,
+        last_pulled_rows=COALESCE(?, last_pulled_rows) WHERE device_id=?`)
+        .run(now, now, now, Number.isSafeInteger(sync.rows) ? sync.rows : null, deviceId);
+    } else if (sync.kind === 'push') {
+      this.db.prepare(`UPDATE paired_devices SET last_seen_at=?, last_sync_at=?, last_push_at=?,
+        last_pushed_rows=COALESCE(?, last_pushed_rows) WHERE device_id=?`)
+        .run(now, now, now, Number.isSafeInteger(sync.rows) ? sync.rows : null, deviceId);
+    } else if (sync.kind === 'report') {
+      const report = sync.report ?? {};
+      const int = (v, fallback = null) => Number.isSafeInteger(v) && v >= 0 ? v : fallback;
+      this.db.prepare(`UPDATE paired_devices SET last_seen_at=?, last_sync_at=?,
+        last_pulled_rows=COALESCE(?, last_pulled_rows),
+        last_pushed_rows=COALESCE(?, last_pushed_rows),
+        last_conflicts=COALESCE(?, last_conflicts),
+        last_sync_ms=COALESCE(?, last_sync_ms) WHERE device_id=?`)
+        .run(now, now, int(report.pulledRows), int(report.pushedRows), int(report.conflicts), int(report.durationMs), deviceId);
+    }
+  }
+  pairedDeviceView(row) {
     return {
       deviceId: row.device_id,
       deviceName: row.device_name,
@@ -140,29 +197,30 @@ export class Store {
       scopes: JSON.parse(row.scopes),
       createdAt: row.created_at,
       lastSeenAt: row.last_seen_at,
-      revokedAt: row.revoked_at
+      revokedAt: row.revoked_at,
+      lastSyncAt: row.last_sync_at ?? null,
+      lastPullAt: row.last_pull_at ?? null,
+      lastPushAt: row.last_push_at ?? null,
+      lastPushedRows: row.last_pushed_rows ?? null,
+      lastPulledRows: row.last_pulled_rows ?? null,
+      lastConflicts: row.last_conflicts ?? null,
+      lastSyncMs: row.last_sync_ms ?? null
     };
   }
-  touchPairedDevice(deviceId) {
-    this.db.prepare('UPDATE paired_devices SET last_seen_at=? WHERE device_id=?').run(Date.now(), deviceId);
-  }
   listPairedDevices() {
-    return this.db.prepare('SELECT device_id, device_name, platform, scopes, created_at, last_seen_at, revoked_at FROM paired_devices ORDER BY created_at DESC').all()
-      .map(row => ({
-        deviceId: row.device_id,
-        deviceName: row.device_name,
-        platform: row.platform,
-        scopes: JSON.parse(row.scopes),
-        createdAt: row.created_at,
-        lastSeenAt: row.last_seen_at,
-        revokedAt: row.revoked_at
-      }));
+    return this.db.prepare(`SELECT device_id, device_name, platform, scopes, created_at, last_seen_at, revoked_at,
+      last_sync_at, last_pull_at, last_push_at, last_pushed_rows, last_pulled_rows, last_conflicts, last_sync_ms
+      FROM paired_devices ORDER BY created_at DESC`).all().map(row => this.pairedDeviceView(row));
   }
   revokePairedDevice(deviceId) {
     const res = this.db.prepare('UPDATE paired_devices SET revoked_at=? WHERE device_id=? AND revoked_at IS NULL').run(Date.now(), deviceId);
     return res.changes > 0;
   }
   write(tbl,id,row,time) {
+    return this.writeStatus(tbl,id,row,time) === 'written';
+  }
+  /** Returns 'written' | 'unchanged' | 'stale' (stale = existing record is newer and won LWW). */
+  writeStatus(tbl,id,row,time) {
     const prev = this.db.prepare('SELECT * FROM records WHERE tbl=? AND id=?').get(tbl,id);
     const last = prev ?? this.db.prepare('SELECT changed_at FROM removals WHERE tbl=? AND id=?').get(tbl,id);
     requireValid(Number.isSafeInteger(time) && time >= 0,'更新时间无效');
@@ -181,8 +239,8 @@ export class Store {
       merged = true;
     }
     const json = nextRow && JSON.stringify(nextRow);
-    if (last && !merged && (effectiveTime < last.changed_at || (effectiveTime === last.changed_at && !prev && nextRow))) return false;
-    if (prev && json === prev.json && effectiveTime === prev.changed_at) return false;
+    if (last && !merged && (effectiveTime < last.changed_at || (effectiveTime === last.changed_at && !prev && nextRow))) return 'stale';
+    if (prev && json === prev.json && effectiveTime === prev.changed_at) return 'unchanged';
     if (tbl === 'objects' && nextRow) requireValid(nextRow.blob?.$blob === nextRow.sha256,'附件引用无效');
     if (tbl === 'materialBlobs' && nextRow) requireValid(nextRow.data?.$blob,'附件引用无效');
     if (nextRow && tbl === 'knowledgeNotes' && nextRow.layer !== 'raw' && nextRow.deletedAt == null) {
@@ -205,24 +263,29 @@ export class Store {
       this.db.prepare('INSERT OR REPLACE INTO removals VALUES (?,?,?,?)').run(tbl,id,revision,effectiveTime);
     }
     this.index(tbl,id,nextRow);
-    return true;
+    return 'written';
   }
   upsert(tbl,rows,mirror = true) {
     requireValid(Array.isArray(rows),'需要记录数组');
-    const written = this.transaction(() => {
-      let n = 0;
+    const result = this.transaction(() => {
+      let written = 0;
+      let unchanged = 0;
+      let stale = 0;
       for (const item of rows) {
         const wrapped = item?.record !== undefined;
         const r = wrapped ? item.record : item;
         requireValid(r && typeof r === 'object' && !Array.isArray(r));
         const id = rowId(tbl,r);
         const time = (wrapped ? item.changedAt : undefined) ?? r.updatedAt ?? r.deletedAt ?? r.createdAt ?? Date.now();
-        if (this.write(tbl,id,r,time)) n++;
+        const status = this.writeStatus(tbl,id,r,time);
+        if (status === 'written') written++;
+        else if (status === 'unchanged') unchanged++;
+        else stale++;
       }
-      return n;
+      return { written, unchanged, stale, skipped: unchanged + stale };
     });
     if (mirror && tbl === 'knowledgeNotes') scanNotes(this,true);
-    return { written };
+    return result;
   }
   page(tbl,since,limit,{ scope } = {}) {
     const data = this.db.prepare(`SELECT id,json,updated_at,changed_at FROM records WHERE tbl=? AND updated_at>?

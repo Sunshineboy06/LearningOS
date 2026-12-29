@@ -32,7 +32,8 @@ const ALLOWED_GLASS_FILES = new Set([
   'components/IceFloatingOrb.svelte',
   'components/MobileToast.svelte',
   'components/ice/MobileVoicePromptBar.svelte',
-  'components/reader/MobileReaderShell.svelte'
+  'components/reader/MobileReaderShell.svelte',
+  'components/reader/MobileSplitReader.svelte'
 ]);
 
 /** 悬浮对话卡属于独立浮层，允许直接使用高斯模糊；滚动卡片区与列表一律禁止。 */

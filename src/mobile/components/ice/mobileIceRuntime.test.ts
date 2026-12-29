@@ -15,16 +15,46 @@ import {
   type MobileIceRuntimeDeps
 } from './mobileIceRuntime';
 import { clearCompanionCapabilitiesCache } from '../../bridge/companionCapabilities';
+import { groupChatHistory as actualGroupChatHistory } from '../../../lib/chat-history';
 import MobileIceDrawerContent from './MobileIceDrawerContent.svelte';
+import { MOBILE_CHAT_SESSION_STORAGE_KEY } from './mobileChatHistory';
 
 const libApi = vi.hoisted(() => ({
   aiConfigured: vi.fn(),
   getAiSettings: vi.fn(),
   streamComplete: vi.fn(),
-  getCompanionConfig: vi.fn()
+  getCompanionConfig: vi.fn(),
+  createChatSession: vi.fn(),
+  saveChatTurn: vi.fn(),
+  listChatSessions: vi.fn(),
+  listChatFolders: vi.fn(),
+  listSpaces: vi.fn(),
+  getChatSession: vi.fn(),
+  listChatMessages: vi.fn(),
+  deleteChatSession: vi.fn(),
+  groupChatHistory: vi.fn()
 }));
 
 vi.mock('../../../lib', () => libApi);
+
+function resetLibApi() {
+  libApi.aiConfigured.mockReset();
+  libApi.getAiSettings.mockReset();
+  libApi.streamComplete.mockReset();
+  libApi.getCompanionConfig.mockReset();
+  libApi.getCompanionConfig.mockReturnValue(null);
+  libApi.createChatSession.mockReset().mockResolvedValue({ id: 'mobile-session-default' });
+  libApi.saveChatTurn.mockReset().mockResolvedValue(undefined);
+  libApi.listChatSessions.mockReset().mockResolvedValue([]);
+  libApi.listChatFolders.mockReset().mockResolvedValue([]);
+  libApi.listSpaces.mockReset().mockResolvedValue([]);
+  libApi.getChatSession.mockReset().mockResolvedValue(undefined);
+  libApi.listChatMessages.mockReset().mockResolvedValue([]);
+  libApi.deleteChatSession.mockReset().mockResolvedValue(undefined);
+  libApi.groupChatHistory
+    .mockReset()
+    .mockImplementation((sessions: any, options: any) => actualGroupChatHistory(sessions, options));
+}
 
 const SETTINGS = {
   baseUrl: 'https://api.example.com/v1',
@@ -64,10 +94,8 @@ describe('createMobileIceRuntime', () => {
   let moods: IceOrbMood[];
 
   beforeEach(() => {
-    libApi.aiConfigured.mockReset();
-    libApi.getAiSettings.mockReset();
-    libApi.streamComplete.mockReset();
-    libApi.getCompanionConfig.mockReset();
+    resetLibApi();
+    localStorage.clear();
     clearCompanionCapabilitiesCache();
     hapticSpy = vi.spyOn(androidBridge, 'haptic').mockImplementation(() => {});
     moods = [];
@@ -261,13 +289,19 @@ describe('createMobileIceRuntime', () => {
       'data: [DONE]',
       ''
     ].join('\n');
-    const fetchImpl = vi.fn(
-      async () =>
-        new Response(sse, {
+    const fetchImpl = vi.fn(async (input: unknown) => {
+      const url = String(input);
+      if (url.endsWith('/api/v1/companion/capabilities')) {
+        return new Response(JSON.stringify({ ok: true, aiChat: false }), {
           status: 200,
-          headers: { 'Content-Type': 'text/event-stream' }
-        })
-    );
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+      return new Response(sse, {
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' }
+      });
+    });
     const rt = createMobileIceRuntime({
       deps: baseDeps({
         streamComplete,
@@ -280,8 +314,12 @@ describe('createMobileIceRuntime', () => {
     await rt.send('打个招呼');
 
     expect(streamComplete).toHaveBeenCalledTimes(1);
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    const forwardCall = fetchImpl.mock.calls.find((call) =>
+      String(call[0]).endsWith(COMPANION_AI_FORWARD_PATH)
+    );
+    expect(forwardCall).toBeTruthy();
+    const [url, init] = forwardCall as unknown as [string, RequestInit];
     expect(url).toBe(`http://192.168.1.20:5202${COMPANION_AI_FORWARD_PATH}`);
     const headers = init.headers as Record<string, string>;
     expect(headers.Authorization).toBe('Bearer lo_dev_abc');
@@ -303,7 +341,13 @@ describe('createMobileIceRuntime', () => {
     const streamComplete = vi.fn(async () => {
       throw httpError;
     });
-    const fetchImpl = vi.fn();
+    const fetchImpl = vi.fn(
+      async (_input: unknown) =>
+        new Response(JSON.stringify({ ok: true, aiChat: false }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        })
+    );
     const rt = createMobileIceRuntime({
       deps: baseDeps({
         streamComplete,
@@ -312,7 +356,11 @@ describe('createMobileIceRuntime', () => {
       })
     });
     await rt.send('你好');
-    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(String(fetchImpl.mock.calls[0][0])).toContain('/api/v1/companion/capabilities');
+    expect(
+      fetchImpl.mock.calls.some((call) => String(call[0]).endsWith(COMPANION_AI_FORWARD_PATH))
+    ).toBe(false);
     expect(rt.getState().messages[1].error).toBe(true);
   });
 
@@ -626,6 +674,92 @@ describe('createMobileIceRuntime', () => {
       expect(formatAiError(undefined)).toBe('回复失败，请稍后重试。');
     });
   });
+
+  describe('历史会话续聊', () => {
+    it('openSession 载入历史消息并在原会话继续保存，startNewSession 开启新会话', async () => {
+      const createSession = vi.fn(async () => 'sess-new');
+      const saveTurn = vi.fn(async () => {});
+      const seenRequests: any[] = [];
+      const streamComplete = vi.fn(async (_s: any, messages: any, opts: any) => {
+        seenRequests.push(messages);
+        opts.onDelta?.('继续回答', '继续回答');
+        return '继续回答';
+      });
+      const rt = createMobileIceRuntime({
+        deps: baseDeps({
+          streamComplete,
+          chatHistory: { createSession, saveTurn }
+        })
+      });
+
+      expect(
+        rt.openSession('sess-old', [
+          { id: 'h1', role: 'user', content: '之前的问题' },
+          { id: 'h2', role: 'assistant', content: '之前的回答' }
+        ])
+      ).toBe(true);
+      expect(rt.getState().sessionId).toBe('sess-old');
+      expect(rt.getState().messages.map((message) => message.content)).toEqual(['之前的问题', '之前的回答']);
+
+      await rt.send('继续追问');
+      await vi.waitFor(() =>
+        expect(saveTurn).toHaveBeenCalledWith({
+          sessionId: 'sess-old',
+          userContent: '继续追问',
+          assistantContent: '继续回答'
+        })
+      );
+      expect(createSession).not.toHaveBeenCalled();
+      expect(seenRequests[0].map((message: any) => message.content)).toEqual([
+        '之前的问题',
+        '之前的回答',
+        '继续追问'
+      ]);
+
+      expect(rt.startNewSession()).toBe(true);
+      expect(rt.getState().sessionId).toBeNull();
+      expect(rt.getState().messages).toEqual([]);
+
+      await rt.send('全新的问题');
+      await vi.waitFor(() =>
+        expect(saveTurn).toHaveBeenCalledWith({
+          sessionId: 'sess-new',
+          userContent: '全新的问题',
+          assistantContent: '继续回答'
+        })
+      );
+      expect(createSession).toHaveBeenCalledWith('全新的问题');
+      expect(rt.getState().sessionId).toBe('sess-new');
+    });
+
+    it('生成回复期间拒绝切换或新建会话', async () => {
+      let resolveStream!: (value: string) => void;
+      const streamComplete = vi.fn(
+        () =>
+          new Promise<string>((resolve) => {
+            resolveStream = resolve;
+          })
+      );
+      const rt = createMobileIceRuntime({
+        deps: baseDeps({
+          streamComplete,
+          chatHistory: { createSession: async () => 'sess-1', saveTurn: async () => {} }
+        })
+      });
+
+      const pending = rt.send('正在回答');
+      await flushMicrotasks();
+      expect(rt.getState().busy).toBe(true);
+      expect(rt.openSession('other', [])).toBe(false);
+      expect(rt.startNewSession()).toBe(false);
+      expect(rt.getState().sessionId).toBeNull();
+
+      rt.stop();
+      resolveStream('完成');
+      await pending;
+      expect(rt.getState().busy).toBe(false);
+    });
+  });
 });
 
 describe('MobileIceDrawerContent 接入移动端 Ice 运行时', () => {
@@ -633,10 +767,8 @@ describe('MobileIceDrawerContent 接入移动端 Ice 运行时', () => {
   let hapticSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
-    libApi.aiConfigured.mockReset();
-    libApi.getAiSettings.mockReset();
-    libApi.streamComplete.mockReset();
-    libApi.getCompanionConfig.mockReset();
+    resetLibApi();
+    localStorage.clear();
     clearCompanionCapabilitiesCache();
     hapticSpy = vi.spyOn(androidBridge, 'haptic').mockImplementation(() => {});
   });
@@ -647,6 +779,7 @@ describe('MobileIceDrawerContent 接入移动端 Ice 运行时', () => {
       app = null;
     }
     document.body.innerHTML = '';
+    localStorage.clear();
     vi.restoreAllMocks();
   });
 
@@ -745,5 +878,177 @@ describe('MobileIceDrawerContent 接入移动端 Ice 运行时', () => {
     const text = document.body.textContent ?? '';
     expect(text).toContain('手动提问');
     expect(text).toContain('回答');
+  });
+
+  it('打开历史会话列表、载入旧消息并在原会话继续追问', async () => {
+    libApi.aiConfigured.mockReturnValue(true);
+    libApi.getAiSettings.mockReturnValue(SETTINGS);
+    const now = Date.now();
+    const session = {
+      id: 's1',
+      title: '高数期末复习',
+      client: 'desktop',
+      createdAt: now - 1000,
+      updatedAt: now
+    };
+    libApi.listChatSessions.mockResolvedValue([session]);
+    libApi.getChatSession.mockResolvedValue(session);
+    libApi.listChatMessages.mockResolvedValue([
+      { id: 'u1', sessionId: 's1', role: 'user', content: '之前的问题', createdAt: now - 900 },
+      { id: 'a1', sessionId: 's1', role: 'assistant', content: '之前的回答', status: 'complete', createdAt: now - 800 }
+    ]);
+    libApi.streamComplete.mockImplementation(async (_s: any, _m: any, opts: any) => {
+      opts.onDelta('继续回答', '继续回答');
+      return '继续回答';
+    });
+
+    app = mount(MobileIceDrawerContent as never, { target: document.body, props: {} });
+    flushSync();
+    await settle();
+
+    expect(document.body.textContent).toContain('历史会话');
+    document.querySelector<HTMLButtonElement>('[data-action="ice-history"]')!.click();
+    await settle();
+    await vi.waitFor(() => {
+      flushSync();
+      expect(document.body.textContent).toContain('高数期末复习');
+    });
+    expect(libApi.listChatSessions).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[data-history-group="client:desktop"]')).toBeTruthy();
+
+    document.querySelector<HTMLButtonElement>('[data-history-session="s1"]')!.click();
+    await vi.waitFor(() => {
+      flushSync();
+      expect(document.body.textContent).toContain('之前的问题');
+    });
+    expect(document.body.textContent).toContain('之前的回答');
+
+    const textarea = document.querySelector<HTMLTextAreaElement>('textarea')!;
+    expect(textarea).toBeTruthy();
+    textarea.value = '新的追问';
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    document.querySelector<HTMLButtonElement>('.composer-send')!.click();
+    flushSync();
+    await settle();
+
+    await vi.waitFor(() =>
+      expect(libApi.saveChatTurn).toHaveBeenCalledWith({
+        sessionId: 's1',
+        userContent: '新的追问',
+        assistantContent: '继续回答'
+      })
+    );
+    expect(libApi.createChatSession).not.toHaveBeenCalled();
+    expect(localStorage.getItem(MOBILE_CHAT_SESSION_STORAGE_KEY)).toBe('s1');
+  });
+
+  it('重新打开抽屉时恢复上次会话，但带上下文自动提问会开新会话', async () => {
+    const now = Date.now();
+    const session = { id: 's1', title: '上次会话', client: 'mobile', createdAt: now - 1000, updatedAt: now };
+    localStorage.setItem(MOBILE_CHAT_SESSION_STORAGE_KEY, 's1');
+    libApi.getChatSession.mockResolvedValue(session);
+    libApi.listChatMessages.mockResolvedValue([
+      { id: 'u1', sessionId: 's1', role: 'user', content: '上次的提问', createdAt: now - 900 },
+      { id: 'a1', sessionId: 's1', role: 'assistant', content: '上次的回答', status: 'complete', createdAt: now - 800 }
+    ]);
+
+    app = mount(MobileIceDrawerContent as never, { target: document.body, props: {} });
+    flushSync();
+    await vi.waitFor(() => {
+      flushSync();
+      expect(document.body.textContent).toContain('上次的提问');
+    });
+    expect(libApi.listChatMessages).toHaveBeenCalledWith('s1');
+    await unmount(app);
+    app = null;
+    document.body.innerHTML = '';
+
+    libApi.getChatSession.mockClear();
+    libApi.listChatMessages.mockClear();
+    libApi.aiConfigured.mockReturnValue(true);
+    libApi.getAiSettings.mockReturnValue(SETTINGS);
+    libApi.streamComplete.mockImplementation(async (_s: any, _m: any, opts: any) => {
+      opts.onDelta('新的回答', '新的回答');
+      return '新的回答';
+    });
+    localStorage.setItem(MOBILE_CHAT_SESSION_STORAGE_KEY, 's1');
+
+    app = mount(MobileIceDrawerContent as never, {
+      target: document.body,
+      props: { contextRef: { label: '语音提问', detail: '新的语音提问' } }
+    });
+    flushSync();
+    await settle();
+    await vi.waitFor(() => {
+      flushSync();
+      expect(document.body.textContent).toContain('新的回答');
+    });
+    expect(libApi.getChatSession).not.toHaveBeenCalled();
+    expect(document.body.textContent).not.toContain('上次的提问');
+  });
+
+  it('新对话清空当前会话并记住新建的会话', async () => {
+    libApi.aiConfigured.mockReturnValue(true);
+    libApi.getAiSettings.mockReturnValue(SETTINGS);
+    libApi.streamComplete.mockImplementation(async (_s: any, _m: any, opts: any) => {
+      opts.onDelta('回答', '回答');
+      return '回答';
+    });
+
+    app = mount(MobileIceDrawerContent as never, { target: document.body, props: {} });
+    flushSync();
+    await settle();
+
+    const textarea = document.querySelector<HTMLTextAreaElement>('textarea')!;
+    textarea.value = '第一轮';
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    document.querySelector<HTMLButtonElement>('.composer-send')!.click();
+    flushSync();
+    await settle();
+    await vi.waitFor(() =>
+      expect(localStorage.getItem(MOBILE_CHAT_SESSION_STORAGE_KEY)).toBe('mobile-session-default')
+    );
+
+    document.querySelector<HTMLButtonElement>('[data-action="ice-new-chat"]')!.click();
+    flushSync();
+    expect(localStorage.getItem(MOBILE_CHAT_SESSION_STORAGE_KEY)).toBeNull();
+    expect(document.body.textContent).not.toContain('第一轮');
+  });
+
+  it('历史会话需要二次确认后才删除', async () => {
+    const now = Date.now();
+    const s1 = { id: 's1', title: '待删除的会话', client: 'mobile', createdAt: now - 1000, updatedAt: now };
+    const s2 = { id: 's2', title: '保留的会话', client: 'mobile', createdAt: now - 2000, updatedAt: now - 1000 };
+    libApi.listChatSessions.mockResolvedValue([s1, s2]);
+    libApi.deleteChatSession.mockImplementation(async () => {
+      libApi.listChatSessions.mockResolvedValue([s2]);
+    });
+
+    app = mount(MobileIceDrawerContent as never, { target: document.body, props: {} });
+    flushSync();
+    await settle();
+    document.querySelector<HTMLButtonElement>('[data-action="ice-history"]')!.click();
+    await settle();
+    await vi.waitFor(() => {
+      flushSync();
+      expect(document.body.textContent).toContain('待删除的会话');
+    });
+
+    document.querySelector<HTMLButtonElement>('[data-history-delete="s1"]')!.click();
+    flushSync();
+    expect(libApi.deleteChatSession).not.toHaveBeenCalled();
+    const confirmButton = document.querySelector<HTMLButtonElement>('[data-history-confirm-delete="s1"]');
+    expect(confirmButton).toBeTruthy();
+    confirmButton!.click();
+    await vi.waitFor(() =>
+      expect(libApi.deleteChatSession).toHaveBeenCalledWith('s1')
+    );
+    await vi.waitFor(() => {
+      flushSync();
+      expect(document.body.textContent).not.toContain('待删除的会话');
+      expect(document.body.textContent).toContain('保留的会话');
+    });
   });
 });

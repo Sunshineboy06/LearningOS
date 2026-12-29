@@ -8,9 +8,9 @@
   }
 
   export const LESSON_TRANSCRIPT_CHANNELS: readonly LessonTranscriptChannelDef[] = [
-    { id: 'free-api', label: '免费接口', hint: '免费云端 SenseVoiceSmall 实时转写，中英混说带标点' },
-    { id: 'companion', label: '电脑代算', hint: '连着电脑伴侣时由电脑本地免费代转，0 外部账号' },
-    { id: 'recorder-only', label: '超省电纯录音', hint: '只录 Opus 轻音频，回宿舍连电脑再补转文字' }
+    { id: 'free-api', label: '本地引擎', hint: '本机实时转写（免费 SenseVoiceSmall 接口），中英混说带标点' },
+    { id: 'companion', label: '电脑远端', hint: '由电脑伴侣远程代转，0 外部账号' },
+    { id: 'recorder-only', label: '仅存录音', hint: '不转写，只录 Opus 轻音频，回宿舍连电脑再补转文字' }
   ];
 
   export function nextLessonChannel(current: LessonTranscriptChannel): LessonTranscriptChannel {
@@ -22,10 +22,9 @@
 
 <script lang="ts">
   /**
-   * 底部单手盲操录音栏：
-   * - 暂停/继续录音 + 实时脉冲红点与计时器；
-   * - 一键拍照（不中断录音）+ 3 枚速记锚点；
-   * - 「下课」二次轻确认；一键循环切换实时转写通道。
+   * 课堂录音控制栏：
+   * - 折叠/单栏：暂停/继续录音 + 计时器 + 一键拍照 + 3 枚速记锚点；
+   * - 平板右栏面板：只保留录音主键、三态处理方式（本地引擎/电脑远端/仅存录音）、拍照快捷键与下课。
    */
   import { androidBridge } from '../../bridge';
   import Icon, { type IconName } from '../../../components/Icon.svelte';
@@ -160,7 +159,7 @@
       type="button"
       class="mcr-channel m-pressable"
       data-action="cycle-channel"
-      aria-label={`实时转写通道：${channelDef.label}，点击切换`}
+      aria-label={`转写处理方式：${channelDef.label}，点击切换`}
       title={channelDef.hint}
       onclick={cycleChannel}
     >
@@ -170,25 +169,27 @@
     </button>
   </div>
 
-  <div class="mcr-anchors" role="group" aria-label="速记锚点">
-    {#each LESSON_MARK_TAGS as item (item.tag)}
-      <button
-        type="button"
-        class="mcr-anchor m-pressable"
-        data-anchor={item.tag}
-        title={item.hint}
-        onclick={() => tapAnchor(item.tag)}
-      >
-        <span class="mcr-anchor-icon" aria-hidden="true">
-          <Icon name={ANCHOR_ICONS[item.tag]} size={15} />
-        </span>
-        <span class="mcr-anchor-label">{item.label}</span>
-        {#if (anchorCounts?.[item.tag] ?? 0) > 0}
-          <span class="mcr-anchor-count">{anchorCounts?.[item.tag]}</span>
-        {/if}
-      </button>
-    {/each}
-  </div>
+  {#if variant !== 'panel'}
+    <div class="mcr-anchors" role="group" aria-label="速记锚点">
+      {#each LESSON_MARK_TAGS as item (item.tag)}
+        <button
+          type="button"
+          class="mcr-anchor m-pressable"
+          data-anchor={item.tag}
+          title={item.hint}
+          onclick={() => tapAnchor(item.tag)}
+        >
+          <span class="mcr-anchor-icon" aria-hidden="true">
+            <Icon name={ANCHOR_ICONS[item.tag]} size={15} />
+          </span>
+          <span class="mcr-anchor-label">{item.label}</span>
+          {#if (anchorCounts?.[item.tag] ?? 0) > 0}
+            <span class="mcr-anchor-count">{anchorCounts?.[item.tag]}</span>
+          {/if}
+        </button>
+      {/each}
+    </div>
+  {/if}
 
   <div class="mcr-actions">
     <button
@@ -209,11 +210,15 @@
       type="button"
       class="mcr-btn mcr-photo m-pressable"
       data-action="capture-photo"
+      aria-label={variant === 'panel' ? '拍照' : undefined}
+      title={variant === 'panel' ? '拍照' : undefined}
       disabled={busy}
       onclick={capturePhoto}
     >
       <span class="mcr-btn-glyph" aria-hidden="true"><Icon name="image" size={16} /></span>
-      <span class="mcr-btn-label">{variant === 'panel' ? '拍照' : '一键拍照'}</span>
+      {#if variant !== 'panel'}
+        <span class="mcr-btn-label">一键拍照</span>
+      {/if}
     </button>
 
     <button
@@ -510,7 +515,7 @@
   .mcr.is-panel .mcr-channel {
     min-height: 36px;
     padding: 0 12px 0 8px;
-    gap: 4px;
+    gap: 8px;
   }
 
   .mcr.is-panel .mcr-channel-icon {
@@ -522,47 +527,44 @@
     display: none;
   }
 
-  .mcr.is-panel .mcr-anchors {
-    gap: 8px;
-  }
-
-  .mcr.is-panel .mcr-anchor {
-    min-height: 36px;
-    gap: 4px;
-    padding: 0 4px;
-  }
-
-  .mcr.is-panel .mcr-anchor-icon {
-    width: 18px;
-    height: 18px;
-    border-radius: 6px;
-  }
-
-  .mcr.is-panel .mcr-anchor-count {
-    position: absolute;
-    top: 0;
-    right: 4px;
-    min-width: 16px;
-    height: 16px;
-    padding: 0 4px;
-  }
-
   .mcr.is-panel .mcr-actions {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.9fr);
+    grid-template-columns: minmax(0, 1fr) 44px auto;
     gap: 8px;
   }
 
   .mcr.is-panel .mcr-btn {
     min-height: 44px;
-    gap: 4px;
-    padding: 0 4px;
+    gap: 8px;
+    padding: 0 8px;
+  }
+
+  .mcr.is-panel .mcr-pause {
+    background: var(--m-primary);
+    border-color: transparent;
+    color: var(--m-primary-fg);
   }
 
   .mcr.is-panel .mcr-photo {
+    width: 44px;
+    padding: 0;
+    gap: 0;
     background: var(--m-sky-hero);
     border-color: transparent;
     color: #ffffff;
     box-shadow: none;
+  }
+
+  .mcr.is-panel .mcr-end {
+    padding: 0 12px;
+    border-color: transparent;
+    background: transparent;
+    color: var(--m-ink-3);
+  }
+
+  .mcr.is-panel .mcr-end.is-confirm {
+    border-color: color-mix(in srgb, var(--m-danger) 45%, var(--m-rule));
+    background: var(--m-danger-wash);
+    color: var(--m-danger);
   }
 
   @media (min-width: 600px) {

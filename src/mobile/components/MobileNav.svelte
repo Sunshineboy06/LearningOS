@@ -37,6 +37,7 @@
   import { androidBridge, type IceOrbMood, type IceOrbScene, type MobileFormFactor } from '../bridge';
   import { createMobileSpring, prefersReducedMotion } from '../theme/motion';
   import IceFloatingOrb from './IceFloatingOrb.svelte';
+  import MobileReaderIceDock from './reader/MobileReaderIceDock.svelte';
 
   interface Props {
     formFactor: MobileFormFactor;
@@ -106,6 +107,7 @@
 
   const dockHidden = $derived((dockCollapsed || immersive) && !iceOpen);
   const railHidden = $derived(immersive && !railPeek && !iceOpen);
+  const readerDockActive = $derived(route === 'reading' && immersive);
 
   function revealDock(withHaptic = true) {
     if (dockCollapsed || topbarHidden) {
@@ -466,7 +468,7 @@
   </aside>
 
   <!-- 平板横屏 Ice 灵动球移至右下角（右手拇指/手写笔自然落点，不挡左侧导航与主内容） -->
-  <div class="m-tablet-orb-corner" class:is-hidden={railHidden}>
+  <div class="m-tablet-orb-corner" class:is-hidden={railHidden || readerDockActive}>
     <IceFloatingOrb
       scene={iceScene}
       mood={iceMood}
@@ -477,6 +479,15 @@
       onVoiceHoldEnd={onIceVoiceEnd}
     />
   </div>
+{/if}
+
+{#if readerDockActive}
+  <MobileReaderIceDock
+    scene={iceScene}
+    mood={iceMood}
+    active={iceOpen}
+    onTap={onIceTap}
+  />
 {/if}
 
 <style>

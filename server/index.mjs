@@ -713,6 +713,27 @@ export async function startService({ data, port = 5181, companionPort, app, gate
         }
       }
 
+      // Paired devices report the outcome of their latest lightweight sync round.
+      if (req.method === 'POST' && endpoint === '/companion/sync/report') {
+        requireValid(isDevice, '需要已配对的设备令牌', 401, 'TOKEN');
+        requireValid(allowedOrigin, '请求来源无效', 403, 'ORIGIN');
+        requireValid(companion.isEnabled(), '电脑端尚未开启局域网伴侣', 403, 'COMPANION_DISABLED');
+        const current = companion.authenticateDevice(req.headers.authorization, deviceAuth?.device?.deviceId);
+        requireValid(current?.valid && companion.isEnabled(), '设备连接已失效，请重新配对', 401, 'TOKEN_REVOKED');
+        const input = await body(req, 64 * 1024);
+        const num = (value) => Number.isSafeInteger(value) && value >= 0 ? value : null;
+        store.touchPairedDevice(current.device.deviceId, {
+          kind: 'report',
+          report: {
+            pushedRows: num(input?.pushedRows),
+            pulledRows: num(input?.pulledRows),
+            conflicts: num(input?.conflicts),
+            durationMs: num(input?.durationMs)
+          }
+        });
+        return json({ ok: true });
+      }
+
       // Desktop-side task queue management (master token on loopback only).
       if (get && endpoint === '/companion/tasks') {
         requireValid(isMaster, '需要电脑端主令牌', isDevice ? 403 : 401, isDevice ? 'FORBIDDEN' : 'TOKEN');
@@ -737,6 +758,7 @@ export async function startService({ data, port = 5181, companionPort, app, gate
           serverId: companion.ensureServerId(),
           serverName: companion.serverName(),
           serverNow: Date.now(),
+          dataEpoch: store.dataEpoch(),
           gatewayOnline,
           p2p: p2p.clientConfig(lanPort ?? listenerPort),
           ...(lanPort ? { endpoints: discoverEndpoints(lanPort) } : {})
@@ -859,6 +881,7 @@ export async function startService({ data, port = 5181, companionPort, app, gate
       if (isDevice) {
         const deviceAllowed =
           isChanges ||
+          (get && endpoint === '/sync/state') ||
           Boolean(sha && (get || req.method === 'PUT')) ||
           Boolean(table && ANDROID_SYNC_TABLES.has(table[1]) && (get || ANDROID_RW_TABLES.has(table[1])));
         requireValid(deviceAllowed, '该设备无权访问此接口', 403, 'FORBIDDEN');
@@ -919,8 +942,30 @@ export async function startService({ data, port = 5181, companionPort, app, gate
       if (endpoint === '/models' || endpoint.startsWith('/models/')) return await models(req,res,endpoint,body,json);
       if (req.method === 'POST' && endpoint === '/vectors') return json(vectors(root,await body(req)));
       if (get && endpoint === '/counts') return json(store.counts());
+      if (get && endpoint === '/sync/state') {
+        const scopeAndroid = isDevice || params.get('scope') === 'android';
+        const revisions = store.revisions();
+        const tables = {};
+        for (const [k, v] of Object.entries(revisions)) {
+          if (!scopeAndroid || ANDROID_SYNC_TABLES.has(k)) tables[k] = v;
+        }
+        const counts = store.counts();
+        const visibleCounts = scopeAndroid
+          ? Object.fromEntries(Object.entries(counts).filter(([k]) => ANDROID_SYNC_TABLES.has(k)))
+          : counts;
+        if (isDevice) store.touchPairedDevice(deviceAuth.device.deviceId, { kind: 'pull' });
+        return json({
+          serverId: companion.ensureServerId(),
+          epoch: store.dataEpoch(),
+          revision: store.revision(),
+          generatedAt: Date.now(),
+          tables,
+          counts: visibleCounts
+        });
+      }
       if (isChanges) {
         const revisions = store.revisions();
+        if (isDevice) store.touchPairedDevice(deviceAuth.device.deviceId, { kind: 'pull' });
         if (isDevice || params.get('scope') === 'android') {
           const filtered = {};
           for (const [k, v] of Object.entries(revisions)) {
@@ -934,7 +979,11 @@ export async function startService({ data, port = 5181, companionPort, app, gate
       if (table) {
         const [,tbl,id] = table;
         const scope = isDevice || params.get('scope') === 'android' ? 'android' : undefined;
-        if (!id && get) return json(store.page(tbl,integer(params.get('since'),0),limit(),{ scope }));
+        if (!id && get) {
+          const page = store.page(tbl,integer(params.get('since'),0),limit(),{ scope });
+          if (isDevice) store.touchPairedDevice(deviceAuth.device.deviceId, { kind: 'pull', rows: page.rows.length });
+          return json(page);
+        }
         if (!id && req.method === 'PUT') {
           const payload = await body(req);
           const rows = payload?.rows;
@@ -945,15 +994,19 @@ export async function startService({ data, port = 5181, companionPort, app, gate
               requireValid(isSyncableMetadataKey(rec?.key), '该设备无权修改此本机元数据键', 403, 'FORBIDDEN');
             }
           }
-          return json(store.upsert(tbl, rows));
+          const result = store.upsert(tbl, rows);
+          if (isDevice) store.touchPairedDevice(deviceAuth.device.deviceId, { kind: 'push', rows: result.written });
+          return json(result);
         }
         if (id && req.method === 'DELETE') {
           const decodedId = decodeURIComponent(id);
           if (isDevice && tbl === 'metadata') {
             requireValid(isSyncableMetadataKey(decodedId), '该设备无权删除此本机元数据键', 403, 'FORBIDDEN');
           }
-          const deleted = store.transaction(() => store.write(tbl, decodedId, null, integer(params.get('changedAt'), Date.now())));
-          return json({ deleted });
+          const status = store.transaction(() => store.writeStatus(tbl, decodedId, null, integer(params.get('changedAt'), Date.now())));
+          const deleted = status === 'written';
+          if (isDevice && deleted) store.touchPairedDevice(deviceAuth.device.deviceId, { kind: 'push', rows: 1 });
+          return json({ deleted, stale: status === 'stale', unchanged: status === 'unchanged' });
         }
       }
       if (sha && get) {

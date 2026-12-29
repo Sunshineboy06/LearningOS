@@ -7,7 +7,6 @@
    * - 平板横屏（>=840）：左 360px 固定课程列表 + 右弹性课次/资料详情，切课零跳页。
    */
   import { onDestroy, onMount } from 'svelte';
-  import type { Component } from 'svelte';
   import * as libApi from '../../lib';
   import {
     listArticles,
@@ -87,10 +86,6 @@
   let lastEndPayload: LessonEndPayload | null = null;
   let overviewAbort: AbortController | null = null;
 
-  const iceDrawerModules = import.meta.glob<{ default: Component<any> }>(
-    '../components/ice/MobileIceDrawerContent.svelte'
-  );
-  let icePanelComp = $state<Component<any> | null>(null);
   let savedWords = $state<string[]>([]);
   const lookupCache = new Map<string, ReaderLookupInfo>();
   const lookupEntries = new Map<string, DictEntry>();
@@ -339,20 +334,6 @@
     const pipeline = ensureAsrPipeline(activeSession);
     void pipeline.refreshState().catch(() => {});
     void backfillPendingRecordings();
-    if (isLandscape) ensureIcePanel();
-  }
-
-  function ensureIcePanel() {
-    if (icePanelComp) return;
-    const loader = iceDrawerModules['../components/ice/MobileIceDrawerContent.svelte'];
-    if (!loader) return;
-    void loader()
-      .then((mod) => {
-        icePanelComp = mod.default;
-      })
-      .catch(() => {
-        // 懒加载失败时保持回退到全局 Ice 抽屉
-      });
   }
 
   async function callLib(name: string, ...args: unknown[]): Promise<unknown> {
@@ -496,11 +477,6 @@
         onWordSelected={handleLessonWordSelected}
         onSpeakWord={speakLessonWord}
         onToggleVocab={toggleLessonVocab}
-        icePanel={icePanelComp}
-        onOpenSettings={() => {
-          closeWorkspace();
-          onNavigate('settings');
-        }}
         onBack={closeWorkspace}
         onEndClass={handleWorkspaceEndClass}
         onRefreshOverview={handleWorkspaceRefreshOverview}

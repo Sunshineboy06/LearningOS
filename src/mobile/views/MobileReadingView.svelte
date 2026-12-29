@@ -7,7 +7,6 @@
    * - 平板横屏解锁双文件分屏对照；手机单列、竖屏 2 列、横屏 3 列
    */
   import { onDestroy, onMount } from 'svelte';
-  import type { Component } from 'svelte';
   import {
     listArticles,
     listLocalArticleIds,
@@ -115,11 +114,6 @@
   const checkedWords = new Set<string>();
   const lookupCache = new Map<string, ReaderLookupInfo>();
   const lookupEntries = new Map<string, DictEntry>();
-  const iceDrawerModules = import.meta.glob<{ default: Component<any> }>(
-    '../components/ice/MobileIceDrawerContent.svelte'
-  );
-  let icePanelComp = $state<Component<any> | null>(null);
-  const savedWordsList = $derived([...savedWords]);
 
   // 本机导入 / 云端一键拉取状态
   let fileInputEl = $state<HTMLInputElement | null>(null);
@@ -361,22 +355,8 @@
     onImmersiveChange?.(enabled);
   }
 
-  function ensureIcePanel() {
-    if (icePanelComp) return;
-    const loader = iceDrawerModules['../components/ice/MobileIceDrawerContent.svelte'];
-    if (!loader) return;
-    void loader()
-      .then((mod) => {
-        icePanelComp = mod.default;
-      })
-      .catch(() => {
-        // 懒加载失败时回退到全局 Ice 抽屉
-      });
-  }
-
   function openReaderFor(article: ArticleSummary) {
     setReaderImmersive(true);
-    if (isLandscape) ensureIcePanel();
     const wasMounted = readerMounted;
     readerOpen = true;
     activeReaderId = article.id;
@@ -652,12 +632,100 @@
     return raw || '翻译暂时不可用，请稍后重试';
   }
 
+  async function readCompanionCapabilitiesForTranslation(
+    config: CompanionClientConfig,
+    force = false
+  ) {
+    try {
+      const { fetchCompanionCapabilities } = await import('../bridge/companionCapabilities');
+      return await fetchCompanionCapabilities({ config, force, timeoutMs: 4000 });
+    } catch {
+      return null;
+    }
+  }
+
+  async function resolveCompanionAiForTranslation(): Promise<CompanionClientConfig | null> {
+    let companionConfig = (await callLib('getCompanionConfig')) as CompanionClientConfig | null;
+    if (!companionConfig) return null;
+    let caps = await readCompanionCapabilitiesForTranslation(companionConfig, false);
+    if (!caps) {
+      // 端点可能因换网/热点失效：刷新 LAN / VPN / P2P 跨网端点后再握手。
+      const refreshed = await callLib('refreshCompanionConnection', {
+        force: true,
+        allowRestart: true
+      });
+      if (!refreshed) return null;
+      const next = (await callLib('getCompanionConfig')) as CompanionClientConfig | null;
+      if (!next) return null;
+      companionConfig = next;
+      caps = await readCompanionCapabilitiesForTranslation(companionConfig, true);
+    }
+    return caps?.aiChat === true ? companionConfig : null;
+  }
+
+  async function requestCompanionTranslation(
+    config: CompanionClientConfig,
+    text: string
+  ): Promise<string> {
+    const { streamViaCompanionAiChat } = await import('../components/ice/mobileIceRuntime');
+    const messages: AiMessage[] = [
+      {
+        role: 'system',
+        content:
+          '你是英译中翻译助手。只输出简体中文译文，忠实、自然、准确；不要解释，不要保留原文，也不要添加引号。'
+      },
+      { role: 'user', content: text }
+    ];
+    const reply = await streamViaCompanionAiChat(config, messages, {
+      maxTokens: 1600,
+      temperature: 0.2
+    });
+    return String(reply ?? '').trim();
+  }
+
   async function translateParagraphText(source: string, context?: string): Promise<string> {
     const text = source.trim();
     if (!text) return '';
     const cached = translationCache.get(text);
     if (cached) return cached;
-    let primaryError: unknown = null;
+
+    // 优先级：已配对电脑伴侣 AI（支持局域网 / USB / P2P 跨网）> 本机 API 直连兜底。
+    let companionError: unknown = null;
+    const companionConfig = await resolveCompanionAiForTranslation().catch(() => null);
+    if (companionConfig) {
+      try {
+        const value = await requestCompanionTranslation(companionConfig, text);
+        if (value) {
+          translationCache.set(text, value);
+          return value;
+        }
+      } catch (error) {
+        companionError = error;
+        try {
+          const refreshed = await callLib('refreshCompanionConnection', {
+            force: true,
+            allowRestart: true
+          });
+          if (refreshed) {
+            const next = (await callLib('getCompanionConfig')) as CompanionClientConfig | null;
+            if (next) {
+              const caps = await readCompanionCapabilitiesForTranslation(next, true);
+              if (caps?.aiChat === true) {
+                const value = await requestCompanionTranslation(next, text);
+                if (value) {
+                  translationCache.set(text, value);
+                  return value;
+                }
+              }
+            }
+          }
+        } catch (retryError) {
+          companionError = retryError;
+        }
+      }
+    }
+
+    let apiError: unknown = null;
     const api = libApi as unknown as {
       translateText?: (input: string, ctx?: string) => Promise<{ text?: string }>;
     };
@@ -669,37 +737,17 @@
           translationCache.set(text, value);
           return value;
         }
+        apiError = new Error('翻译接口没有返回译文');
       } catch (error) {
-        primaryError = error;
+        apiError = error;
       }
     }
-    let companionError: unknown = null;
-    const companionConfig = (await callLib('getCompanionConfig')) as CompanionClientConfig | null;
-    if (companionConfig) {
-      try {
-        const { streamViaCompanionAiChat } = await import('../components/ice/mobileIceRuntime');
-        const messages: AiMessage[] = [
-          {
-            role: 'system',
-            content:
-              '你是英译中翻译助手。只输出简体中文译文，忠实、自然、准确；不要解释，不要保留原文，也不要添加引号。'
-          },
-          { role: 'user', content: text }
-        ];
-        const reply = await streamViaCompanionAiChat(companionConfig, messages, {
-          maxTokens: 1600,
-          temperature: 0.2
-        });
-        const value = String(reply ?? '').trim();
-        if (value) {
-          translationCache.set(text, value);
-          return value;
-        }
-      } catch (error) {
-        companionError = error;
-      }
-    }
-    const message = translationErrorMessage(companionConfig ? companionError ?? primaryError : primaryError ?? companionError);
+    const apiNoKey =
+      apiError &&
+      typeof apiError === 'object' &&
+      (apiError as { code?: unknown }).code === 'no-key';
+    const chosenError = apiNoKey && companionError ? companionError : apiError ?? companionError;
+    const message = translationErrorMessage(chosenError);
     throw new Error(message || '翻译暂时不可用，请稍后重试');
   }
 
@@ -1062,18 +1110,12 @@
           bind:activeId={activeReaderId}
           bind:split={readerSplit}
           bind:splitRightId={splitRightId}
-          savedWords={savedWordsList}
-          icePanel={icePanelComp}
           resolveLookup={resolveLookup}
           {vocabSaved}
           onSpeakWord={speakWord}
           onToggleVocab={toggleVocab}
           onAskIce={handleAskIce}
           onBack={closeReader}
-          onOpenSettings={() => {
-            closeReader();
-            onNavigate('settings');
-          }}
           onCloseTab={closeReaderTab}
           onSelectWord={handleSelectWord}
           translateParagraph={translateParagraphText}

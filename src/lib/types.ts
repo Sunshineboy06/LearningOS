@@ -3460,6 +3460,14 @@ export interface PairedDeviceInfo {
   createdAt: number;
   lastSeenAt: number;
   revokedAt: number | null;
+  /** Most recent successful device sync round reported by the PC companion. */
+  lastSyncAt?: number | null;
+  lastPullAt?: number | null;
+  lastPushAt?: number | null;
+  lastPushedRows?: number | null;
+  lastPulledRows?: number | null;
+  lastConflicts?: number | null;
+  lastSyncMs?: number | null;
 }
 
 export type CompanionTaskKind = 'text' | 'local';
@@ -3511,6 +3519,10 @@ export interface CompanionPingResult {
   p2p?: CompanionP2pConfig;
   /** Current LAN endpoints reported by the PC, used to refresh stale addresses. */
   endpoints?: CompanionEndpoint[];
+  /** Dataset generation id; changing it means the PC database was recreated/restored. */
+  dataEpoch?: string;
+  /** True once this ping detected an epoch/server change and reset local sync cursors. */
+  epochReset?: boolean;
 }
 
 export interface CompanionClientConfig {
@@ -3529,6 +3541,8 @@ export interface CompanionClientConfig {
   lastSyncAt?: number;
   gatewayOnline?: boolean;
   p2p?: CompanionP2pConfig;
+  /** Last PC dataset epoch seen by this device. */
+  serverEpoch?: string;
 }
 
 export interface AndroidSyncPolicyGroup {
@@ -3546,6 +3560,7 @@ export interface AndroidRealtimeSyncState {
   lastSyncAt: number | null;
   lastEndpoint?: CompanionEndpoint;
   lastError?: string | null;
+  lastSummary?: CompanionSyncSummary | null;
 }
 
 export interface AndroidStorageSummary {
@@ -3569,6 +3584,13 @@ export interface CompanionDataHealthReport {
   reclaimedBytes: number;
 }
 
+export interface CompanionSyncTableSummary {
+  table: string;
+  pushedRows: number;
+  pulledRows: number;
+  conflicts: number;
+}
+
 export interface CompanionSyncSummary {
   pushedTables: number;
   pushedRows: number;
@@ -3578,6 +3600,13 @@ export interface CompanionSyncSummary {
   transferredBytes?: number;
   transferDurationMs?: number;
   avgSpeedBytesPerSec?: number;
+  /** Rows kept local because a newer local edit collided with an incoming/older remote write. */
+  conflicts?: number;
+  /** True when PC dataset epoch changed and local cursors were reset for a full re-sync. */
+  epochReset?: boolean;
+  /** Per-table breakdown for sync activity in this round. */
+  tables?: CompanionSyncTableSummary[];
+  durationMs?: number;
 }
 
 export interface CompanionCatalogCourse {

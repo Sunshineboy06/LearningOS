@@ -1,21 +1,18 @@
 <script module lang="ts">
-  export type VocabRating = 'forgot' | 'fuzzy' | 'remembered' | 'easy';
-
-  export interface VocabDeckCard {
-    id?: string;
-    word: string;
-    phonetic?: string;
-    definition?: string;
-    example?: string;
-    exampleZh?: string;
-    tag?: string;
-    kind?: 'new' | 'review';
-  }
+  export type { VocabDeckCard, VocabRating } from './mobileVocabStudy';
 </script>
 
 <script lang="ts">
   import Icon from '../../../components/Icon.svelte';
+  import type { DictLearnerExtension } from '../../../lib';
   import { androidBridge } from '../../bridge';
+  import MobileLearnerExtension from './MobileLearnerExtension.svelte';
+  import {
+    shapeEntry,
+    vocabMetaBadges,
+    type VocabDeckCard,
+    type VocabRating
+  } from './mobileVocabStudy';
 
   interface Props {
     cards?: VocabDeckCard[];
@@ -23,6 +20,10 @@
     bookTitle?: string;
     embedded?: boolean;
     numericRatingKeys?: boolean;
+    extensions?: Record<string, DictLearnerExtension | null>;
+    extLoadingWord?: string | null;
+    onReveal?: (card: VocabDeckCard) => void;
+    onSpeak?: (word: string) => void;
     onRate?: (payload: {
       card: VocabDeckCard;
       rating: VocabRating;
@@ -52,6 +53,10 @@
     bookTitle = '',
     embedded = false,
     numericRatingKeys = false,
+    extensions = {},
+    extLoadingWord = null,
+    onReveal,
+    onSpeak,
     onRate,
     onIndexChange,
     onComplete
@@ -81,6 +86,10 @@
   let lastPickLabel = $derived(
     lastPick === null ? '' : RATING_OPTIONS.find((option) => option.value === lastPick)?.label ?? ''
   );
+  let currentShape = $derived(current?.senses?.length ? shapeEntry({ senses: current.senses }) : null);
+  let currentBadges = $derived(vocabMetaBadges(current?.meta));
+  let currentExt = $derived(current ? extensions[current.word] ?? null : null);
+  let currentExtLoading = $derived(Boolean(current && extLoadingWord === current.word));
 
   $effect(() => {
     const key = index;
@@ -144,7 +153,21 @@
     }
     if (!current) return;
     flipped = !flipped;
+    if (flipped) onReveal?.(current);
     androidBridge.haptic('selection');
+  }
+
+  function onCardKeydown(event: KeyboardEvent) {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    toggleFlip();
+  }
+
+  function speakCurrent(event: MouseEvent) {
+    event.stopPropagation();
+    if (!current) return;
+    androidBridge.haptic('selection');
+    onSpeak?.(current.word);
   }
 
   function rate(rating: VocabRating, event?: MouseEvent) {
@@ -219,14 +242,16 @@
     </div>
   {:else}
     <div class="m-vocab-stage">
-      <button
-        type="button"
+      <div
+        role="button"
+        tabindex="0"
         class="m-vocab-card m-pressable"
         class:is-flipped={flipped}
         class:is-dragging={dragging}
         style={cardTransform ? `transform: ${cardTransform}; transition: none;` : ''}
         aria-label={flipped ? '收起释义' : '翻面查看释义'}
         onclick={toggleFlip}
+        onkeydown={onCardKeydown}
         onpointerdown={onPointerDown}
         onpointermove={onPointerMove}
         onpointerup={(event) => onPointerEnd(event)}
@@ -234,7 +259,7 @@
       >
         <span class="m-vocab-card-glow" aria-hidden="true"></span>
         {#if !flipped}
-          <span class="m-vocab-face m-vocab-front">
+          <div class="m-vocab-face m-vocab-front">
             <span class="m-vocab-tag">
               {#if current.kind === 'review'}
                 <Icon name="clock" size={13} />
@@ -247,27 +272,75 @@
             {#if current.phonetic}
               <span class="m-vocab-phonetic">{current.phonetic}</span>
             {/if}
+            {#if currentBadges.length > 0}
+              <span class="m-vocab-badges" aria-label="单词考频与难度">
+                {#each currentBadges as badge (badge.key)}
+                  <span class="m-vocab-badge tone-{badge.tone}">{badge.label}</span>
+                {/each}
+              </span>
+            {/if}
+            {#if onSpeak}
+              <button type="button" class="m-vocab-speak m-pressable" onclick={speakCurrent} aria-label={`朗读 ${current.word}`}>
+                <Icon name="volume" size={16} />
+                <span>听发音</span>
+              </button>
+            {/if}
             <span class="m-vocab-card-tip">
               <Icon name="rotate" size={14} />
               轻点翻面 · 左右轻扫
             </span>
-          </span>
+          </div>
         {:else}
-          <span class="m-vocab-face m-vocab-back">
-            <span class="m-vocab-word-sm">{current.word}</span>
-            {#if current.phonetic}
-              <span class="m-vocab-phonetic">{current.phonetic}</span>
+          <div class="m-vocab-face m-vocab-back">
+            <span class="m-vocab-back-head">
+              <span class="m-vocab-word-sm">{current.word}</span>
+              {#if current.phonetic}
+                <span class="m-vocab-phonetic">{current.phonetic}</span>
+              {/if}
+              {#if onSpeak}
+                <button type="button" class="m-vocab-speak is-compact m-pressable" onclick={speakCurrent} aria-label={`朗读 ${current.word}`}>
+                  <Icon name="volume" size={16} />
+                </button>
+              {/if}
+            </span>
+            {#if currentShape && currentShape.common.length > 0}
+              <span class="m-vocab-senses" aria-label="中文释义">
+                {#each currentShape.common as group, gi (group.pos + ':' + gi)}
+                  <span class="m-vocab-sense-group">
+                    {#if group.pos}<em lang="en">{group.pos}</em>{/if}
+                    <span>{group.meanings.join('；')}</span>
+                  </span>
+                {/each}
+              </span>
+            {:else}
+              <span class="m-vocab-definition">{current.definition || '暂无释义'}</span>
             {/if}
-            <span class="m-vocab-definition">{current.definition || '暂无释义'}</span>
+            {#if currentShape && currentShape.domain.length > 0}
+              <details class="m-vocab-domain">
+                <summary>专业释义 · {currentShape.domain.length}</summary>
+                <span class="m-vocab-domain-list">
+                  {#each currentShape.domain as itemSense, di (di)}
+                    <span class="m-vocab-sense-group">
+                      <em>[{itemSense.label}]</em>
+                      {#if itemSense.pos}<em lang="en">{itemSense.pos}</em>{/if}
+                      <span>{itemSense.meaning}</span>
+                    </span>
+                  {/each}
+                </span>
+              </details>
+            {/if}
             {#if current.example}
               <span class="m-vocab-example" lang="en">{current.example}</span>
             {/if}
             {#if current.exampleZh}
               <span class="m-vocab-example-zh">{current.exampleZh}</span>
             {/if}
-          </span>
+            {#if currentExt || currentExtLoading}
+              <MobileLearnerExtension extension={currentExt} loading={currentExtLoading} />
+            {/if}
+          </div>
         {/if}
-      </button>
+      </div>
     </div>
 
     <div class="m-vocab-rating-bar">
@@ -425,19 +498,22 @@
   .m-vocab-card {
     position: relative;
     z-index: 2;
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
     flex: 1;
     display: flex;
     align-items: center;
     justify-content: center;
     width: 100%;
     min-height: 300px;
+    max-height: 68dvh;
     padding: 32px 24px;
     border: var(--m-hairline) solid var(--m-crystal-border);
     border-radius: 28px;
     background: var(--m-sky-panel);
     box-shadow: var(--m-sky-panel-shadow);
     color: var(--m-ink);
+    font: inherit;
     text-align: center;
     cursor: pointer;
     touch-action: pan-y;
@@ -540,6 +616,129 @@
     font-size: var(--m-type-meta);
     line-height: 1.55;
     color: var(--m-ink-3);
+  }
+
+  .m-vocab-badges {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .m-vocab-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 8px;
+    border: var(--m-hairline) solid var(--m-rule);
+    border-radius: var(--m-radius-pill);
+    background: var(--m-surface-soft);
+    color: var(--m-ink-2);
+    font-size: var(--m-type-meta);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .m-vocab-badge.tone-exam,
+  .m-vocab-badge.tone-diff-advanced {
+    border-color: transparent;
+    background: var(--m-warning-wash);
+    color: var(--m-warning);
+  }
+
+  .m-vocab-badge.tone-diff-basic {
+    border-color: transparent;
+    background: var(--m-success-wash);
+    color: var(--m-success);
+  }
+
+  .m-vocab-badge.tone-diff-core {
+    border-color: transparent;
+    background: var(--m-accent-wash);
+    color: var(--m-primary);
+  }
+
+  .m-vocab-badge.tone-diff-hard {
+    border-color: transparent;
+    background: var(--m-danger-wash);
+    color: var(--m-danger);
+  }
+
+  .m-vocab-speak {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 16px;
+    border: var(--m-hairline) solid var(--m-rule);
+    border-radius: var(--m-radius-pill);
+    background: var(--m-surface);
+    color: var(--m-primary);
+    font: inherit;
+    font-size: var(--m-type-meta);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .m-vocab-speak.is-compact {
+    width: 44px;
+    padding: 0;
+  }
+
+  .m-vocab-back-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .m-vocab-senses {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    padding-top: 8px;
+    border-top: var(--m-hairline) solid var(--m-rule);
+    font-size: var(--m-type-body);
+    line-height: 1.55;
+    color: var(--m-ink);
+    text-align: left;
+  }
+
+  .m-vocab-sense-group {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .m-vocab-sense-group em {
+    flex-shrink: 0;
+    font-family: var(--m-font-serif);
+    font-style: italic;
+    font-weight: 600;
+    color: var(--m-primary);
+  }
+
+  .m-vocab-domain {
+    width: 100%;
+    font-size: var(--m-type-meta);
+    color: var(--m-ink-2);
+    text-align: left;
+  }
+
+  .m-vocab-domain summary {
+    padding-block: 8px;
+    color: var(--m-ink-3);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .m-vocab-domain-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
   }
 
   .m-vocab-rating-bar {

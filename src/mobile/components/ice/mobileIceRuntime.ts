@@ -38,6 +38,8 @@ export interface MobileIceRuntimeState {
   messages: MobileIceMessage[];
   busy: boolean;
   thinking: boolean;
+  /** Persisted chat session currently shown; null until the first completed turn. */
+  sessionId: string | null;
 }
 
 export interface MobileIceSendOptions {
@@ -59,9 +61,11 @@ export interface MobileIceRuntimeDeps {
     opts: StreamCompleteOptions
   ): Promise<string>;
   getCompanionConfig?: () => CompanionClientConfig | null;
+  /** 刷新电脑伴侣连接（探测 LAN / VPN / P2P 跨网端点）并返回最新配置；失败返回 null。 */
+  refreshCompanionConfig?: (opts?: { force?: boolean }) => Promise<CompanionClientConfig | null>;
   fetchCompanionCapabilities?: (
     config: CompanionClientConfig | null | undefined,
-    opts?: { fetchImpl?: typeof fetch; force?: boolean }
+    opts?: { fetchImpl?: typeof fetch; force?: boolean; timeoutMs?: number }
   ) => Promise<CompanionCapabilities | null>;
   chatHistory?: MobileIceChatHistory;
   fetchImpl?: typeof fetch;
@@ -85,6 +89,10 @@ export interface MobileIceRuntime {
   send(text: string, opts?: MobileIceSendOptions): Promise<void>;
   stop(): void;
   notifyToolDone(note?: string): void;
+  /** Load an existing (local or synced desktop) conversation and continue it in place. */
+  openSession(sessionId: string, messages: MobileIceMessage[]): boolean;
+  /** Clear the conversation so the next turn creates a brand-new session. */
+  startNewSession(): boolean;
   dispose(): void;
 }
 
@@ -482,7 +490,8 @@ async function resolveDefaultDeps(
       defaultFetchCompanionCapabilities({
         config,
         fetchImpl: opts?.fetchImpl,
-        force: opts?.force
+        force: opts?.force,
+        timeoutMs: opts?.timeoutMs
       }));
   if (o.isConfigured && o.getSettings && o.streamComplete) {
     return {
@@ -490,6 +499,7 @@ async function resolveDefaultDeps(
       getSettings: o.getSettings,
       streamComplete: o.streamComplete,
       getCompanionConfig: o.getCompanionConfig,
+      refreshCompanionConfig: o.refreshCompanionConfig ?? (async () => null),
       fetchCompanionCapabilities,
       chatHistory: o.chatHistory ?? defaultChatHistory(),
       fetchImpl:
@@ -504,6 +514,27 @@ async function resolveDefaultDeps(
       o.streamComplete ??
       ((settings, messages, opts) => lib.streamComplete(settings, messages, opts)),
     getCompanionConfig: o.getCompanionConfig ?? (() => lib.getCompanionConfig()),
+    refreshCompanionConfig:
+      o.refreshCompanionConfig ??
+      (async (opts) => {
+        try {
+          const refresh = (
+            lib as {
+              refreshCompanionConnection?: (opts?: {
+                force?: boolean;
+                allowRestart?: boolean;
+              }) => Promise<unknown>;
+            }
+          ).refreshCompanionConnection;
+          if (typeof refresh !== 'function') return null;
+          const result = await refresh({ force: opts?.force, allowRestart: true });
+          if (!result) return null;
+          const getter = lib.getCompanionConfig;
+          return typeof getter === 'function' ? (getter() ?? null) : null;
+        } catch {
+          return null;
+        }
+      }),
     fetchCompanionCapabilities,
     chatHistory: o.chatHistory ?? defaultChatHistory(),
     fetchImpl:
@@ -514,7 +545,7 @@ async function resolveDefaultDeps(
 export function createMobileIceRuntime(
   options: CreateMobileIceRuntimeOptions = {}
 ): MobileIceRuntime {
-  const state: MobileIceRuntimeState = {
+  const state: Omit<MobileIceRuntimeState, 'sessionId'> = {
     messages: [],
     busy: false,
     thinking: false
@@ -532,6 +563,7 @@ export function createMobileIceRuntime(
   let disposed = false;
   let depsPromise: Promise<MobileIceRuntimeDeps> | null = null;
   let mobileSessionId: string | null = null;
+  let sessionEpoch = 0;
   let cancelActiveDelegate: (() => void) | null = null;
 
   function nextId(role: 'user' | 'assistant'): string {
@@ -543,8 +575,37 @@ export function createMobileIceRuntime(
     options.onStateChange?.({
       messages: state.messages.map((msg) => ({ ...msg })),
       busy: state.busy,
-      thinking: state.thinking
+      thinking: state.thinking,
+      sessionId: mobileSessionId
     });
+  }
+
+  function openSession(sessionId: string, messages: MobileIceMessage[]): boolean {
+    if (!sessionId || state.busy || starting || disposed) return false;
+    sessionEpoch += 1;
+    activeTurnId = null;
+    activeAbort = null;
+    cancelActiveDelegate = null;
+    mobileSessionId = sessionId;
+    state.messages = messages.map((msg) => ({ ...msg, streaming: false }));
+    state.busy = false;
+    state.thinking = false;
+    emit();
+    return true;
+  }
+
+  function startNewSession(): boolean {
+    if (state.busy || starting || disposed) return false;
+    sessionEpoch += 1;
+    activeTurnId = null;
+    activeAbort = null;
+    cancelActiveDelegate = null;
+    mobileSessionId = null;
+    state.messages = [];
+    state.busy = false;
+    state.thinking = false;
+    emit();
+    return true;
   }
 
   function getDeps(): Promise<MobileIceRuntimeDeps> {
@@ -583,6 +644,12 @@ export function createMobileIceRuntime(
     const trimmed = text.trim();
     if (!trimmed || state.busy || starting || disposed) return;
     starting = true;
+    const turnEpoch = sessionEpoch;
+    const adoptSessionId = (id: string | null | undefined) => {
+      if (!id || disposed || turnEpoch !== sessionEpoch || mobileSessionId === id) return;
+      mobileSessionId = id;
+      emit();
+    };
 
     let deps: MobileIceRuntimeDeps;
     try {
@@ -618,45 +685,60 @@ export function createMobileIceRuntime(
       companionConfig = null;
     }
     const delegation = shouldDelegateToDesktop(trimmed);
-    let companionOnly = false;
     let caps: CompanionCapabilities | null = null;
-    const readCaps = async (): Promise<CompanionCapabilities | null> => {
-      if (!companionConfig) return null;
+    const readCaps = async (
+      config: CompanionClientConfig | null,
+      force = false
+    ): Promise<CompanionCapabilities | null> => {
+      if (!config) return null;
       try {
         return deps.fetchCompanionCapabilities
-          ? await deps.fetchCompanionCapabilities(companionConfig, {
-              fetchImpl: deps.fetchImpl
+          ? await deps.fetchCompanionCapabilities(config, {
+              fetchImpl: deps.fetchImpl,
+              force
             })
           : await defaultFetchCompanionCapabilities({
-              config: companionConfig,
-              fetchImpl: deps.fetchImpl
+              config,
+              fetchImpl: deps.fetchImpl,
+              force,
+              timeoutMs: 4000
             });
       } catch {
         return null;
       }
     };
-    if (!configured || !settings) {
-      if (!companionConfig) {
-        state.messages = [...state.messages, userMsg];
-        appendGuidance();
-        return;
+    const refreshCompanion = async (budgetMs?: number): Promise<CompanionClientConfig | null> => {
+      if (!deps.refreshCompanionConfig) return null;
+      const task = deps.refreshCompanionConfig({ force: true }).catch(() => null);
+      if (!budgetMs) return (await task) ?? null;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const timeout = new Promise<null>((resolve) => {
+          timer = setTimeout(() => resolve(null), budgetMs);
+        });
+        return (await Promise.race([task, timeout])) ?? null;
+      } finally {
+        if (timer) clearTimeout(timer);
       }
+    };
+    const localCanChat = Boolean(configured && settings);
+    if (companionConfig) {
       starting = true;
-      caps = await readCaps();
+      caps = await readCaps(companionConfig, false);
+      if (!caps) {
+        // 端点可能因换网/热点失效：刷新 LAN / VPN / P2P 端点后再握手一次。
+        const refreshed = await refreshCompanion(localCanChat ? 4500 : undefined);
+        if (refreshed) {
+          companionConfig = refreshed;
+          caps = await readCaps(companionConfig, true);
+        }
+      }
       starting = false;
       if (disposed) return;
-      const canDelegate = caps?.desktopTasks === true && delegation.delegate;
-      if (caps && !caps.aiChat && !canDelegate) {
-        state.messages = [...state.messages, userMsg];
-        appendGuidance();
-        return;
-      }
-      companionOnly = true;
-    } else if (delegation.delegate && companionConfig) {
-      starting = true;
-      caps = await readCaps();
-      starting = false;
-      if (disposed) return;
+    } else if (!localCanChat) {
+      state.messages = [...state.messages, userMsg];
+      appendGuidance();
+      return;
     }
 
     let delegatedTask: CompanionTask | null = null;
@@ -669,6 +751,7 @@ export function createMobileIceRuntime(
             prompt: trimmed,
             kind: delegation.kind === 'text' ? 'text' : 'local',
             title: trimmed.slice(0, 32),
+            ...(mobileSessionId ? { sessionId: mobileSessionId } : {}),
             ...(sendOpts.contextLabel
               ? {
                   context: {
@@ -687,6 +770,13 @@ export function createMobileIceRuntime(
         starting = false;
       }
       if (disposed) return;
+    }
+
+    const companionCanChat = Boolean(companionConfig && caps?.aiChat === true);
+    if (!delegatedTask && !companionCanChat && !settings) {
+      state.messages = [...state.messages, userMsg];
+      appendGuidance();
+      return;
     }
 
     const requestMessages = buildRequestMessages(
@@ -754,6 +844,31 @@ export function createMobileIceRuntime(
 
     try {
       let resultText: string;
+      const callDirectApi = async (): Promise<string> => {
+        if (!settings) throw new Error(NOT_CONFIGURED_AI_MESSAGE);
+        try {
+          return await deps.streamComplete(settings, requestMessages, streamOpts);
+        } catch (error) {
+          if (abort.signal.aborted || isAborted(error)) throw error;
+          if (full !== '' || !shouldFallbackToCompanion(error)) throw error;
+          const companion = companionConfig ?? deps.getCompanionConfig?.() ?? null;
+          if (!companion) throw error;
+          return await streamViaCompanion(
+            companion,
+            settings,
+            requestMessages,
+            {
+              signal: abort.signal,
+              tools: options.tools,
+              temperature: options.temperature,
+              maxTokens: options.maxTokens,
+              onDelta,
+              onToolDelta
+            },
+            deps.fetchImpl
+          );
+        }
+      };
       if (delegatedTask && companionConfig) {
         const task = delegatedTask;
         const config = companionConfig;
@@ -768,6 +883,9 @@ export function createMobileIceRuntime(
             onUpdate: (update) => {
               if (activeTurnId !== turn || abort.signal.aborted) return;
               state.thinking = false;
+              if (update.sessionId && turnEpoch === sessionEpoch) {
+                mobileSessionId = update.sessionId;
+              }
               const nextContent = typeof update.content === 'string' ? update.content : '';
               if (nextContent && nextContent !== full) {
                 const delta = nextContent.startsWith(full) ? nextContent.slice(full.length) : '';
@@ -798,14 +916,17 @@ export function createMobileIceRuntime(
           }
           resultText = (finalTask.content ?? full).trim() || '电脑端已完成任务';
           full = resultText;
+          if (finalTask.sessionId && turnEpoch === sessionEpoch) {
+            mobileSessionId = finalTask.sessionId;
+          }
           updateAssistant({ toolNote: '电脑端已完成，结果已同步回手机' });
         } finally {
           cancelActiveDelegate = null;
         }
-      } else if (companionOnly) {
-        try {
-          resultText = await streamViaCompanionAiChat(
-            companionConfig,
+      } else if (companionCanChat && companionConfig) {
+        const callCompanion = (config: CompanionClientConfig) =>
+          streamViaCompanionAiChat(
+            config,
             requestMessages,
             {
               signal: abort.signal,
@@ -816,38 +937,41 @@ export function createMobileIceRuntime(
             },
             deps.fetchImpl
           );
+        try {
+          resultText = await callCompanion(companionConfig);
         } catch (error) {
           if (abort.signal.aborted || isAborted(error)) throw error;
           if (full !== '') throw error;
-          throw Object.assign(new Error(NOT_CONFIGURED_AI_MESSAGE), {
-            code: 'companion-unavailable'
-          });
+          const retriedConfig = await refreshCompanion(localCanChat ? 4500 : undefined);
+          let retryText: string | null = null;
+          if (retriedConfig) {
+            companionConfig = retriedConfig;
+            const retryCaps = await readCaps(companionConfig, true);
+            if (retryCaps?.aiChat === true) {
+              try {
+                retryText = await callCompanion(companionConfig);
+              } catch (retryError) {
+                if (abort.signal.aborted || isAborted(retryError)) throw retryError;
+                retryText = null;
+              }
+            }
+          }
+          if (retryText !== null) {
+            resultText = retryText;
+          } else if (settings) {
+            resultText = await callDirectApi();
+          } else {
+            throw Object.assign(new Error(NOT_CONFIGURED_AI_MESSAGE), {
+              code: 'companion-unavailable'
+            });
+          }
         }
       } else if (settings) {
-        try {
-          resultText = await deps.streamComplete(settings, requestMessages, streamOpts);
-        } catch (error) {
-          if (abort.signal.aborted || isAborted(error)) throw error;
-          if (full !== '' || !shouldFallbackToCompanion(error)) throw error;
-          const companion = deps.getCompanionConfig?.() ?? null;
-          if (!companion) throw error;
-          resultText = await streamViaCompanion(
-            companion,
-            settings,
-            requestMessages,
-            {
-              signal: abort.signal,
-              tools: options.tools,
-              temperature: options.temperature,
-              maxTokens: options.maxTokens,
-              onDelta,
-              onToolDelta
-            },
-            deps.fetchImpl
-          );
-        }
+        resultText = await callDirectApi();
       } else {
-        throw new Error(NOT_CONFIGURED_AI_MESSAGE);
+        throw Object.assign(new Error(NOT_CONFIGURED_AI_MESSAGE), {
+          code: 'companion-unavailable'
+        });
       }
 
       if (activeTurnId !== turn) return;
@@ -864,13 +988,18 @@ export function createMobileIceRuntime(
       if (!delegatedTask) {
         const history = deps.chatHistory;
         const userText = trimmed;
+        const conversationSessionId = mobileSessionId;
         void (async () => {
           if (!history) return;
           try {
-            if (!mobileSessionId) mobileSessionId = await history.createSession(userText.slice(0, 32));
-            if (mobileSessionId) {
+            let targetSessionId = conversationSessionId ?? mobileSessionId;
+            if (!targetSessionId) {
+              targetSessionId = await history.createSession(userText.slice(0, 32));
+              adoptSessionId(targetSessionId);
+            }
+            if (targetSessionId) {
               await history.saveTurn({
-                sessionId: mobileSessionId,
+                sessionId: targetSessionId,
                 userContent: userText,
                 assistantContent: finalText
               });
@@ -961,11 +1090,14 @@ export function createMobileIceRuntime(
     getState: () => ({
       messages: state.messages.map((msg) => ({ ...msg })),
       busy: state.busy,
-      thinking: state.thinking
+      thinking: state.thinking,
+      sessionId: mobileSessionId
     }),
     send,
     stop,
     notifyToolDone,
+    openSession,
+    startNewSession,
     dispose
   };
 }

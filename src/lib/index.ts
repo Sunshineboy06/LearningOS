@@ -55,6 +55,8 @@ import type {
   VocabGoalState
 } from './types';
 import type { ConvertedDocument, ImportConvertedOptions } from './convert';
+import { setDictionaryProvider } from './dict';
+import type { DictionaryProvider } from './dict/provider';
 
 export * from './types';
 export { attachArticleOriginal } from './articles';
@@ -91,6 +93,17 @@ export async function getVocabBookToday(): Promise<VocabBookToday> {
 }
 export async function learnVocabBookWord(word: string, rating: Rating): Promise<SavedWord> {
   return (await import('./vocab-books')).learnVocabBookWord(word, rating);
+}
+export type {
+  VocabBookWordPage,
+  VocabBookWordQuery,
+  VocabBookWordStatus
+} from './vocab-books';
+export async function getVocabBookWords(
+  bookId: string,
+  options?: import('./vocab-books').VocabBookWordQuery
+): Promise<import('./vocab-books').VocabBookWordPage> {
+  return (await import('./vocab-books')).getVocabBookWords(bookId, options);
 }
 export async function setWordMemorized(word: string, memorized: boolean): Promise<SavedWord | undefined> {
   return (await import('./vocab-books')).setWordMemorized(word, memorized);
@@ -524,6 +537,12 @@ export {
   getCachedEnSenses, // (word) => Promise<DictEnCacheRecord | undefined>
   saveCachedEnSenses // (word, textOrSenses, model?) => Promise<DictEnCacheRecord>
 } from './dict';
+export type { DictionaryProvider } from './dict/provider';
+// Hosts that ship the compressed Android dict pack register it once at startup so every
+// dictionary consumer (reader, vocabulary books, word picker) resolves the same ECDICT data.
+export function installDictionaryProvider(provider: DictionaryProvider | null): void {
+  setDictionaryProvider(provider);
+}
 
 // Dictionary learner extensions & local context matching (lazy-loaded).
 export async function lookupLearnerExtension(word: string): Promise<DictLearnerExtension | null> {

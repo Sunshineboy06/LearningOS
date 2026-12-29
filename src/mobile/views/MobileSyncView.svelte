@@ -92,8 +92,8 @@
     {
       key: 'aiChat',
       label: 'AI 大脑',
-      onText: '电脑端 AI 已就绪，Ice 可免 Key 直聊',
-      offText: '需在电脑端配置 AI 接口或开启本地网关'
+      onText: '电脑端 AI 已就绪，Ice 与下课概览优先走电脑 AI（支持跨网 P2P）',
+      offText: '电脑端未配 AI；手机可在「设置 › AI 接口」配置 API 直连兜底'
     },
     {
       key: 'asr',
@@ -146,6 +146,7 @@
   let statusMessage = $state('');
   let progressLabel = $state('');
   let progressPercent = $state<number | null>(null);
+  let syncPercent = $state<number | null>(null);
   let latencyMs = $state<number | null>(null);
 
   let searchQuery = $state('');
@@ -555,19 +556,26 @@
     busyAction = 'sync';
     errorMessage = '';
     statusMessage = '';
+    syncPercent = 0;
     progressLabel = '正在同步轻量学习数据…';
     try {
       const summary = await syncLightweightWithCompanion({
         quiet: false,
         onProgress: (p) => {
           progressLabel = p.label ?? `同步轻量数据 ${p.done}/${p.total}`;
+          if (p.total > 0) syncPercent = Math.min(100, Math.round((p.done / p.total) * 100));
         }
       });
       clientConfig = getCompanionConfig();
       await refreshStorage();
       if (summary) {
-        statusMessage = `同步完成（${endpointBadge(summary.endpoint)}）：推送 ${summary.pushedRows} 条，拉取 ${summary.pulledRows} 条（大文件未改动）`;
-        mobileToast.success('轻量学习数据已同步', `推送 ${summary.pushedRows} 条 · 拉取 ${summary.pulledRows} 条`);
+        const conflicts = summary.conflicts ?? 0;
+        const conflictNote = conflicts > 0 ? `，合并冲突 ${conflicts} 条` : '';
+        statusMessage = `同步完成（${endpointBadge(summary.endpoint)}）：推送 ${summary.pushedRows} 条，拉取 ${summary.pulledRows} 条${conflictNote}（大文件未改动）`;
+        mobileToast.success(
+          '轻量学习数据已同步',
+          `推送 ${summary.pushedRows} 条 · 拉取 ${summary.pulledRows} 条${conflictNote}`
+        );
       } else {
         statusMessage = '暂时无法连接电脑端，请检查局域网 Wi-Fi、USB 或内置 P2P 跨网段通道';
         mobileToast.warning('暂未连通电脑端');
@@ -577,6 +585,7 @@
       mobileToast.error('同步失败', errorMessage);
     } finally {
       progressLabel = '';
+      syncPercent = null;
       busyAction = '';
     }
   }
@@ -1088,6 +1097,29 @@
           <p class="m-sync-meta">
             实时同步：{realtimeStatusLabel(realtimeState)} · 上次同步：{formatTime(realtimeState.lastSyncAt ?? clientConfig.lastSyncAt)}
           </p>
+          {#if realtimeState.lastSummary}
+            <p class="m-sync-meta" data-sync-summary="true">
+              最近一次同步：推送 {realtimeState.lastSummary.pushedRows} 条 · 拉取 {realtimeState.lastSummary.pulledRows} 条{#if (realtimeState.lastSummary.conflicts ?? 0) > 0} · 合并冲突 {realtimeState.lastSummary.conflicts} 条{/if}{#if realtimeState.lastSummary.epochReset} · 已重置旧库游标{/if}
+            </p>
+          {/if}
+          {#if busyAction === 'sync'}
+            <div class="m-progress-wrap" data-sync-progress="true">
+              <div
+                class="m-progress-bar"
+                role="progressbar"
+                aria-label="轻量同步进度"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={syncPercent ?? 0}
+              >
+                <div
+                  class="m-progress-fill"
+                  style:transform={`scaleX(${Math.max(0.04, (syncPercent ?? 15) / 100)})`}
+                ></div>
+              </div>
+              <span class="m-sync-meta" role="status">{progressLabel || '正在同步轻量学习数据…'}</span>
+            </div>
+          {/if}
 
           <div class="m-caps-panel" data-capabilities-panel="true" aria-label="电脑能力状态">
             <div class="m-caps-head">

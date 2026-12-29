@@ -24,6 +24,17 @@ const api = vi.hoisted(() => ({
   listArticles: vi.fn(),
   listLocalArticleIds: vi.fn(),
   getVocabBookToday: vi.fn(),
+  getVocabGoalState: vi.fn(),
+  listVocabBooks: vi.fn(),
+  listMyVocabBooks: vi.fn(),
+  chooseVocabGoals: vi.fn(),
+  addVocabBook: vi.fn(),
+  setActiveVocabBook: vi.fn(),
+  setVocabDailyNew: vi.fn(),
+  learnVocabBookWord: vi.fn(),
+  lookupLearnerExtension: vi.fn(),
+  getVocabBookWords: vi.fn(),
+  listSavedWords: vi.fn(),
   listEnglishCoachSessions: vi.fn(),
   listInquiries: vi.fn(),
   listNotes: vi.fn()
@@ -43,6 +54,7 @@ function examDateFromNow(days: number): string {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
 
   api.dueCount.mockResolvedValue(12);
   api.getCompanionConfig.mockReturnValue({ endpoints: [{ url: 'http://192.168.1.20:5190' }] });
@@ -233,6 +245,50 @@ beforeEach(() => {
     dueCount: 19,
     otherBooks: [{ id: 'book-cet6', title: '六级词书', progress: 0.5, remaining: 120 }]
   });
+  api.getVocabGoalState.mockResolvedValue({ onboarded: true, goals: ['cet4'] });
+  api.listVocabBooks.mockResolvedValue([
+    {
+      id: 'book-cet4',
+      goal: 'cet4',
+      title: '四级核心词',
+      subtitle: '真题考频排序',
+      description: '',
+      wordCount: 2000,
+      frequencyLabel: '真题考频',
+      difficultyLabel: '核心',
+      sourceNote: '',
+      recommendedOrder: 1,
+      added: true,
+      active: true,
+      memorizedCount: 700,
+      progress: 0.35
+    },
+    {
+      id: 'book-cet6',
+      goal: 'cet6',
+      title: '六级词书',
+      subtitle: '真题考频排序',
+      description: '',
+      wordCount: 1000,
+      frequencyLabel: '真题考频',
+      difficultyLabel: '核心',
+      sourceNote: '',
+      recommendedOrder: 2,
+      added: false,
+      active: false,
+      memorizedCount: 0,
+      progress: 0
+    }
+  ]);
+  api.listMyVocabBooks.mockResolvedValue([]);
+  api.chooseVocabGoals.mockResolvedValue(undefined);
+  api.addVocabBook.mockResolvedValue(undefined);
+  api.setActiveVocabBook.mockResolvedValue(undefined);
+  api.setVocabDailyNew.mockResolvedValue(undefined);
+  api.learnVocabBookWord.mockResolvedValue({});
+  api.lookupLearnerExtension.mockResolvedValue(null);
+  api.getVocabBookWords.mockResolvedValue({ items: [], total: 0, offset: 0, limit: 40 });
+  api.listSavedWords.mockResolvedValue([]);
   api.listEnglishCoachSessions.mockResolvedValue([
     {
       id: 'coach-1',
@@ -728,6 +784,206 @@ describe('T21 三档响应式重排与 Apple HIG 留白', () => {
     await settle();
     expect(q('[data-due-pill=true]')?.textContent).toContain('12 词到期');
     expect(qa('[data-vocab-summary="true"]').length).toBe(1);
+  });
+
+  it('背词支持卡片/列表切换、随机顺序并记住选择', async () => {
+    api.getVocabBookToday.mockResolvedValue({
+      book: {
+        id: 'book-cet4',
+        goal: 'cet4',
+        title: '四级核心词',
+        subtitle: '真题考频排序',
+        description: '',
+        wordCount: 2000,
+        frequencyLabel: '真题考频',
+        difficultyLabel: '核心',
+        sourceNote: '',
+        recommendedOrder: 1,
+        added: true,
+        active: true,
+        memorizedCount: 700,
+        progress: 0.35
+      },
+      newWords: [
+        { word: 'abandon', order: 1, meta: { word: 'abandon', difficulty: 'core' }, entry: { word: 'abandon', senses: [{ pos: 'v.', meaning: '放弃' }], tags: [], collins: 5, oxford: true, forms: ['abandon'] } },
+        { word: 'book', order: 2, meta: { word: 'book', difficulty: 'basic' }, entry: { word: 'book', phonetic: 'bʊk', senses: [{ pos: 'n.', meaning: '书' }], tags: [], collins: 5, oxford: true, forms: ['book'] } },
+        { word: 'career', order: 3, meta: { word: 'career', difficulty: 'basic' }, entry: { word: 'career', senses: [{ pos: 'n.', meaning: '职业' }], tags: [], collins: 4, oxford: true, forms: ['career'] } }
+      ],
+      learnedToday: 0,
+      dailyNew: 10,
+      dueCount: 3,
+      otherBooks: []
+    });
+    render(MobileEnglishView, 'phone');
+    await settle();
+    expect(q('[data-preview-word="true"]')?.textContent).toContain('abandon');
+    expect(q('[data-vocab-toolbar="true"]')).toBeTruthy();
+
+    q<HTMLButtonElement>('[data-study-mode="list"]')!.click(); flushSync();
+    expect(q('[data-vocab-list="true"]')).toBeTruthy();
+    expect(qa('[data-vocab-row]').map((row) => row.getAttribute('data-vocab-row'))).toEqual([
+      'abandon', 'book', 'career'
+    ]);
+    expect(localStorage.getItem('lo.mobile.vocab.mode.v1')).toBe('list');
+    q<HTMLButtonElement>('[data-study-mode="card"]')!.click(); flushSync();
+    expect(q('[data-preview-word="true"]')?.textContent).toContain('abandon');
+
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    q<HTMLButtonElement>('[data-action="vocab-shuffle"]')!.click(); flushSync();
+    expect(q<HTMLButtonElement>('[data-action="vocab-shuffle"]')!.getAttribute('aria-pressed')).toBe('true');
+    expect(localStorage.getItem('lo.mobile.vocab.shuffle.v1')).toBe('1');
+    expect(q('[data-preview-word="true"]')?.textContent).toContain('book');
+  });
+
+  it('快速选词面板选中单词后直接进入卡片背诵', async () => {
+    const haptic = vi.spyOn(androidBridge, 'haptic');
+    api.getVocabBookWords.mockResolvedValue({
+      items: [
+        {
+          word: 'online',
+          order: 1,
+          meta: { word: 'online', rank: 2257, cefr: 'A2', difficulty: 'basic', examFrequency: 126 },
+          entry: {
+            word: 'online',
+            phonetic: 'ˌɒnˈlaɪn',
+            senses: [{ pos: 'adj.', meaning: '在线的' }],
+            tags: ['cet4'],
+            collins: 3,
+            oxford: true,
+            forms: ['online']
+          }
+        }
+      ],
+      total: 1,
+      offset: 0,
+      limit: 40
+    });
+    render(MobileEnglishView, 'phone');
+    await settle();
+    q<HTMLButtonElement>('[data-action="vocab-pick"]')!.click(); flushSync();
+    await settle();
+    expect(q('[data-vocab-picker="true"]')).toBeTruthy();
+    expect(q('[data-picker-word="online"]')?.textContent).toContain('在线的');
+    q<HTMLButtonElement>('[data-picker-word="online"]')!.click(); flushSync();
+    q<HTMLButtonElement>('[data-picker-start="true"]')!.click(); flushSync();
+    expect(q('[data-vocab-picker="true"]')).toBeNull();
+    expect(q('[data-preview-word="true"]')?.textContent).toContain('online');
+    expect(document.body.textContent).toContain('1 / 1');
+    expect(haptic).toHaveBeenCalledWith('tap');
+  });
+
+  it('未选词书时展示目标选择，词书可添加、切换并保存每日新词', async () => {
+    api.getVocabBookToday.mockResolvedValue({
+      book: null,
+      newWords: [],
+      learnedToday: 0,
+      dailyNew: 10,
+      dueCount: 0,
+      otherBooks: []
+    });
+    api.listVocabBooks.mockResolvedValue([
+      {
+        id: 'cet6-frequency',
+        goal: 'cet6',
+        title: '六级真题高频词',
+        subtitle: '35 套真题',
+        description: '',
+        wordCount: 500,
+        frequencyLabel: '真题考频',
+        difficultyLabel: '核心',
+        sourceNote: '',
+        recommendedOrder: 3,
+        added: false,
+        active: false,
+        memorizedCount: 0,
+        progress: 0
+      }
+    ]);
+    render(MobileEnglishView, 'phone');
+    await settle();
+    expect(q('[data-vocab-onboarding="true"]')).toBeTruthy();
+    expect(q('[data-goal="cet6"]')?.textContent).toContain('1 本词书');
+    q<HTMLButtonElement>('[data-goal="cet6"]')!.click();
+    await settle();
+    expect(api.chooseVocabGoals).toHaveBeenCalledWith(['cet6']);
+    await cleanupViews();
+
+    api.getVocabBookToday.mockResolvedValue({
+      book: {
+        id: 'book-cet4',
+        goal: 'cet4',
+        title: '四级核心词',
+        subtitle: '真题考频排序',
+        description: '',
+        wordCount: 2000,
+        frequencyLabel: '真题考频',
+        difficultyLabel: '核心',
+        sourceNote: '',
+        recommendedOrder: 1,
+        added: true,
+        active: true,
+        memorizedCount: 700,
+        progress: 0.35
+      },
+      newWords: [
+        { word: 'abandon', order: 1, meta: { word: 'abandon', difficulty: 'core' }, entry: { word: 'abandon', senses: [{ pos: 'v.', meaning: '放弃' }], tags: [], collins: 5, oxford: true, forms: ['abandon'] } }
+      ],
+      learnedToday: 5,
+      dailyNew: 20,
+      dueCount: 19,
+      otherBooks: [{ id: 'book-cet6', title: '六级词书', progress: 0.5, remaining: 120 }]
+    });
+    api.listVocabBooks.mockResolvedValue([
+      {
+        id: 'book-cet4',
+        goal: 'cet4',
+        title: '四级核心词',
+        subtitle: '真题考频排序',
+        description: '',
+        wordCount: 2000,
+        frequencyLabel: '真题考频',
+        difficultyLabel: '核心',
+        sourceNote: '',
+        recommendedOrder: 1,
+        added: true,
+        active: true,
+        memorizedCount: 700,
+        progress: 0.35
+      },
+      {
+        id: 'book-cet6',
+        goal: 'cet6',
+        title: '六级词书',
+        subtitle: '真题考频排序',
+        description: '',
+        wordCount: 1000,
+        frequencyLabel: '真题考频',
+        difficultyLabel: '核心',
+        sourceNote: '',
+        recommendedOrder: 2,
+        added: false,
+        active: false,
+        memorizedCount: 0,
+        progress: 0
+      }
+    ]);
+    api.listMyVocabBooks.mockResolvedValue([]);
+    render(MobileEnglishView, 'phone');
+    await settle();
+    q<HTMLButtonElement>('[data-book-add="book-cet6"]')!.click();
+    await settle();
+    expect(api.addVocabBook).toHaveBeenCalledWith('book-cet6');
+    q<HTMLButtonElement>('[data-book-switch="book-cet6"]')!.click();
+    await settle();
+    expect(api.setActiveVocabBook).toHaveBeenCalledWith('book-cet6');
+
+    const daily = document.querySelector<HTMLInputElement>('#mobile-vocab-daily')!;
+    daily.value = '15';
+    daily.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    daily.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await settle();
+    expect(api.setVocabDailyNew).toHaveBeenCalledWith(15);
   });
 
   it('足迹页：待验证置顶、手机下钻只读详情、平板横屏左目录右预览', async () => {

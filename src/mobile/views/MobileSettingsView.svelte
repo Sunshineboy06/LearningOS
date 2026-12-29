@@ -103,6 +103,12 @@
   let packs = $state<ExternalPackStatus[]>([]);
   let packsBusy = $state(false);
   let rollbackBusy = $state(false);
+  let aiBaseUrl = $state('');
+  let aiApiKey = $state('');
+  let aiModel = $state('');
+  let aiConfigured = $state(false);
+  let aiBusy = $state(false);
+  let aiMessage = $state('');
 
   const themeIndex = $derived(Math.max(0, THEME_OPTIONS.findIndex((o) => o.value === theme)));
   const hapticIndex = $derived(Math.max(0, HAPTIC_OPTIONS.findIndex((o) => o.value === hapticLevel)));
@@ -239,6 +245,104 @@
     mobileToast.info(`${name} 获取方式`, '请连接电脑伴侣后从「同步」页按需获取，当前展示本机安装状态');
   }
 
+  async function loadAiConfig(): Promise<void> {
+    try {
+      const lib = (await import('../../lib')) as unknown as {
+        getAiSettings?: () => unknown;
+        aiConfigured?: () => boolean;
+      };
+      const getter = lib.getAiSettings;
+      if (typeof getter !== 'function') return;
+      const raw = getter();
+      if (raw && typeof raw === 'object') {
+        const rec = raw as Record<string, unknown>;
+        aiBaseUrl = typeof rec.baseUrl === 'string' ? rec.baseUrl : '';
+        aiApiKey = typeof rec.apiKey === 'string' ? rec.apiKey : '';
+        aiModel = typeof rec.model === 'string' ? rec.model : '';
+      }
+      const checker = lib.aiConfigured;
+      aiConfigured =
+        typeof checker === 'function' ? Boolean(checker()) : Boolean(aiApiKey.trim());
+    } catch {
+      // 读取失败时保持未配置指引
+    }
+  }
+
+  async function saveAiConfig(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    if (aiBusy) return;
+    androidBridge.haptic('tap');
+    const baseUrl = aiBaseUrl.trim();
+    const apiKey = aiApiKey.trim();
+    const model = aiModel.trim();
+    let problem = '';
+    if (!baseUrl) problem = '请填写 AI 接口地址';
+    else {
+      try {
+        const parsed = new URL(baseUrl);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+          problem = '接口地址需以 http:// 或 https:// 开头';
+        }
+      } catch {
+        problem = '接口地址格式无效';
+      }
+    }
+    if (!problem && !model) problem = '请填写模型名称';
+    if (!problem && !apiKey) problem = '请填写 API Key';
+    if (problem) {
+      aiMessage = problem;
+      mobileToast.error('无法保存 AI 接口', problem);
+      return;
+    }
+    aiBusy = true;
+    aiMessage = '';
+    try {
+      const lib = (await import('../../lib')) as unknown as {
+        setAiSettings?: (settings: { baseUrl: string; apiKey: string; model: string } | null) => void;
+      };
+      if (typeof lib.setAiSettings !== 'function') throw new Error('当前环境不支持保存 AI 配置');
+      lib.setAiSettings({ baseUrl, apiKey, model });
+      aiBaseUrl = baseUrl;
+      aiApiKey = apiKey;
+      aiModel = model;
+      aiConfigured = true;
+      aiMessage = '已保存。已配对电脑且电脑端 AI 就绪时优先走电脑 AI，电脑不在线时自动改用这里的 API 直连。';
+      mobileToast.success('AI 接口已保存');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '保存失败，请稍后重试';
+      aiMessage = message;
+      mobileToast.error('保存失败', message);
+    } finally {
+      aiBusy = false;
+    }
+  }
+
+  async function clearAiConfig(): Promise<void> {
+    if (aiBusy) return;
+    androidBridge.haptic('selection');
+    aiBusy = true;
+    aiMessage = '';
+    try {
+      const lib = (await import('../../lib')) as unknown as {
+        setAiSettings?: (settings: null) => void;
+      };
+      if (typeof lib.setAiSettings !== 'function') throw new Error('当前环境不支持保存 AI 配置');
+      lib.setAiSettings(null);
+      aiBaseUrl = '';
+      aiApiKey = '';
+      aiModel = '';
+      aiConfigured = false;
+      aiMessage = '已清除本机 AI 接口配置。';
+      mobileToast.info('AI 接口配置已清除');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '清除失败，请稍后重试';
+      aiMessage = message;
+      mobileToast.error('清除失败', message);
+    } finally {
+      aiBusy = false;
+    }
+  }
+
   onMount(() => {
     applyTheme(theme, false);
     let media: MediaQueryList | null = null;
@@ -260,6 +364,7 @@
       })
       .catch(() => {});
     void refreshPacks();
+    void loadAiConfig();
     return () => {
       try {
         media?.removeEventListener?.('change', onMediaChange);
@@ -419,6 +524,88 @@
             {/each}
           </div>
         </div>
+      </section>
+
+      <section
+        class="m-card m-settings-card m-settings-ai"
+        aria-labelledby="m-ai-title"
+        data-settings-ai
+      >
+        <div class="m-card-head">
+          <div>
+            <h3 id="m-ai-title" class="m-card-title">AI 接口（电脑伴侣优先）</h3>
+            <p class="m-card-sub">
+              已配对电脑且电脑端 AI 就绪时优先走电脑 AI（局域网 / USB / P2P 跨网）；电脑不在线或未配 AI 时自动改用下方 API 直连。
+            </p>
+          </div>
+          <span class="m-card-chip" class:is-warn={!aiConfigured} data-ai-status>
+            {aiConfigured ? '已配置' : '未配置'}
+          </span>
+        </div>
+        <form class="m-ai-form" onsubmit={saveAiConfig}>
+          <label class="m-field">
+            <span>接口地址</span>
+            <input
+              type="url"
+              data-ai-base-url
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="例如 https://api.deepseek.com/v1"
+              bind:value={aiBaseUrl}
+            />
+          </label>
+          <div class="m-ai-row">
+            <label class="m-field">
+              <span>API Key</span>
+              <input
+                type="password"
+                data-ai-api-key
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="sk-…"
+                bind:value={aiApiKey}
+              />
+            </label>
+            <label class="m-field">
+              <span>模型</span>
+              <input
+                type="text"
+                data-ai-model
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="例如 deepseek-chat"
+                bind:value={aiModel}
+              />
+            </label>
+          </div>
+          <div class="m-ai-actions">
+            <button
+              type="submit"
+              class="m-mini-btn m-pressable"
+              data-ai-save
+              disabled={aiBusy}
+            >
+              {aiBusy ? '保存中…' : '保存 API 配置'}
+            </button>
+            {#if aiConfigured}
+              <button
+                type="button"
+                class="m-quiet-action m-pressable"
+                data-ai-clear
+                disabled={aiBusy}
+                onclick={() => void clearAiConfig()}
+              >
+                清除配置
+              </button>
+            {/if}
+          </div>
+          {#if aiMessage}
+            <p class="m-card-note" role="status" data-ai-message>{aiMessage}</p>
+          {/if}
+        </form>
+        <p class="m-card-note">
+          提示：接口地址请使用 HTTPS（本机回环地址除外）；电脑端未配 AI 时也可在电脑伴侣页查看能力状态。
+        </p>
       </section>
 
       <section class="m-card m-settings-card m-settings-haptic" aria-labelledby="m-haptic-title">
@@ -712,6 +899,50 @@
     transform: scale(0.97);
   }
 
+  .m-ai-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--m-space-2);
+  }
+
+  .m-ai-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: var(--m-space-2);
+  }
+
+  .m-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: var(--m-type-meta);
+    color: var(--m-ink-2);
+  }
+
+  .m-field input {
+    min-height: var(--m-touch-min);
+    padding: 0 8px;
+    border-radius: var(--m-radius-sm);
+    border: 1px solid var(--m-rule);
+    background: var(--m-surface-soft);
+    color: var(--m-ink);
+    font-size: var(--m-type-body);
+    outline: none;
+    transition: border-color 180ms ease, background-color 180ms ease;
+  }
+
+  .m-field input:focus {
+    border-color: var(--m-accent);
+    background: var(--m-surface);
+  }
+
+  .m-ai-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
   .m-reading-row {
     display: flex;
     align-items: center;
@@ -963,6 +1194,7 @@
       grid-template-areas:
         'theme update'
         'reading update'
+        'ai packs'
         'haptic packs'
         'shell packs';
     }
@@ -973,6 +1205,10 @@
 
     .m-settings-reading {
       grid-area: reading;
+    }
+
+    .m-settings-ai {
+      grid-area: ai;
     }
 
     .m-settings-haptic {

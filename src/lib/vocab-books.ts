@@ -339,6 +339,79 @@ export async function getVocabBookToday(): Promise<VocabBookToday> {
   };
 }
 
+export type VocabBookWordStatus = 'all' | 'unlearned' | 'learned';
+
+export interface VocabBookWordQuery {
+  /** Match the English headword or example sentence (case-insensitive substring). */
+  query?: string;
+  status?: VocabBookWordStatus;
+  offset?: number;
+  limit?: number;
+}
+
+export interface VocabBookWordPage {
+  items: VocabBookWord[];
+  total: number;
+  offset: number;
+  limit: number;
+}
+
+/**
+ * One page of a word book with full dictionary entries, for the mobile quick word picker.
+ * Reads the same generated word-book data and dictionary as the desktop vocabulary views.
+ */
+export async function getVocabBookWords(
+  bookId: string,
+  options: VocabBookWordQuery = {}
+): Promise<VocabBookWordPage> {
+  const id = String(bookId ?? '').trim();
+  const info = BOOK_BY_ID.get(id);
+  if (!info) throw new Error('找不到该词书');
+  const offset = Number.isSafeInteger(options.offset) && (options.offset ?? 0) > 0 ? options.offset! : 0;
+  const requestedLimit = Number.isSafeInteger(options.limit) && (options.limit ?? 0) > 0 ? options.limit! : 60;
+  const limit = Math.min(100, requestedLimit);
+  const status: VocabBookWordStatus =
+    options.status === 'learned' || options.status === 'unlearned' ? options.status : 'all';
+  const query = typeof options.query === 'string' ? options.query.trim().toLowerCase() : '';
+  const [data, words] = await Promise.all([loadWordBookData(info.id), db.words.toArray()]);
+  const memorized = new Set(
+    words.filter((word) => word.memorized === true).map((word) => word.word.toLowerCase())
+  );
+  const rows = data.words
+    .filter((row) => {
+      const word = row.word.toLowerCase();
+      const learned = memorized.has(word);
+      if (status === 'learned' && !learned) return false;
+      if (status === 'unlearned' && learned) return false;
+      if (query) {
+        const inWord = word.includes(query);
+        const inExample = typeof row.example === 'string' && row.example.toLowerCase().includes(query);
+        if (!inWord && !inExample) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => a.order - b.order);
+  const slice = rows.slice(offset, offset + limit);
+  const items: VocabBookWord[] = [];
+  for (const row of slice) {
+    const word = row.word.toLowerCase();
+    let entry: DictEntry;
+    try {
+      entry = await exactEntry(word);
+    } catch {
+      continue;
+    }
+    items.push({
+      word,
+      entry,
+      order: row.order,
+      meta: metaFromRow({ ...row, word }),
+      ...(row.example ? { example: row.example } : {})
+    });
+  }
+  return { items, total: rows.length, offset, limit };
+}
+
 export async function learnVocabBookWord(word: string, rating: Rating): Promise<SavedWord> {
   if (![1, 2, 3, 4].includes(rating)) throw new Error('请选择有效的熟练度');
   const key = String(word ?? '').trim().toLowerCase();

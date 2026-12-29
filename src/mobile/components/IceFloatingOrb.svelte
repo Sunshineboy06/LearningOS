@@ -15,6 +15,10 @@
     active?: boolean;
     /** 当前环境没有语音识别能力时，长按不再假录音，改为与轻点一致直接打开对话框。 */
     voiceHoldEnabled?: boolean;
+    /** 允许按住拖动：超过阈值后交给 onDrag 接管位置，松手不再触发轻点或长按语音。 */
+    draggable?: boolean;
+    ariaLabel?: string;
+    onDrag?: (info: { phase: 'move' | 'end' | 'cancel'; dx: number; dy: number }) => void;
     onTap?: () => void;
     onVoiceHoldStart?: () => void;
     onVoiceHoldEnd?: (cancelled: boolean) => void;
@@ -26,6 +30,9 @@
     compact = false,
     active = false,
     voiceHoldEnabled = true,
+    draggable = false,
+    ariaLabel = '',
+    onDrag,
     onTap,
     onVoiceHoldStart,
     onVoiceHoldEnd
@@ -33,6 +40,7 @@
 
   const HOLD_THRESHOLD_MS = 240;
   const CANCEL_DRAG_UP_PX = 56;
+  const DRAG_THRESHOLD_PX = 6;
 
   const scaleX = createMobileSpring('bouncy', 1);
   const scaleY = createMobileSpring('bouncy', 1);
@@ -46,6 +54,9 @@
   let startX = 0;
   let startY = 0;
   let holdTimer: ReturnType<typeof setTimeout> | null = null;
+  let dragMoved = false;
+  let dragDx = 0;
+  let dragDy = 0;
   let imgFailed = $state(false);
 
   const sceneAvatarSrc = $derived.by(() => {
@@ -104,6 +115,9 @@
     pressed = true;
     voiceHolding = false;
     cancelZone = false;
+    dragMoved = false;
+    dragDx = 0;
+    dragDy = 0;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 
     scaleX.target = 0.91;
@@ -128,6 +142,24 @@
     const dx = e.clientX - startX;
     const dy = e.clientY - startY;
 
+    if (draggable && !voiceHolding) {
+      if (!dragMoved && Math.hypot(dx, dy) > DRAG_THRESHOLD_PX) {
+        dragMoved = true;
+        clearHoldTimer();
+        scaleX.target = 1.03;
+        scaleY.target = 1.03;
+        offsetX.target = 0;
+        offsetY.target = 0;
+        androidBridge.haptic('selection');
+      }
+      if (dragMoved) {
+        dragDx = dx;
+        dragDy = dy;
+        onDrag?.({ phase: 'move', dx, dy });
+        return;
+      }
+    }
+
     if (voiceHolding) {
       offsetX.target = Math.max(-14, Math.min(14, dx * 0.16));
       offsetY.target = Math.max(-24, Math.min(6, -6 + dy * 0.18));
@@ -147,11 +179,19 @@
     if (pointerId !== e.pointerId) return;
     pointerId = null;
     const wasHolding = voiceHolding;
+    const wasDrag = dragMoved;
     const cancelled = aborted || cancelZone;
     pressed = false;
     voiceHolding = false;
     cancelZone = false;
+    dragMoved = false;
     clearHoldTimer();
+
+    if (wasDrag) {
+      resetJelly();
+      onDrag?.({ phase: aborted ? 'cancel' : 'end', dx: dragDx, dy: dragDy });
+      return;
+    }
 
     if (wasHolding) {
       resetJelly();
@@ -195,9 +235,10 @@
     class:is-talking={mood === 'talk'}
     class:is-listening={showOrbWave}
     class:is-cancel={cancelZone}
-    aria-label={voiceHoldEnabled
+    class:is-draggable={draggable}
+    aria-label={ariaLabel || (voiceHoldEnabled
       ? '唤起 Ice 伴学（轻点打开对话框，长按原地声纹说话）'
-      : '唤起 Ice 伴学（轻点打开对话框）'}
+      : '唤起 Ice 伴学（轻点打开对话框）')}
     aria-pressed={active || voiceHolding}
     style:transform={`translate3d(${offsetX.current}px, ${offsetY.current}px, 0) scale(${scaleX.current}, ${scaleY.current})`}
     onpointerdown={onPointerDown}
@@ -305,6 +346,10 @@
     background: linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0) 100%);
     pointer-events: none;
     z-index: 3;
+  }
+
+  .ice-orb.is-draggable {
+    cursor: grab;
   }
 
   .ice-orb.is-listening {

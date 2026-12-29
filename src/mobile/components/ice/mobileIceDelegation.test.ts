@@ -125,6 +125,64 @@ describe('mobile Ice delegation to desktop', () => {
     expect(seen.state?.messages[1].content).toBe('期末复习讲义（完整版）');
   });
 
+  it('delegates inside the open session and adopts the desktop session id when starting fresh', async () => {
+    const calls: Array<{ url: string; method?: string; body?: any }> = [];
+    const fetchImpl = vi.fn(async (input: unknown, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      calls.push({ url, method, ...(init?.body ? { body: JSON.parse(String(init.body)) } : {}) });
+      if (url.endsWith('/api/v1/companion/capabilities')) {
+        return jsonResponse({ ok: true, aiChat: false, desktopTasks: true });
+      }
+      if (method === 'POST' && url.endsWith('/api/v1/companion/tasks')) {
+        return jsonResponse({
+          id: 'task-session-1',
+          prompt: '生成复习讲义',
+          kind: 'text',
+          status: 'pending',
+          createdAt: 1,
+          updatedAt: 1
+        });
+      }
+      if (method === 'GET' && url.endsWith('/api/v1/companion/tasks/task-session-1')) {
+        return jsonResponse({
+          id: 'task-session-1',
+          prompt: '生成复习讲义',
+          kind: 'text',
+          status: 'done',
+          content: '讲义已生成',
+          sessionId: 'sess-from-desktop',
+          createdAt: 1,
+          updatedAt: 2
+        });
+      }
+      throw new Error('unexpected request ' + url);
+    });
+    const rt = createMobileIceRuntime({
+      delegationPollMs: 5,
+      deps: {
+        isConfigured: () => false,
+        getSettings: () => null,
+        streamComplete: vi.fn(async () => '不应调用本地 AI'),
+        getCompanionConfig: () => COMPANION,
+        fetchImpl: fetchImpl as unknown as typeof fetch
+      }
+    });
+
+    rt.openSession('sess-existing', [{ id: 'h1', role: 'user', content: '之前的消息' }]);
+    await rt.send('生成复习讲义');
+    const firstCreate = calls.find((call) => call.method === 'POST' && call.url.endsWith('/api/v1/companion/tasks'))!;
+    expect(firstCreate.body.sessionId).toBe('sess-existing');
+    expect(rt.getState().sessionId).toBe('sess-from-desktop');
+
+    rt.startNewSession();
+    calls.length = 0;
+    await rt.send('生成复习讲义');
+    const secondCreate = calls.find((call) => call.method === 'POST' && call.url.endsWith('/api/v1/companion/tasks'))!;
+    expect(secondCreate.body.sessionId).toBeUndefined();
+    expect(rt.getState().sessionId).toBe('sess-from-desktop');
+  });
+
   it('keeps ordinary Q&A on the phone and persists the completed turn as a mobile session', async () => {
     const createSession = vi.fn(async () => 'mobile-session-1');
     const saveTurn = vi.fn(async () => {});

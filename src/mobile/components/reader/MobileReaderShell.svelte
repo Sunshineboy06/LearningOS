@@ -26,10 +26,9 @@
 </script>
 
 <script lang="ts">
-  import { onDestroy, type Component } from 'svelte';
+  import { onDestroy } from 'svelte';
   import { androidBridge, type MobileFormFactor } from '../../bridge';
   import Icon from '../../../components/Icon.svelte';
-  import ParagraphIndex from './ParagraphIndex.svelte';
   import MobilePdfCanvas from './MobilePdfCanvas.svelte';
   import MobileImageCanvas from './MobileImageCanvas.svelte';
   import MobileHtmlReader from './MobileHtmlReader.svelte';
@@ -62,11 +61,6 @@
     safeBottom?: number;
     focusMode?: boolean;
     fitWidth?: boolean;
-    savedWords?: string[];
-    /** Lazily loaded Ice panel component embedded in the tablet study rail. */
-    icePanel?: Component<any> | null;
-    /** Only the visible single pane may own the tablet study rail. */
-    allowStudyRail?: boolean;
     resolveLookup?: (
       word: string,
       context: string
@@ -76,11 +70,12 @@
     onToggleVocab?: (word: string, next: boolean) => void;
     onAskIce?: (context: IceWordQuestionContext, selection: ReaderWordSelection) => void;
     onBack?: () => void;
-    onOpenSettings?: () => void;
     onSelectWord?: (selection: ReaderWordSelection | null) => void;
     onFocusParagraphChange?: (index: number) => void;
     /** 顶/底栏显隐变化（滚动收起或轻点切换）时通知外层，用于同步收起阅读标签栏。 */
     onChromeChange?: (visible: boolean) => void;
+    /** 外层递增该值可主动展开顶/底栏（例如点击收起的阅读标签悬浮球）。 */
+    revealChromeSignal?: number;
     /** Translate one English paragraph into Simplified Chinese. */
     translateParagraph?: (text: string, context?: string) => Promise<string> | string;
   }
@@ -107,25 +102,6 @@
 
   const FOCUS_KEY = 'lo.mobile.reader.focus.v1';
   const FIT_KEY = 'lo.mobile.reader.fit.v1';
-  const RAIL_KEY = 'lo.mobile.reader.rail.v1';
-  const ICE_QUICK_PROMPTS = [
-    '解释这篇文章的核心观点',
-    '用简单的语言讲讲难句',
-    '给我出 3 道自测题'
-  ];
-
-  type RailTab = 'lookup' | 'outline' | 'ice';
-
-  function readStoredRail(): boolean {
-    try {
-      const raw = localStorage.getItem(RAIL_KEY);
-      if (raw === '0') return false;
-      if (raw === '1') return true;
-    } catch {
-      // storage unavailable
-    }
-    return true;
-  }
 
   function readStoredFlag(key: string, fallback = false): boolean {
     try {
@@ -154,19 +130,16 @@
     safeBottom = 0,
     focusMode = $bindable(readStoredFlag(FOCUS_KEY, false)),
     fitWidth = $bindable(readStoredFlag(FIT_KEY, false)),
-    savedWords = [],
-    icePanel = null,
-    allowStudyRail = true,
     resolveLookup,
     vocabSaved = false,
     onSpeakWord,
     onToggleVocab,
     onAskIce,
     onBack,
-    onOpenSettings,
     onSelectWord,
     onFocusParagraphChange,
     onChromeChange,
+    revealChromeSignal,
     translateParagraph
   }: Props = $props();
 
@@ -190,17 +163,6 @@
   let showCanvas = $state(true);
   let canvasPage = $state(1);
   let canvasTotal = $state(0);
-
-  // 平板伴学栏（查词 / 段落 / 问 Ice）
-  let railOpen = $state(readStoredRail());
-  let railTab = $state<RailTab>('lookup');
-  let manualQuery = $state('');
-  let manualWord = $state('');
-  let manualLookup = $state<ReaderLookupInfo | null>(null);
-  let manualPending = $state(false);
-  let manualToken = 0;
-  let iceContext = $state<{ label: string; detail?: string } | null>(null);
-  let iceMounted = $state(false);
 
   // 逐段中文翻译与全文朗读
   let translateOn = $state(false);
@@ -248,51 +210,6 @@
   );
 
   const canvasActive = $derived(hasOriginal && showCanvas);
-
-  let showIndex = $state<boolean | null>(null);
-  const railAvailable = $derived(
-    formFactor === 'tablet-landscape' && !comparing && allowStudyRail
-  );
-  const useRail = $derived(railAvailable && railOpen);
-  const canRailOutline = $derived(!canvasActive && paragraphs.length > 1);
-  const canIndex = $derived(
-    !canvasActive && !comparing && formFactor === 'tablet-portrait' && paragraphs.length > 1
-  );
-  const indexed = $derived(canIndex && (showIndex ?? false));
-  let pins = $state<number[]>([]);
-
-  const savedList = $derived(
-    [...new Set(savedWords.map((word) => word.trim().toLowerCase()).filter(Boolean))]
-  );
-  const savedListSet = $derived(new Set(savedList));
-  const railWord = $derived(selection?.word ?? manualWord);
-  const railPhonetic = $derived(selection ? lookup?.phonetic : manualLookup?.phonetic);
-  const railDefinition = $derived(
-    selection
-      ? lookupPending
-        ? '正在查词…'
-        : lookup?.definition ?? '离线词典未命中该词'
-      : manualPending
-        ? '正在查词…'
-        : manualLookup?.definition ?? (resolveLookup ? '离线词典未命中该词' : '当前环境暂未接入离线词典')
-  );
-  const railContext = $derived(selection?.context ?? '');
-
-  function isRailWordSaved(word: string): boolean {
-    if (!word) return false;
-    const key = word.trim().toLowerCase();
-    if (selection && selection.word.trim().toLowerCase() === key) return vocabSaved || savedListSet.has(key);
-    return savedListSet.has(key);
-  }
-
-  function jumpToParagraph(index: number) {
-    const target = scrollEl?.querySelector<HTMLElement>(`[data-para-index="${index}"]`);
-    if (!target) return;
-    activeParagraph = index;
-    onFocusParagraphChange?.(index);
-    target.scrollIntoView?.({ block: 'center', inline: 'nearest' });
-    androidBridge.haptic('selection');
-  }
 
   function toggleSourceView() {
     showCanvas = !showCanvas;
@@ -348,21 +265,8 @@
   });
 
   $effect(() => {
-    const value = railOpen;
-    try {
-      localStorage.setItem(RAIL_KEY, value ? '1' : '0');
-    } catch {
-      // storage unavailable
-    }
-  });
-
-  $effect(() => {
-    if (!canRailOutline && railTab === 'outline') railTab = 'lookup';
-  });
-
-  $effect(() => {
     const count = paragraphs.length;
-    const tracksParagraph = focusMode || indexed || (railAvailable && canRailOutline);
+    const tracksParagraph = focusMode;
     if (!tracksParagraph || !scrollEl || count === 0 || !hasIntersectionObserver) return;
     const root = scrollEl;
     const paras = Array.from(root.querySelectorAll<HTMLElement>('.m-reader-para'));
@@ -479,7 +383,7 @@
         chromeVisible = true;
       }
     }
-    if ((focusMode || indexed || (railAvailable && canRailOutline)) && !hasIntersectionObserver) {
+    if (focusMode && !hasIntersectionObserver) {
       updateActiveParagraphByScroll();
     }
   }
@@ -492,6 +396,12 @@
 
   $effect(() => {
     onChromeChange?.(chromeVisible);
+  });
+
+  $effect(() => {
+    revealChromeSignal;
+    chromeVisible = true;
+    revealDelta = 0;
   });
 
   function handleStageClick(e: MouseEvent) {
@@ -723,13 +633,6 @@
     selection = next;
     onSelectWord?.(next);
     androidBridge.haptic('selection');
-    if (useRail) {
-      railTab = 'lookup';
-      manualToken += 1;
-      manualWord = '';
-      manualLookup = null;
-      manualPending = false;
-    }
     lookupToken += 1;
     const token = lookupToken;
     const result = resolveLookup ? resolveLookup(word, context) : null;
@@ -764,7 +667,7 @@
   }
 
   function handleSpeakWord(wordOverride?: string) {
-    const word = wordOverride ?? selection?.word ?? lookup?.word ?? manualWord;
+    const word = wordOverride ?? selection?.word ?? lookup?.word;
     if (word) {
       if (speaking) stopReadAloud(false);
       androidBridge.haptic('tap');
@@ -773,7 +676,7 @@
   }
 
   function handleToggleVocab(next: boolean, wordOverride?: string) {
-    const word = wordOverride ?? selection?.word ?? lookup?.word ?? manualWord;
+    const word = wordOverride ?? selection?.word ?? lookup?.word;
     if (!word) return;
     androidBridge.haptic('toggle');
     onToggleVocab?.(word, next);
@@ -782,142 +685,6 @@
   function handleAskIce(ctx: IceWordQuestionContext) {
     if (!selection) return;
     onAskIce?.(ctx, selection);
-  }
-
-  function syntheticSelection(word: string, context: string): ReaderWordSelection {
-    return {
-      word,
-      context,
-      paragraphIndex: activeParagraph,
-      anchor: { left: 0, top: 0, width: 0, height: 0 }
-    };
-  }
-
-  function toggleRail() {
-    if (!railAvailable) return;
-    railOpen = !railOpen;
-    androidBridge.haptic('toggle');
-  }
-
-  function selectRailTab(next: RailTab) {
-    if (next === 'outline' && !canRailOutline) return;
-    if (next === 'ice' && !icePanel) {
-      const paragraph = paragraphs[activeParagraph]?.trim() ?? '';
-      const prompt = paragraph
-        ? `我在读《${title}》第 ${activeParagraph + 1} 段：“${paragraph}”。请帮我理解这段话的意思、结构和表达。`
-        : `请帮我梳理《${title}》的核心观点和结构。`;
-      onAskIce?.(
-        {
-          word: title,
-          definition: '',
-          quote: paragraph,
-          prompt,
-          label: `阅读：${title}`
-        },
-        selection ?? syntheticSelection(title, paragraph)
-      );
-      return;
-    }
-    if (next !== railTab) androidBridge.haptic('selection');
-    railTab = next;
-    if (next === 'ice') iceMounted = true;
-  }
-
-  function askIceForWord() {
-    const word = railWord.trim();
-    if (!word) return;
-    const definition = railDefinition || '离线词典未命中';
-    const quote = railContext.trim();
-    const prompt = quote
-      ? `我在阅读时遇到单词「${word}」（${definition}）。原文语境是：“${quote}”。请结合语境帮我讲讲这个词的用法、搭配和近义表达。`
-      : `我在阅读时遇到单词「${word}」（${definition}）。请帮我讲讲这个词的用法、搭配和近义表达。`;
-    const ctx: IceWordQuestionContext = {
-      word,
-      phonetic: railPhonetic || undefined,
-      definition,
-      quote,
-      prompt,
-      label: `查词：${word}`
-    };
-    if (icePanel) {
-      iceMounted = true;
-      iceContext = { label: ctx.label, detail: prompt };
-      railTab = 'ice';
-      androidBridge.haptic('tap');
-      return;
-    }
-    onAskIce?.(ctx, selection ?? syntheticSelection(word, quote));
-  }
-
-  function askIceAboutParagraph() {
-    if (!icePanel) return;
-    const paragraph = paragraphs[activeParagraph]?.trim() ?? '';
-    const prompt = paragraph
-      ? `我正在读《${title}》第 ${activeParagraph + 1} 段：“${paragraph}”。请帮我理解这段话的意思、结构和表达，并指出值得注意的用法。`
-      : `我正在读《${title}》，请帮我梳理这篇文章的核心观点和结构。`;
-    iceContext = {
-      label: paragraph ? `第 ${activeParagraph + 1} / ${paragraphs.length} 段` : title,
-      detail: prompt
-    };
-    iceMounted = true;
-    railTab = 'ice';
-    androidBridge.haptic('tap');
-  }
-
-  function handleManualSubmit(event: SubmitEvent) {
-    event.preventDefault();
-    const word = manualQuery.trim();
-    if (!word) return;
-    runManualLookup(word);
-  }
-
-  function runManualLookup(rawWord: string) {
-    const word = rawWord.trim();
-    if (!word) return;
-    androidBridge.haptic('selection');
-    selection = null;
-    lookup = null;
-    lookupPending = false;
-    lookupToken += 1;
-    setHighlightedWord(null);
-    onSelectWord?.(null);
-    manualQuery = word;
-    manualWord = word;
-    manualLookup = null;
-    manualToken += 1;
-    const token = manualToken;
-    const result = resolveLookup ? resolveLookup(word, '') : null;
-    if (result && typeof (result as Promise<ReaderLookupInfo | null>).then === 'function') {
-      manualPending = true;
-      void Promise.resolve(result)
-        .then((value) => {
-          if (token !== manualToken) return;
-          manualPending = false;
-          manualLookup = value;
-        })
-        .catch(() => {
-          if (token !== manualToken) return;
-          manualPending = false;
-          manualLookup = null;
-        });
-    } else {
-      manualPending = false;
-      manualLookup = result as ReaderLookupInfo | null;
-    }
-  }
-
-  function handleSavedWordPick(word: string) {
-    runManualLookup(word);
-  }
-
-  function clearRailLookup() {
-    androidBridge.haptic('selection');
-    manualToken += 1;
-    manualPending = false;
-    manualQuery = '';
-    manualWord = '';
-    manualLookup = null;
-    if (selection) closeLookup();
   }
 
   function isDimmed(index: number): boolean {
@@ -953,8 +720,6 @@
 
 <div
   class="m-reader-shell"
-  class:has-index={indexed}
-  class:has-rail={useRail}
   class:has-canvas={canvasActive}
   class:is-chrome-hidden={!chromeVisible}
   class:is-focus={focusMode}
@@ -1019,29 +784,6 @@
         </button>
       {/if}
 
-      {#if railAvailable}
-        <button
-          type="button"
-          class="m-reader-rail-toggle m-pressable"
-          class:is-on={railOpen}
-          data-action="toggle-rail"
-          aria-pressed={railOpen}
-          aria-label={railOpen ? '收起伴学栏' : '展开伴学栏'}
-          onclick={toggleRail}
-        >
-          <Icon name="sparkles" size={14} />
-          <span>伴学</span>
-        </button>
-      {/if}
-      {#if canIndex}
-        <button
-          type="button"
-          class="m-reader-para-toggle m-pressable"
-          class:is-on={indexed}
-          aria-pressed={indexed}
-          onclick={() => (showIndex = !indexed)}
-        >段落</button>
-      {/if}
       {#if hasOriginal}
         <button
           type="button"
@@ -1070,18 +812,6 @@
         </button>
       {/if}
     </header>
-
-    {#if indexed}
-      <div class="m-reader-index-host">
-        <ParagraphIndex
-          {paragraphs}
-          bind:pins
-          active={activeParagraph}
-          onJump={jumpToParagraph}
-          onClose={() => (showIndex = false)}
-        />
-      </div>
-    {/if}
 
     <div class="m-reader-stage" role="presentation" bind:this={stageEl} onclick={handleStageClick}>
       {#if canvasActive && originalKind}
@@ -1240,200 +970,7 @@
     </footer>
   </div>
 
-  {#if railAvailable}
-    <aside
-      class="m-reader-rail"
-      class:is-hidden={!railOpen}
-      aria-label="伴学与查词"
-      data-region="study-rail"
-    >
-      <div class="m-rail-tabs" role="tablist" aria-label="伴学工具">
-        <button
-          type="button"
-          role="tab"
-          class="m-rail-tab m-pressable"
-          class:is-active={railTab === 'lookup'}
-          aria-selected={railTab === 'lookup'}
-          data-rail-tab="lookup"
-          onclick={() => selectRailTab('lookup')}
-        >查词</button>
-        {#if canRailOutline}
-          <button
-            type="button"
-            role="tab"
-            class="m-rail-tab m-pressable"
-            class:is-active={railTab === 'outline'}
-            aria-selected={railTab === 'outline'}
-            data-rail-tab="outline"
-            onclick={() => selectRailTab('outline')}
-          >段落</button>
-        {/if}
-        <button
-          type="button"
-          role="tab"
-          class="m-rail-tab m-pressable"
-          class:is-active={railTab === 'ice'}
-          aria-selected={railTab === 'ice'}
-          data-rail-tab="ice"
-          onclick={() => selectRailTab('ice')}
-        >
-          <Icon name="sparkles" size={14} />
-          <span>问 Ice</span>
-        </button>
-      </div>
-
-      <div class="m-rail-body">
-        <section class="m-rail-panel" data-rail-panel="lookup" hidden={railTab !== 'lookup'}>
-          <form class="m-rail-search" onsubmit={handleManualSubmit}>
-            <input
-              type="search"
-              data-rail-lookup-input
-              aria-label="输入单词查词"
-              placeholder="输入单词查词"
-              bind:value={manualQuery}
-            />
-            <button type="submit" data-rail-lookup-submit disabled={!manualQuery.trim()}>查词</button>
-          </form>
-
-          {#if railWord}
-            <section class="m-rail-word-card" data-rail-lookup-word={railWord}>
-              <div class="m-rail-word-head">
-                <div class="m-rail-word-title">
-                  <strong>{railWord}</strong>
-                  {#if railPhonetic}
-                    <span class="m-rail-phonetic">{railPhonetic}</span>
-                  {/if}
-                </div>
-                <div class="m-rail-word-actions">
-                  <button
-                    type="button"
-                    class="m-rail-icon-btn m-pressable"
-                    data-action="rail-speak-word"
-                    aria-label={`朗读 ${railWord}`}
-                    onclick={() => handleSpeakWord(railWord)}
-                  >
-                    <Icon name="volume" size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    class="m-rail-icon-btn is-close m-pressable"
-                    aria-label="清除查词"
-                    onclick={clearRailLookup}
-                  >
-                    <Icon name="close" size={15} />
-                  </button>
-                </div>
-              </div>
-              {#if railContext}
-                <p class="m-rail-quote">{railContext}</p>
-              {/if}
-              <p class="m-rail-def">{railDefinition}</p>
-              <div class="m-rail-actions">
-                <button
-                  type="button"
-                  class="m-rail-btn m-pressable"
-                  class:is-saved={isRailWordSaved(railWord)}
-                  aria-pressed={isRailWordSaved(railWord)}
-                  data-action="rail-toggle-vocab"
-                  onclick={() => handleToggleVocab(!isRailWordSaved(railWord), railWord)}
-                >
-                  {isRailWordSaved(railWord) ? '已在生词本' : '加入生词本'}
-                </button>
-                <button
-                  type="button"
-                  class="m-rail-btn is-ice m-pressable"
-                  data-action="rail-ask-ice-word"
-                  onclick={askIceForWord}
-                >
-                  <Icon name="sparkles" size={13} />
-                  <span>向 Ice 提问</span>
-                </button>
-              </div>
-            </section>
-          {:else}
-            <p class="m-rail-hint">
-              轻点正文里的英文单词，释义、朗读、生词本与问 Ice 会在这里展开；也可以直接输入单词查词。
-            </p>
-          {/if}
-
-          {#if savedList.length}
-            <section class="m-rail-words" aria-label="本文生词">
-              <p class="m-rail-kicker">本文生词</p>
-              <div class="m-rail-word-chips">
-                {#each savedList as word (word)}
-                  <button
-                    type="button"
-                    class="m-rail-word-chip m-pressable"
-                    data-saved-word={word}
-                    onclick={() => handleSavedWordPick(word)}
-                  >{word}</button>
-                {/each}
-              </div>
-            </section>
-          {/if}
-        </section>
-
-        {#if canRailOutline}
-          <section
-            class="m-rail-panel m-rail-outline"
-            data-rail-panel="outline"
-            hidden={railTab !== 'outline'}
-          >
-            <ParagraphIndex
-              {paragraphs}
-              bind:pins
-              active={activeParagraph}
-              onJump={jumpToParagraph}
-              onClose={() => selectRailTab('lookup')}
-              embedded
-            />
-          </section>
-        {/if}
-
-        <section
-          class="m-rail-panel m-rail-ice"
-          data-rail-panel="ice"
-          hidden={railTab !== 'ice'}
-        >
-          {#if icePanel}
-            <div class="m-rail-ice-bar">
-              <button
-                type="button"
-                class="m-rail-context-btn m-pressable"
-                data-action="ask-ice-paragraph"
-                onclick={askIceAboutParagraph}
-              >
-                <Icon name="sparkles" size={14} />
-                <span>问当前第 {activeParagraph + 1} 段</span>
-              </button>
-              <span class="m-rail-ice-hint">{title}</span>
-            </div>
-            {#if iceMounted}
-              {@const IcePanel = icePanel}
-              <div class="m-rail-ice-host">
-                <IcePanel
-                  scene="reading"
-                  contextRef={iceContext}
-                  autoSendContext={true}
-                  quickPrompts={ICE_QUICK_PROMPTS}
-                  placeholder="问 Ice：这处怎么理解？"
-                  fill={true}
-                  onDismissContext={() => (iceContext = null)}
-                  onOpenSettings={onOpenSettings}
-                />
-              </div>
-            {:else}
-              <p class="m-rail-hint">轻点上方按钮，或选择单词后向 Ice 提问。</p>
-            {/if}
-          {:else}
-            <p class="m-rail-hint">轻点顶部「问 Ice」或在正文中选中单词向 Ice 提问。</p>
-          {/if}
-        </section>
-      </div>
-    </aside>
-  {/if}
-
-  {#if selection && !useRail}
+  {#if selection}
     <MobileWordLookupPopover
       anchor={selection.anchor}
       word={selection.word}
@@ -1644,8 +1181,6 @@
 
   .m-reader-fit-toggle,
   .m-reader-source-toggle,
-  .m-reader-rail-toggle,
-  .m-reader-para-toggle,
   .m-reader-translate-toggle,
   .m-reader-read-toggle {
     flex-shrink: 0;
@@ -1671,17 +1206,10 @@
 
   .m-reader-fit-toggle.is-on,
   .m-reader-source-toggle.is-on,
-  .m-reader-rail-toggle.is-on,
-  .m-reader-para-toggle.is-on,
   .m-reader-translate-toggle.is-on,
   .m-reader-read-toggle.is-on {
     background: var(--m-accent-wash);
     border-color: var(--m-accent-soft);
-    color: var(--m-primary);
-  }
-
-  .m-reader-rail-toggle.is-on {
-    background: var(--m-accent-wash);
     color: var(--m-primary);
   }
 
@@ -1717,34 +1245,6 @@
   .m-reader-shell.is-focus:not(.has-canvas) .m-reader-stage::before,
   .m-reader-shell.is-focus:not(.has-canvas) .m-reader-stage::after {
     opacity: 1;
-  }
-
-  /* 100% 满屏无边画布容器，彻底去除上下死板扣边 */
-  .has-index .m-reader-stage {
-    left: var(--index-width);
-  }
-
-  .m-reader-shell.has-index {
-    --index-width: clamp(224px, 30%, 296px);
-  }
-
-  .has-index .m-reader-scroll {
-    padding-inline: 24px;
-  }
-
-  .m-reader-index-host {
-    position: absolute;
-    inset: calc(var(--m-reader-safe-top) + 88px) auto calc(var(--m-reader-safe-bottom) + 96px) 16px;
-    width: calc(var(--index-width) - 16px);
-    z-index: 15;
-    display: flex;
-    flex-direction: column;
-    padding: 16px;
-    border-radius: 20px;
-    border: 1px solid var(--m-air-border);
-    background: var(--m-surface);
-    box-shadow: var(--m-air-shadow);
-    overflow: hidden;
   }
 
   .m-reader-shell:not(.is-chrome-hidden) .m-reader-canvas-host {
@@ -1946,374 +1446,6 @@
     font-size: var(--m-type-meta);
     font-variant-numeric: tabular-nums;
     color: var(--m-ink-3);
-  }
-
-  /* 平板横屏伴学栏：查词 / 段落 / 问 Ice 同屏常驻，零模糊通透纸面 */
-  .m-reader-rail {
-    width: clamp(320px, 34vw, 372px);
-    flex-shrink: 0;
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 16px;
-    border-left: 1px solid var(--m-air-border);
-    background: var(--m-veil-strong);
-    color: var(--m-ink);
-    overflow: hidden;
-  }
-
-  .m-reader-rail.is-hidden {
-    display: none;
-  }
-
-  .m-rail-tabs {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    flex-shrink: 0;
-    padding: 4px;
-    border-radius: var(--m-radius-pill);
-    background: var(--m-surface-muted);
-  }
-
-  .m-rail-tab {
-    flex: 1;
-    min-width: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    min-height: 36px;
-    padding: 0 8px;
-    border: 0;
-    border-radius: var(--m-radius-pill);
-    background: transparent;
-    color: var(--m-ink-2);
-    font: inherit;
-    font-size: var(--m-type-meta);
-    font-weight: 500;
-    white-space: nowrap;
-    cursor: pointer;
-    transition:
-      background-color 180ms ease,
-      color 180ms ease;
-  }
-
-  .m-rail-tab.is-active {
-    background: var(--m-surface);
-    color: var(--m-primary);
-    font-weight: 600;
-    box-shadow: 0 1px 2px rgba(19, 57, 106, 0.08);
-  }
-
-  .m-rail-body {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .m-rail-panel {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-
-  .m-rail-panel[hidden] {
-    display: none;
-  }
-
-  .m-rail-outline {
-    overflow: hidden;
-  }
-
-  .m-rail-ice {
-    overflow: hidden;
-  }
-
-  .m-rail-search {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-shrink: 0;
-  }
-
-  .m-rail-search input {
-    flex: 1;
-    min-width: 0;
-    min-height: 40px;
-    padding: 0 12px;
-    border-radius: var(--m-radius-pill);
-    border: 1px solid var(--m-air-border);
-    background: var(--m-surface);
-    color: var(--m-ink);
-    font: inherit;
-    font-size: var(--m-type-meta);
-  }
-
-  .m-rail-search input::placeholder {
-    color: var(--m-ink-3);
-  }
-
-  .m-rail-search input[type='search']::-webkit-search-cancel-button {
-    display: none;
-  }
-
-  .m-rail-search input:focus-visible {
-    outline: none;
-    border-color: var(--m-accent-soft);
-  }
-
-  .m-rail-search button {
-    flex-shrink: 0;
-    min-height: 40px;
-    padding: 0 16px;
-    border-radius: var(--m-radius-pill);
-    border: 1px solid var(--m-accent-soft);
-    background: var(--m-accent-wash);
-    color: var(--m-primary);
-    font: inherit;
-    font-size: var(--m-type-meta);
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  .m-rail-search button:disabled {
-    border-color: transparent;
-    background: var(--m-surface-muted);
-    color: var(--m-ink-3);
-    cursor: default;
-  }
-
-  .m-rail-word-card {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    flex-shrink: 0;
-    padding: 16px;
-    border-radius: 16px;
-    border: 1px solid var(--m-air-border);
-    background: var(--m-surface);
-  }
-
-  .m-rail-word-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  .m-rail-word-title {
-    min-width: 0;
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .m-rail-word-title strong {
-    font-size: var(--m-type-title);
-    font-weight: 600;
-    color: var(--m-ink);
-    overflow-wrap: anywhere;
-  }
-
-  .m-rail-phonetic {
-    font-family: var(--m-font-mono);
-    font-size: var(--m-type-meta);
-    color: var(--m-ink-3);
-  }
-
-  .m-rail-word-actions {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    flex-shrink: 0;
-  }
-
-  .m-rail-icon-btn {
-    width: 36px;
-    height: 36px;
-    border-radius: 50%;
-    border: 1px solid var(--m-accent-soft);
-    background: var(--m-accent-wash);
-    color: var(--m-accent);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-  }
-
-  .m-rail-icon-btn.is-close {
-    border-color: var(--m-air-border);
-    background: var(--m-surface-soft);
-    color: var(--m-ink-3);
-  }
-
-  .m-rail-quote {
-    margin: 0;
-    padding-left: 8px;
-    border-left: 2px solid var(--m-accent-soft);
-    color: var(--m-ink-2);
-    font-family: var(--m-font-serif);
-    font-size: var(--m-type-meta);
-    line-height: 1.55;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
-    line-clamp: 3;
-    overflow: hidden;
-  }
-
-  .m-rail-def {
-    margin: 0;
-    color: var(--m-ink);
-    font-size: var(--m-type-body);
-    line-height: 1.65;
-    max-height: 180px;
-    overflow-y: auto;
-    overflow-wrap: anywhere;
-  }
-
-  .m-rail-actions {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 8px;
-  }
-
-  .m-rail-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    min-height: 44px;
-    padding: 0 8px;
-    border-radius: var(--m-radius-pill);
-    border: 1px solid var(--m-air-border);
-    background: var(--m-surface-soft);
-    color: var(--m-ink);
-    font: inherit;
-    font-size: var(--m-type-meta);
-    font-weight: 600;
-    cursor: pointer;
-    transition:
-      background-color 180ms ease,
-      color 180ms ease,
-      border-color 180ms ease;
-  }
-
-  .m-rail-btn.is-saved {
-    border-color: transparent;
-    background: var(--m-success-wash);
-    color: var(--m-success);
-  }
-
-  .m-rail-btn.is-ice {
-    border-color: var(--m-accent-soft);
-    background: var(--m-accent-wash);
-    color: var(--m-primary);
-  }
-
-  .m-rail-hint {
-    margin: 0;
-    padding: 16px;
-    border-radius: 16px;
-    border: 1px solid var(--m-air-border);
-    background: var(--m-veil-soft);
-    color: var(--m-ink-2);
-    font-size: var(--m-type-meta);
-    line-height: 1.65;
-  }
-
-  .m-rail-words {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    flex-shrink: 0;
-    padding-top: 8px;
-  }
-
-  .m-rail-kicker {
-    margin: 0;
-    padding-inline: 8px;
-    color: var(--m-ink-3);
-    font-size: var(--m-type-meta);
-    font-weight: 600;
-    letter-spacing: 0.015em;
-  }
-
-  .m-rail-word-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .m-rail-word-chip {
-    min-height: 36px;
-    padding: 0 12px;
-    border-radius: var(--m-radius-pill);
-    border: 1px solid var(--m-air-border);
-    background: var(--m-surface);
-    color: var(--m-ink);
-    font: inherit;
-    font-size: var(--m-type-meta);
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  .m-rail-ice-bar {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-shrink: 0;
-    min-width: 0;
-  }
-
-  .m-rail-context-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    flex-shrink: 0;
-    min-height: 36px;
-    padding: 0 12px;
-    border-radius: var(--m-radius-pill);
-    border: 1px solid var(--m-accent-soft);
-    background: var(--m-accent-wash);
-    color: var(--m-primary);
-    font: inherit;
-    font-size: var(--m-type-meta);
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  .m-rail-ice-hint {
-    min-width: 0;
-    font-size: var(--m-type-meta);
-    color: var(--m-ink-3);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .m-rail-ice-host {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    padding: 8px;
-    border-radius: 16px;
-    border: 1px solid var(--m-air-border);
-    background: var(--m-surface);
-  }
-
-  .m-rail-ice-host :global(.ice-chat-list) {
-    max-height: none;
   }
 
   @media (prefers-reduced-motion: reduce) {

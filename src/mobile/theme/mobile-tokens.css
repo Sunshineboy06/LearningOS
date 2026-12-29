@@ -2,7 +2,7 @@
  * 色彩、材质边界与排版秩序 100% 承袭桌面旧皮肤（src/styles/tokens.css + src/styles/app.css）：
  * - 纯净天光纸底 #edf3f9（深色静谧墨夜 #0f1419），无满屏杂乱渐变与重阴影堆砌；
  * - 清晰纯白纸面卡片 #ffffff + 极细发丝描边 #d5e0ec（高分屏 0.5px）；
- * - 笃定沉静的深海蓝主行动按钮 #13396a（深色 #7dd3fc），克制天蓝 #2b7fff 仅用于视觉焦点与强调；
+ * - 清透天青主行动按钮 #2270e4（深色 #7dd3fc），克制天蓝 #2b7fff 仅用于视觉焦点与强调；
  * - 滚动区零 backdrop-filter，毛玻璃严格收敛在 .m-glass-pill（主 Dock / Ice 灵动球 / 轻提示），稳 120fps。
  */
 
@@ -26,13 +26,13 @@ html[data-theme='light'] {
     0 1px 2px rgba(19, 57, 106, 0.04),
     0 8px 24px -10px rgba(19, 57, 106, 0.08);
 
-  /* 现代液态光棱主按钮（深海蓝主体 + 顶棱镜面高光） */
-  --m-btn-primary-bg: linear-gradient(180deg, #1b4b8a 0%, #13396a 100%);
-  --m-btn-primary-hover: linear-gradient(180deg, #21589f 0%, #17447e 100%);
+  /* 现代液态光棱主按钮（清透天青主体 + 顶棱镜面高光） */
+  --m-btn-primary-bg: linear-gradient(180deg, #2e82f0 0%, #1a64d8 100%);
+  --m-btn-primary-hover: linear-gradient(180deg, #3e8ff7 0%, #2270e4 100%);
   --m-btn-primary-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.34),
-    0 8px 20px -6px rgba(19, 57, 106, 0.32),
-    0 2px 5px rgba(19, 57, 106, 0.12);
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    0 8px 20px -6px rgba(43, 127, 255, 0.34),
+    0 2px 5px rgba(31, 111, 229, 0.18);
   --m-btn-soft-bg: #eaf3fe;
   --m-btn-soft-bg-hover: #dcebfd;
   --m-btn-soft-fg: #13396a;

@@ -14,11 +14,25 @@
     type MobileIceMessage,
     type MobileIceRuntime
   } from './mobileIceRuntime';
+  import {
+    clearLastMobileChatSessionId,
+    deleteMobileChatSession,
+    formatMobileHistoryTime,
+    loadMobileChatHistory,
+    loadMobileChatSession,
+    mobileHistoryClientLabel,
+    readLastMobileChatSessionId,
+    writeLastMobileChatSessionId,
+    type MobileChatHistorySection
+  } from './mobileChatHistory';
+  import type { ChatSession } from '../../../lib';
 
   interface ContextRef {
     label: string;
     detail?: string;
   }
+
+  type DrawerView = 'chat' | 'history';
 
   type IceChatMessage = MobileIceMessage;
 
@@ -64,10 +78,24 @@
   let seq = 0;
 
   let runtime = $state<MobileIceRuntime | null>(null);
+  let activeRuntime: MobileIceRuntime | null = null;
   let runtimeMessages = $state<IceChatMessage[]>([]);
   let runtimeThinking = $state(false);
   let runtimeBusy = $state(false);
+  let runtimeSessionId = $state<string | null>(null);
   let autoSentPrompt = '';
+
+  let view = $state<DrawerView>('chat');
+  let historySections = $state<MobileChatHistorySection[]>([]);
+  let historyLoading = $state(false);
+  let historyLoaded = $state(false);
+  let historyError = $state('');
+  let openingSessionId = $state<string | null>(null);
+  let pendingDeleteId = $state<string | null>(null);
+  let deletingId = $state<string | null>(null);
+  let disposed = false;
+  let interacted = false;
+  let restoring = false;
 
   const avatarSrc = $derived(
     scene === 'reading'
@@ -172,6 +200,11 @@
   });
 
   function sendRuntimeMessage(text: string, isVoicePrompt = false) {
+    interacted = true;
+    if (view === 'history') {
+      view = 'chat';
+      pendingDeleteId = null;
+    }
     if (!runtime) {
       appendLocalUserMessage(text);
       return;
@@ -183,6 +216,132 @@
     void runtime.send(text, context);
   }
 
+  async function restoreLastSession(rt: MobileIceRuntime) {
+    const sessionId = readLastMobileChatSessionId();
+    if (!sessionId || restoring) return;
+    restoring = true;
+    try {
+      const loaded = await loadMobileChatSession(sessionId);
+      if (disposed || activeRuntime !== rt) return;
+      if (!loaded) {
+        clearLastMobileChatSessionId();
+        return;
+      }
+      if (interacted) return;
+      const state = rt.getState();
+      if (state.messages.length > 0 || state.busy || state.thinking) return;
+      if (rt.openSession(loaded.session.id, loaded.messages)) {
+        runtimeSessionId = loaded.session.id;
+      }
+    } catch {
+      // Restore is best effort; a failed restore keeps the fresh conversation.
+    } finally {
+      restoring = false;
+    }
+  }
+
+  async function loadHistory() {
+    historyLoading = true;
+    historyError = '';
+    try {
+      const snapshot = await loadMobileChatHistory();
+      if (disposed) return;
+      historySections = snapshot.sections;
+      historyLoaded = true;
+    } catch {
+      if (!disposed) historyError = '读取历史会话失败，请稍后重试';
+    } finally {
+      if (!disposed) historyLoading = false;
+    }
+  }
+
+  function openHistory() {
+    if (effectiveBusy) return;
+    interacted = true;
+    pendingDeleteId = null;
+    view = 'history';
+    androidBridge.haptic('tap');
+    void loadHistory();
+  }
+
+  function backToChat() {
+    androidBridge.haptic('selection');
+    view = 'chat';
+    pendingDeleteId = null;
+  }
+
+  async function openHistorySession(session: ChatSession) {
+    if (!runtime || effectiveBusy || openingSessionId) return;
+    androidBridge.haptic('selection');
+    openingSessionId = session.id;
+    historyError = '';
+    try {
+      const loaded = await loadMobileChatSession(session.id);
+      if (disposed || !runtime) return;
+      if (!loaded) {
+        historyError = '找不到这个会话，可能已在电脑端删除';
+        await loadHistory();
+        return;
+      }
+      if (!runtime.openSession(loaded.session.id, loaded.messages)) return;
+      writeLastMobileChatSessionId(loaded.session.id);
+      interacted = true;
+      pendingDeleteId = null;
+      view = 'chat';
+    } catch {
+      if (!disposed) historyError = '打开会话失败，请稍后重试';
+    } finally {
+      if (!disposed) openingSessionId = null;
+    }
+  }
+
+  function handleNewChat() {
+    if (!runtime || effectiveBusy) return;
+    if (!runtime.startNewSession()) return;
+    clearLastMobileChatSessionId();
+    interacted = true;
+    pendingDeleteId = null;
+    view = 'chat';
+    draft = '';
+    androidBridge.haptic('tap');
+  }
+
+  function requestDeleteSession(sessionId: string) {
+    if (effectiveBusy || deletingId) return;
+    androidBridge.haptic('selection');
+    pendingDeleteId = sessionId;
+  }
+
+  function cancelDeleteSession() {
+    androidBridge.haptic('selection');
+    pendingDeleteId = null;
+  }
+
+  async function confirmDeleteSession(sessionId: string) {
+    if (deletingId) return;
+    deletingId = sessionId;
+    pendingDeleteId = null;
+    historyError = '';
+    try {
+      const removed = await deleteMobileChatSession(sessionId);
+      if (!removed) {
+        if (!disposed) historyError = '删除失败，请稍后重试';
+        return;
+      }
+      if (runtime?.getState().sessionId === sessionId) {
+        runtime.startNewSession();
+        clearLastMobileChatSessionId();
+      } else if (readLastMobileChatSessionId() === sessionId) {
+        clearLastMobileChatSessionId();
+      }
+      await loadHistory();
+    } catch {
+      if (!disposed) historyError = '删除失败，请稍后重试';
+    } finally {
+      if (!disposed) deletingId = null;
+    }
+  }
+
   onMount(() => {
     if (!usesRuntime) return;
     const rt = createMobileIceRuntime({
@@ -190,21 +349,31 @@
         runtimeMessages = state.messages;
         runtimeThinking = state.thinking;
         runtimeBusy = state.busy;
+        runtimeSessionId = state.sessionId;
+        if (state.sessionId) writeLastMobileChatSessionId(state.sessionId);
       },
       onMoodChange: (mood) => onMoodChange?.(mood)
     });
     runtime = rt;
+    activeRuntime = rt;
     const initial = rt.getState();
     runtimeMessages = initial.messages;
     runtimeThinking = initial.thinking;
     runtimeBusy = initial.busy;
+    runtimeSessionId = initial.sessionId;
 
-    if (!autoSendContext) return;
-    const prompt = contextRef?.detail?.trim() ?? '';
-    if (!prompt) return;
-    autoSentPrompt = prompt;
-    androidBridge.haptic('tap');
-    sendRuntimeMessage(prompt, true);
+    if (autoSendContext) {
+      const prompt = contextRef?.detail?.trim() ?? '';
+      if (prompt) {
+        autoSentPrompt = prompt;
+        interacted = true;
+        clearLastMobileChatSessionId();
+        androidBridge.haptic('tap');
+        sendRuntimeMessage(prompt, true);
+        return;
+      }
+    }
+    void restoreLastSession(rt);
   });
 
   $effect(() => {
@@ -225,8 +394,11 @@
   });
 
   onDestroy(() => {
+    disposed = true;
+    activeRuntime = null;
     controller.dispose();
     runtime?.dispose();
+    runtime = null;
   });
 
   function appendLocalUserMessage(text: string) {
@@ -240,6 +412,7 @@
 
   function emitSend(text: string, pattern: HapticPattern) {
     if (!text || effectiveBusy) return;
+    interacted = true;
     androidBridge.haptic(pattern);
     if (usesRuntime) {
       sendRuntimeMessage(text);
@@ -251,6 +424,7 @@
 
   function handleQuickPrompt(prompt: string) {
     if (effectiveBusy) return;
+    interacted = true;
     androidBridge.haptic('selection');
     if (usesRuntime) {
       sendRuntimeMessage(prompt);
@@ -293,6 +467,139 @@
 </script>
 
 <div class="ice-drawer" class:is-fill={fill}>
+  {#if usesRuntime}
+    <div class="ice-toolbar" data-ice-view={view}>
+      {#if view === 'history'}
+        <button
+          type="button"
+          class="ice-tool-btn m-pressable"
+          data-action="ice-history-back"
+          onclick={backToChat}
+        >
+          <Icon name="back" size={15} />
+          返回对话
+        </button>
+        <span class="ice-toolbar-title">历史会话</span>
+        <button
+          type="button"
+          class="ice-tool-btn m-pressable"
+          data-action="ice-history-refresh"
+          disabled={historyLoading}
+          onclick={() => void loadHistory()}
+        >
+          刷新
+        </button>
+      {:else}
+        <button
+          type="button"
+          class="ice-tool-btn m-pressable"
+          data-action="ice-history"
+          disabled={effectiveBusy}
+          onclick={openHistory}
+        >
+          <Icon name="clock" size={15} />
+          历史会话
+        </button>
+        <button
+          type="button"
+          class="ice-tool-btn m-pressable"
+          data-action="ice-new-chat"
+          disabled={effectiveBusy}
+          onclick={handleNewChat}
+        >
+          <Icon name="plus" size={15} />
+          新对话
+        </button>
+      {/if}
+    </div>
+  {/if}
+
+  {#if usesRuntime && view === 'history'}
+    <div class="ice-history" data-ice-history-panel="true">
+      {#if historyLoading && !historyLoaded}
+        <div class="ice-history-state">正在读取历史会话…</div>
+      {:else if historyError && historySections.length === 0}
+        <div class="ice-history-state" data-history-error="true">{historyError}</div>
+        <button
+          type="button"
+          class="ice-tool-btn m-pressable"
+          data-action="ice-history-retry"
+          onclick={() => void loadHistory()}
+        >
+          重试
+        </button>
+      {:else if historySections.length === 0}
+        <div class="ice-history-empty">
+          <div class="ice-history-empty-title">还没有历史会话</div>
+          <div class="ice-history-empty-sub">在手机或电脑端问过 Ice 的对话会出现在这里。</div>
+        </div>
+      {:else}
+        {#if historyError}
+          <div class="ice-history-error" data-history-error="true">{historyError}</div>
+        {/if}
+        {#each historySections as section (section.key)}
+          <section class="ice-history-group" data-history-group={section.key}>
+            <h3 class="ice-history-group-title">
+              {section.label}
+              <span class="ice-history-count">{section.sessions.length}</span>
+            </h3>
+            {#each section.sessions as session (session.id)}
+              <div
+                class="ice-history-row"
+                class:is-active={session.id === runtimeSessionId}
+                data-history-row={session.id}
+              >
+                <button
+                  type="button"
+                  class="ice-history-open m-pressable"
+                  data-history-session={session.id}
+                  disabled={effectiveBusy || Boolean(openingSessionId)}
+                  onclick={() => void openHistorySession(session)}
+                >
+                  <span class="ice-history-session-title">{session.title || '未命名会话'}</span>
+                  <span class="ice-history-session-meta">
+                    {mobileHistoryClientLabel(session.client)} · {formatMobileHistoryTime(session.updatedAt)}
+                  </span>
+                </button>
+                {#if pendingDeleteId === session.id}
+                  <span class="ice-history-confirm">
+                    <button
+                      type="button"
+                      class="ice-history-danger m-pressable"
+                      data-history-confirm-delete={session.id}
+                      disabled={deletingId === session.id}
+                      onclick={() => void confirmDeleteSession(session.id)}
+                    >
+                      删除
+                    </button>
+                    <button
+                      type="button"
+                      class="ice-history-cancel m-pressable"
+                      data-history-cancel-delete={session.id}
+                      onclick={cancelDeleteSession}
+                    >
+                      取消
+                    </button>
+                  </span>
+                {:else}
+                  <button
+                    type="button"
+                    class="ice-history-delete m-pressable"
+                    aria-label={`删除会话 ${session.title || ''}`}
+                    data-history-delete={session.id}
+                    disabled={effectiveBusy || deletingId !== null}
+                    onclick={() => requestDeleteSession(session.id)}
+                  >
+                    <Icon name="trash" size={15} />
+                  </button>
+                {/if}
+              </div>
+            {/each}
+          </section>
+        {/each}
+      {/if}
+    </div>
+  {:else}
   {#if contextRef}
     <div class="context-card m-card">
       <span class="context-mark" aria-hidden="true"><Icon name="sparkles" size={14} /></span>
@@ -422,6 +729,7 @@
       ↑
     </button>
   </div>
+  {/if}
 </div>
 
 <style>
@@ -439,6 +747,224 @@
 
   .ice-drawer.is-fill .ice-chat-list {
     max-height: none;
+  }
+
+  .ice-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .ice-toolbar-title {
+    flex: 1;
+    text-align: center;
+    font-size: var(--m-type-meta);
+    font-weight: 600;
+    color: var(--m-ink);
+  }
+
+  .ice-tool-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 0 12px;
+    border-radius: var(--m-radius-pill);
+    border: var(--m-hairline) solid var(--m-rule);
+    background: var(--m-surface-soft);
+    color: var(--m-ink);
+    font-size: var(--m-type-meta);
+    font-weight: 600;
+    line-height: 1.2;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .ice-tool-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  .ice-history {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex: 1;
+    min-height: 130px;
+    max-height: 52dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding: 8px 0;
+  }
+
+  .ice-drawer.is-fill .ice-history {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+  }
+
+  .ice-history-state {
+    padding: 16px;
+    text-align: center;
+    font-size: var(--m-type-meta);
+    color: var(--m-ink-2);
+  }
+
+  .ice-history-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 16px;
+    text-align: center;
+  }
+
+  .ice-history-empty-title {
+    font-size: var(--m-type-body);
+    font-weight: 600;
+    color: var(--m-ink);
+  }
+
+  .ice-history-empty-sub {
+    max-width: 30ch;
+    font-size: var(--m-type-meta);
+    line-height: 1.55;
+    color: var(--m-ink-2);
+  }
+
+  .ice-history-error {
+    padding: 8px 16px;
+    border-radius: var(--m-radius-sm);
+    background: var(--m-danger-wash);
+    color: var(--m-danger);
+    font-size: var(--m-type-meta);
+  }
+
+  .ice-history-group {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .ice-history-group-title {
+    margin: 0 0 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--m-type-meta);
+    font-weight: 600;
+    color: var(--m-ink-2);
+  }
+
+  .ice-history-count {
+    font-weight: 500;
+    color: var(--m-ink-3);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ice-history-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    border-bottom: var(--m-hairline) solid var(--m-rule);
+    border-radius: var(--m-radius-sm);
+  }
+
+  .ice-history-row:last-child {
+    border-bottom: none;
+  }
+
+  .ice-history-row.is-active {
+    background: color-mix(in srgb, var(--m-accent-wash) 55%, transparent);
+  }
+
+  .ice-history-open {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px;
+    border: none;
+    background: transparent;
+    color: var(--m-ink);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .ice-history-open:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+
+  .ice-history-session-title {
+    width: 100%;
+    font-size: var(--m-type-body);
+    font-weight: 600;
+    color: var(--m-ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ice-history-session-meta {
+    font-size: var(--m-type-meta);
+    color: var(--m-ink-3);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ice-history-delete {
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--m-ink-3);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  .ice-history-delete:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  .ice-history-confirm {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .ice-history-danger,
+  .ice-history-cancel {
+    min-height: 36px;
+    padding: 0 8px;
+    border-radius: var(--m-radius-pill);
+    border: var(--m-hairline) solid var(--m-rule);
+    background: var(--m-surface-soft);
+    font-size: var(--m-type-meta);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .ice-history-danger {
+    border-color: transparent;
+    background: var(--m-danger-wash);
+    color: var(--m-danger);
+  }
+
+  .ice-history-cancel {
+    color: var(--m-ink-2);
   }
 
   .context-card {

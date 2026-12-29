@@ -1,7 +1,7 @@
 import Dexie, { type IndexableType } from 'dexie';
 import { fillKind } from '../inquiry-kind';
 import { db, fillMarked } from '../db';
-import { api, internalPrefix, preference, selected } from './api';
+import { api, internalPrefix, preference, request, selected } from './api';
 import { binaryField, digest, download, upload } from './binary';
 import { localCache, mute, pending, queueKey, watch, type Entry } from './outbox';
 import { indexSegments } from '../translation-paragraphs';
@@ -16,7 +16,25 @@ type Write = { record:Row; changedAt:number };
 type Publish = (status:Partial<DataBackendStatus>) => void;
 const size = 100;
 const cursorKey = (name:string) => internalPrefix+'cursor:'+name;
+const epochKey = internalPrefix+'sync:epoch';
 const endpoint = (name:string) => '/tables/'+name;
+async function readSyncState(signal?:AbortSignal):Promise<{ epoch:string|null; changes:Counts }> {
+  try {
+    const res = await request('/sync/state',{signal});
+    const body = await res.json() as { epoch?:unknown; tables?:Counts };
+    if (body && body.tables && typeof body.tables === 'object') {
+      return { epoch: typeof body.epoch === 'string' ? body.epoch : null, changes: body.tables };
+    }
+  } catch {
+    // Fall back to legacy /changes on older services or mocked responses.
+  }
+  const changes = await api<Counts>('/changes',{signal});
+  return { epoch:null, changes };
+}
+async function resetPullCursors() {
+  const keys = await db.metadata.where('key').startsWith(cursorKey('')).primaryKeys();
+  if (keys.length) await db.metadata.bulkDelete(keys);
+}
 const rowId = (key:unknown) => Array.isArray(key) ? JSON.stringify(key) : String(key);
 function primaryKey(name:string,id:string) {
   if (db.table(name).schema.primKey.compound) return JSON.parse(id);
@@ -89,7 +107,13 @@ async function apply(name:string,data:Page) {
     for (const [i,change] of data.rows.entries()) {
       const key = keys[i], local = current[i], row = change.record;
       if (localOnly(name,key) || queued[i]) continue;
-      if (local && time(local,0) > change.changedAt) continue;
+      if (local && time(local,0) > change.changedAt) {
+        // Local row is newer than the incoming remote version: keep it and re-queue for upload
+        // so the newer edit converges on the server instead of silently diverging.
+        const entry: Entry = { table:name, key, time:Date.now(), nonce:crypto.randomUUID() };
+        await db.metadata.put({ key:queueKey(name,key), value:JSON.stringify(entry) });
+        continue;
+      }
       if (change.removed) {
         if (local) deletes.push(key);
       } else if (row) {
@@ -121,12 +145,23 @@ async function apply(name:string,data:Page) {
 
 let hydration: DataBackendStatus['hydration'];
 async function pull(publish:Publish) {
-  const changes = await api<Counts>('/changes');
+  const state = await readSyncState();
+  const storedEpoch = (await db.metadata.get(epochKey))?.value;
+  if (state.epoch && storedEpoch && state.epoch !== storedEpoch) {
+    // Server dataset was recreated/restored: re-pull everything from revision 0.
+    await resetPullCursors();
+  }
+  if (state.epoch) await db.metadata.put({ key:epochKey, value:state.epoch });
+  const changes = state.changes;
   let dirty = false;
   for (const table of db.tables) {
     const name = table.name;
     if (localCache(name) || !changes[name]) continue;
     let since = Number((await db.metadata.get(cursorKey(name)))?.value ?? 0);
+    if (changes[name] < since) {
+      since = 0;
+      await db.metadata.delete(cursorKey(name));
+    }
     while (since < changes[name]) {
       const data = await page(name,since);
       dirty = (await apply(name,data)) || dirty;

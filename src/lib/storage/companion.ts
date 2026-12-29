@@ -35,6 +35,8 @@ export const COMPANION_VPN_TIMEOUT_MS = 2500;
 const COMPANION_CURSOR_PREFIX = internalPrefix + 'companion:cursor:';
 const COMPANION_PUSH_PREFIX = internalPrefix + 'companion:pushed:';
 const COMPANION_HASH_PREFIX = internalPrefix + 'companion:hash:';
+const COMPANION_SNAPSHOT_PREFIX = internalPrefix + 'companion:snap:';
+const COMPANION_EPOCH_KEY = internalPrefix + 'companion:epoch';
 
 // ---------------------------------------------------------------------------
 // Unified 3-Tier Sync Manifest (strict mirror of server/companion.mjs)
@@ -307,7 +309,10 @@ export function clearCompanionConfig(): void {
     enabled: false,
     status: 'idle',
     pendingChanges: 0,
-    lastError: null
+    lastError: null,
+    lastSummary: null,
+    lastSyncAt: null,
+    lastEndpoint: undefined
   });
 }
 
@@ -580,6 +585,46 @@ function mergeRefreshEndpoints(
   return mergeP2pIntoEndpoints(mergeDiscoveredEndpoints(endpoints, result?.endpoints), p2p ?? result?.p2p);
 }
 
+/**
+ * Persist a successful ping/switch result into the saved client config and detect a PC dataset
+ * reset (new epoch or server id). On reset, sync cursors/snapshots are cleared so the next sync
+ * pushes local lightweight data again and performs a full incremental pull from revision 0.
+ */
+async function adoptCompanionPing(
+  cfg: CompanionClientConfig,
+  result: CompanionPingResult
+): Promise<{ cfg: CompanionClientConfig; epochReset: boolean }> {
+  // The epoch also lives in local metadata so an unpair/re-pair against another PC is detected
+  // even after the client config (and its serverId/serverEpoch) was cleared.
+  const storedEpoch = (await db.metadata.get(COMPANION_EPOCH_KEY))?.value;
+  const previousEpoch =
+    typeof storedEpoch === 'string' && storedEpoch ? storedEpoch : cfg.serverEpoch;
+  const epochChanged = Boolean(result.dataEpoch && previousEpoch && result.dataEpoch !== previousEpoch);
+  const serverChanged = Boolean(result.serverId && cfg.serverId && result.serverId !== cfg.serverId);
+  const epochReset = epochChanged || serverChanged;
+  if (epochReset) await resetCompanionSyncState();
+  if (result.dataEpoch && storedEpoch !== result.dataEpoch) {
+    await db.metadata.put({ key: COMPANION_EPOCH_KEY, value: result.dataEpoch });
+  }
+  const nextP2p = result.p2p ?? cfg.p2p;
+  const next: CompanionClientConfig = {
+    ...cfg,
+    serverId: result.serverId || cfg.serverId,
+    serverName: result.serverName || cfg.serverName,
+    endpoints: mergeRefreshEndpoints(cfg.endpoints, result, nextP2p),
+    activeEndpoint: result.endpoint,
+    clockOffsetMs: result.clockOffsetMs,
+    gatewayOnline: result.gatewayOnline,
+    ...(result.dataEpoch ? { serverEpoch: result.dataEpoch } : {}),
+    ...(nextP2p ? { p2p: nextP2p } : {})
+  };
+  saveCompanionConfig(next);
+  if (nextP2p?.enabled) {
+    void ensureAndroidP2pTunnel(nextP2p, next.deviceId);
+  }
+  return { cfg: next, epochReset };
+}
+
 export function removeCompanionEndpoint(url: string): CompanionClientConfig | null {
   const cur = getCompanionConfig();
   if (!cur) return null;
@@ -714,10 +759,12 @@ export async function probeCompanionEndpoints(
         gatewayOnline?: boolean;
         p2p?: CompanionP2pConfig;
         endpoints?: unknown;
+        dataEpoch?: unknown;
       };
       if (!data?.ok) throw new Error('invalid ping');
       const now = Date.now();
       const discoveredEndpoints = sanitizeDiscoveredEndpoints(data.endpoints);
+      const dataEpoch = typeof data.dataEpoch === 'string' && data.dataEpoch ? data.dataEpoch : undefined;
       return {
         ok: true,
         endpoint: ep,
@@ -728,7 +775,8 @@ export async function probeCompanionEndpoints(
         clockOffsetMs: Number(data.serverNow ?? now) - now,
         gatewayOnline: Boolean(data.gatewayOnline),
         ...(data.p2p ? { p2p: data.p2p } : {}),
-        ...(discoveredEndpoints.length ? { endpoints: discoveredEndpoints } : {})
+        ...(discoveredEndpoints.length ? { endpoints: discoveredEndpoints } : {}),
+        ...(dataEpoch ? { dataEpoch } : {})
       };
     } finally {
       clearTimeout(timer);
@@ -783,7 +831,11 @@ export async function refreshCompanionConnection(opts?: {
   try {
     const res = await run;
     if (res) {
-      lastSuccessfulPing = { at: Date.now(), result: res };
+      // Only the first caller should observe epochReset; cached pings stay quiet.
+      lastSuccessfulPing = {
+        at: Date.now(),
+        result: res.epochReset ? { ...res, epochReset: undefined } : res
+      };
       consecutiveQuietFailures = 0;
     } else {
       lastSuccessfulPing = null;
@@ -850,22 +902,9 @@ async function refreshCompanionConnectionInner(allowRestart: boolean): Promise<C
   }
 
   if (result) {
-    const nextP2p = result.p2p ?? cfg.p2p;
-    const nextEndpoints = mergeRefreshEndpoints(cfg.endpoints, result, nextP2p);
-    cfg = {
-      ...cfg,
-      serverId: result.serverId || cfg.serverId,
-      serverName: result.serverName || cfg.serverName,
-      endpoints: nextEndpoints,
-      activeEndpoint: result.endpoint,
-      clockOffsetMs: result.clockOffsetMs,
-      gatewayOnline: result.gatewayOnline,
-      ...(nextP2p ? { p2p: nextP2p } : {})
-    };
-    saveCompanionConfig(cfg);
-    if (nextP2p?.enabled) {
-      void ensureAndroidP2pTunnel(nextP2p, cfg.deviceId);
-    }
+    const adopted = await adoptCompanionPing(cfg, result);
+    cfg = adopted.cfg;
+    if (adopted.epochReset) result = { ...result, epochReset: true };
   }
   return result;
 }
@@ -901,17 +940,7 @@ export async function switchCompanionEndpoint(endpointUrl: string): Promise<Comp
           : '内置 P2P 正在打洞握手，请确认电脑端已开启「跨网段 P2P」后重试'
       );
     }
-    const nextP2p = result.p2p ?? cfg.p2p;
-    saveCompanionConfig({
-      ...cfg,
-      serverId: result.serverId || cfg.serverId,
-      serverName: result.serverName || cfg.serverName,
-      endpoints: mergeRefreshEndpoints(cfg.endpoints, result, nextP2p),
-      activeEndpoint: result.endpoint,
-      clockOffsetMs: result.clockOffsetMs,
-      gatewayOnline: result.gatewayOnline,
-      ...(nextP2p ? { p2p: nextP2p } : {})
-    });
+    await adoptCompanionPing(cfg, result);
     return result;
   }
 
@@ -922,20 +951,7 @@ export async function switchCompanionEndpoint(endpointUrl: string): Promise<Comp
   if (!result) {
     throw new Error(`通道 ${target.url} 当前不可达，请检查对应网络连接`);
   }
-  const nextP2p = result.p2p ?? cfg.p2p;
-  saveCompanionConfig({
-    ...cfg,
-    serverId: result.serverId || cfg.serverId,
-    serverName: result.serverName || cfg.serverName,
-    endpoints: mergeRefreshEndpoints(cfg.endpoints, result, nextP2p),
-    activeEndpoint: result.endpoint,
-    clockOffsetMs: result.clockOffsetMs,
-    gatewayOnline: result.gatewayOnline,
-    ...(nextP2p ? { p2p: nextP2p } : {})
-  });
-  if (nextP2p?.enabled) {
-    void ensureAndroidP2pTunnel(nextP2p, cfg.deviceId);
-  }
+  await adoptCompanionPing(cfg, result);
   return result;
 }
 
@@ -1233,6 +1249,71 @@ function dirtyEntryId(table: string, key: unknown): string {
   return `${table}::${serializeKey(key)}`;
 }
 
+function canonicalJson(value: unknown): string {
+  if (value === null || value === undefined) return 'null';
+  if (typeof value !== 'object') return JSON.stringify(value);
+  if (value instanceof ArrayBuffer) return `{"$ab":${value.byteLength}}`;
+  if (typeof Blob !== 'undefined' && value instanceof Blob) return `{"$blob":${value.size}}`;
+  if (Array.isArray(value)) return '[' + value.map((item) => canonicalJson(item)).join(',') + ']';
+  const obj = value as Record<string, unknown>;
+  const keys = Object.keys(obj)
+    .filter((key) => obj[key] !== undefined)
+    .sort();
+  return '{' + keys.map((key) => JSON.stringify(key) + ':' + canonicalJson(obj[key])).join(',') + '}';
+}
+
+/** Deterministic content fingerprint for rows in timestampless tables (metadata/readingDays/readingRecords). */
+function rowContentHash(row: Row): string {
+  const text = canonicalJson(row);
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+async function loadRowSnapshot(table: string): Promise<{ exists: boolean; map: Record<string, string> }> {
+  const raw = (await db.metadata.get(COMPANION_SNAPSHOT_PREFIX + table))?.value;
+  if (typeof raw !== 'string') return { exists: false, map: {} };
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const map: Record<string, string> = {};
+      for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+        if (typeof value === 'string') map[key] = value;
+      }
+      return { exists: true, map };
+    }
+  } catch {
+    // corrupted snapshot is treated as present-but-empty so it rebuilds on this sync
+  }
+  return { exists: true, map: {} };
+}
+
+async function saveRowSnapshot(table: string, map: Record<string, string>): Promise<void> {
+  await db.metadata.put({ key: COMPANION_SNAPSHOT_PREFIX + table, value: JSON.stringify(map) });
+}
+
+/** Clear pull/push watermarks and row snapshots while preserving local business rows & dirty queue. */
+async function resetCompanionSyncState(): Promise<void> {
+  const prefixes = [
+    COMPANION_CURSOR_PREFIX,
+    COMPANION_PUSH_PREFIX,
+    COMPANION_HASH_PREFIX,
+    COMPANION_SNAPSHOT_PREFIX
+  ];
+  await db.transaction('rw', db.metadata, async (tx) => {
+    mute(tx);
+    const keys: string[] = [];
+    for (const prefix of prefixes) {
+      const found = await db.metadata.where('key').startsWith(prefix).primaryKeys();
+      for (const key of found) keys.push(String(key));
+    }
+    if (keys.length) await db.metadata.bulkDelete(keys);
+  });
+}
+
 function loadDirtyMap(): void {
   if (dirtyLoaded) return;
   dirtyLoaded = true;
@@ -1437,8 +1518,11 @@ function rowTimestamp(row: Row, fallback: number): number {
   return Number.isFinite(num) && num > 0 ? num : fallback;
 }
 
-async function hashTableRows(rows: Row[]): Promise<string> {
-  return digest(new TextEncoder().encode(JSON.stringify(rows)).buffer);
+interface SyncTableStat {
+  table: string;
+  pushedRows: number;
+  pulledRows: number;
+  conflicts: number;
 }
 
 /**
@@ -1452,10 +1536,26 @@ async function runLightweightSyncInner(
   onProgress?: (progress: { stage: string; done: number; total: number; label?: string }) => void
 ): Promise<CompanionSyncSummary> {
   loadDirtyMap();
+  const startedAt = Date.now();
   let pushedTables = 0;
   let pushedRows = 0;
   let pulledRows = 0;
+  let conflicts = 0;
   let dirty = false;
+  const stats = new Map<string, SyncTableStat>();
+  const statFor = (table: string): SyncTableStat => {
+    let stat = stats.get(table);
+    if (!stat) {
+      stat = { table, pushedRows: 0, pulledRows: 0, conflicts: 0 };
+      stats.set(table, stat);
+    }
+    return stat;
+  };
+  const addConflict = (table: string, count = 1) => {
+    conflicts += count;
+    statFor(table).conflicts += count;
+  };
+  const nowServer = () => Math.max(0, Math.round(Date.now() + cfg.clockOffsetMs));
 
   onProgress?.({ stage: 'learning', done: 0, total: 2, label: '同步轻量学习数据（推送本机更改）…' });
 
@@ -1484,22 +1584,35 @@ async function runLightweightSyncInner(
         acked.push(item);
       } else {
         const encodedId = encodeURIComponent(serializeKey(item.key));
-        await api<{ deleted: boolean }>(`/tables/${name}/${encodedId}?changedAt=${adjusted}`, {
-          method: 'DELETE'
-        });
+        const res = await api<{ deleted: boolean; stale?: boolean }>(
+          `/tables/${name}/${encodedId}?changedAt=${adjusted}`,
+          { method: 'DELETE' }
+        );
+        if (res?.stale) {
+          addConflict(name);
+          await db.metadata.delete(COMPANION_CURSOR_PREFIX + name);
+        }
         pushedRows += 1;
+        statFor(name).pushedRows += 1;
         acked.push(item);
       }
     }
     if (writes.length) {
       for (let i = 0; i < writes.length; i += 80) {
-        await api<{ written: number }>('/tables/' + name, {
+        const chunk = writes.slice(i, i + 80);
+        const res = await api<{ written?: number; stale?: number }>('/tables/' + name, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ rows: writes.slice(i, i + 80) })
+          body: JSON.stringify({ rows: chunk })
         });
+        const stale = Math.max(0, Number(res?.stale ?? 0));
+        if (stale > 0) {
+          addConflict(name, stale);
+          await db.metadata.delete(COMPANION_CURSOR_PREFIX + name);
+        }
       }
       pushedRows += writes.length;
+      statFor(name).pushedRows += writes.length;
     }
     if (acked.length) {
       pushedTables += 1;
@@ -1511,12 +1624,22 @@ async function runLightweightSyncInner(
           dirtyRealtimeMap.delete(id);
         }
       }
+      if (TIMESTAMPLESS_TABLES.has(name)) {
+        const snap = await loadRowSnapshot(name);
+        for (const item of acked) {
+          const keyId = serializeKey(item.key);
+          const row = (await table.get(item.key)) as Row | undefined;
+          if (row && !item.deleted) snap.map[keyId] = rowContentHash(row);
+          else delete snap.map[keyId];
+        }
+        await saveRowSnapshot(name, snap.map);
+      }
       persistDirtyMap();
       publishRealtimeState({ pendingChanges: dirtyRealtimeMap.size });
     }
   }
 
-  // 1b. Watermark fallback sweep for edits made while realtime hooks were inactive
+  // 1b. Fallback sweep for edits made while realtime hooks were inactive
   for (const name of ANDROID_REALTIME_RW_TABLES) {
     if (localCache(name)) continue;
     let table;
@@ -1528,29 +1651,64 @@ async function runLightweightSyncInner(
     const rawRows = (await table.toArray()) as Row[];
     const allRows =
       name === 'metadata' ? rawRows.filter((row) => isSyncableMetadataKey(row.key)) : rawRows;
-    if (!allRows.length) continue;
 
     if (TIMESTAMPLESS_TABLES.has(name)) {
-      // Compare content hash so readingRecords/readingDays/whitelisted metadata are never redundantly re-pushed
-      const hashKey = COMPANION_HASH_PREFIX + name;
-      const prevHash = (await db.metadata.get(hashKey))?.value;
-      const curHash = await hashTableRows(allRows);
-      if (prevHash === curHash) continue;
-      const now = Math.max(0, Math.round(Date.now() + cfg.clockOffsetMs));
-      const writes = allRows.map((row) => ({ record: row, changedAt: now }));
-      for (let i = 0; i < writes.length; i += 80) {
-        await api<{ written: number }>('/tables/' + name, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ rows: writes.slice(i, i + 80) })
-        });
+      // Per-key snapshot diff: only push rows/keys that changed locally since the last sync so
+      // one metadata edit never overwrites unrelated keys updated on another device.
+      const snap = await loadRowSnapshot(name);
+      const current = new Map<string, { row: Row; hash: string }>();
+      for (const row of allRows) {
+        let key: IndexableType;
+        if (name === 'metadata') key = String(row.key);
+        else if (name === 'readingDays') key = String(row.date);
+        else if (name === 'readingRecords') key = JSON.stringify([row.date, row.articleId]);
+        else key = row.id as IndexableType;
+        current.set(serializeKey(key), { row, hash: rowContentHash(row) });
       }
-      await db.metadata.put({ key: hashKey, value: curHash });
-      pushedTables += 1;
-      pushedRows += writes.length;
+      const changedRows: Row[] = [];
+      for (const [id, entry] of current) {
+        // First sync (no snapshot yet) seeds the PC with existing local rows, matching legacy behavior.
+        if (!snap.exists || snap.map[id] !== entry.hash) changedRows.push(entry.row);
+      }
+      const removedIds = snap.exists ? Object.keys(snap.map).filter((id) => !current.has(id)) : [];
+      if (changedRows.length || removedIds.length) {
+        const now = nowServer();
+        for (let i = 0; i < changedRows.length; i += 80) {
+          const chunk = changedRows.slice(i, i + 80);
+          const res = await api<{ written?: number; stale?: number }>('/tables/' + name, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ rows: chunk.map((record) => ({ record, changedAt: now })) })
+          });
+          const stale = Math.max(0, Number(res?.stale ?? 0));
+          if (stale > 0) {
+            addConflict(name, stale);
+            await db.metadata.delete(COMPANION_CURSOR_PREFIX + name);
+          }
+        }
+        for (const id of removedIds) {
+          const res = await api<{ deleted: boolean; stale?: boolean }>(
+            `/tables/${name}/${encodeURIComponent(id)}?changedAt=${now}`,
+            { method: 'DELETE' }
+          );
+          if (res?.stale) {
+            addConflict(name);
+            await db.metadata.delete(COMPANION_CURSOR_PREFIX + name);
+          }
+        }
+        pushedTables += 1;
+        pushedRows += changedRows.length + removedIds.length;
+        statFor(name).pushedRows += changedRows.length + removedIds.length;
+      }
+      if (!snap.exists || changedRows.length || removedIds.length) {
+        const nextSnap: Record<string, string> = {};
+        for (const [id, entry] of current) nextSnap[id] = entry.hash;
+        await saveRowSnapshot(name, nextSnap);
+      }
       continue;
     }
 
+    if (!allRows.length) continue;
     const pushKey = COMPANION_PUSH_PREFIX + name;
     const lastPushed = Number((await db.metadata.get(pushKey))?.value ?? 0);
     const dirtyRows = allRows.filter((row) => {
@@ -1564,15 +1722,23 @@ async function runLightweightSyncInner(
       changedAt: Math.max(0, Math.round(rowTimestamp(row, Date.now()) + cfg.clockOffsetMs))
     }));
     for (let i = 0; i < writes.length; i += 80) {
-      await api<{ written: number }>('/tables/' + name, {
+      const chunk = writes.slice(i, i + 80);
+      const res = await api<{ written?: number; stale?: number }>('/tables/' + name, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rows: writes.slice(i, i + 80) })
+        body: JSON.stringify({ rows: chunk })
       });
+      const stale = Math.max(0, Number(res?.stale ?? 0));
+      if (stale > 0) {
+        addConflict(name, stale);
+        await db.metadata.delete(COMPANION_CURSOR_PREFIX + name);
+      }
     }
-    await db.metadata.put({ key: pushKey, value: String(Date.now()) });
+    const maxTs = allRows.reduce((max, row) => Math.max(max, rowTimestamp(row, 0)), lastPushed);
+    await db.metadata.put({ key: pushKey, value: String(Math.max(Date.now(), maxTs)) });
     pushedTables += 1;
     pushedRows += writes.length;
+    statFor(name).pushedRows += writes.length;
   }
 
   // 2. Pull incremental Tier 1 lightweight changes from PC (strictly excluding Tier 2 heavy tables)
@@ -1583,6 +1749,12 @@ async function runLightweightSyncInner(
     if (localCache(name) || !ANDROID_REALTIME_SYNC_SET.has(name) || !revisions[name]) continue;
     const cursorKey = COMPANION_CURSOR_PREFIX + name;
     let since = Number((await db.metadata.get(cursorKey))?.value ?? 0);
+    if (revisions[name] < since) {
+      // PC dataset was recreated/restored: a stale cursor would silently skip every new row.
+      since = 0;
+      await db.metadata.delete(cursorKey);
+    }
+    let tablePulled = 0;
     while (since < revisions[name]) {
       const data = await api<Page>(`/tables/${name}?since=${since}&limit=100&scope=android`);
       const bilingual = name === 'bilingualTranslations';
@@ -1625,19 +1797,49 @@ async function runLightweightSyncInner(
         if (writes.length || deletes.length) {
           dirty = true;
           pulledRows += writes.length + deletes.length;
+          tablePulled += writes.length + deletes.length;
         }
         if (data.cursor > since) {
           await db.metadata.put({ key: cursorKey, value: String(data.cursor) });
         }
       });
-      if (TIMESTAMPLESS_TABLES.has(name) && dirty) {
-        const rawLatest = (await table.toArray()) as Row[];
-        const latestRows =
-          name === 'metadata' ? rawLatest.filter((row) => isSyncableMetadataKey(row.key)) : rawLatest;
-        await db.metadata.put({ key: COMPANION_HASH_PREFIX + name, value: await hashTableRows(latestRows) });
+      if (TIMESTAMPLESS_TABLES.has(name) && data.rows.length) {
+        const snap = await loadRowSnapshot(name);
+        let snapChanged = false;
+        const keys = data.rows.map((change) => primaryKeyFor(name, change.id));
+        const latestRows = await table.bulkGet(keys);
+        for (let i = 0; i < data.rows.length; i++) {
+          const key = keys[i];
+          if (name === 'metadata' && !isSyncableMetadataKey(key)) continue;
+          const id = serializeKey(key);
+          const row = latestRows[i] as Row | undefined;
+          const nextHash = row && !data.rows[i].removed ? rowContentHash(row) : undefined;
+          if (nextHash === undefined) {
+            if (id in snap.map) {
+              delete snap.map[id];
+              snapChanged = true;
+            }
+          } else if (snap.map[id] !== nextHash) {
+            snap.map[id] = nextHash;
+            snapChanged = true;
+          }
+        }
+        if (snapChanged || !snap.exists) await saveRowSnapshot(name, snap.map);
       }
       since = data.cursor;
       if (!data.more) break;
+    }
+    if (tablePulled > 0) statFor(name).pulledRows += tablePulled;
+    if (!TIMESTAMPLESS_TABLES.has(name)) {
+      // Keep the watermark fallback at or above rows pulled from other devices so remote rows
+      // aren't re-uploaded when a device clock runs slightly ahead.
+      const rowsNow = (await table.toArray()) as Row[];
+      if (rowsNow.length) {
+        const maxTs = rowsNow.reduce((max, row) => Math.max(max, rowTimestamp(row, 0)), 0);
+        const pushKey = COMPANION_PUSH_PREFIX + name;
+        const prevPush = Number((await db.metadata.get(pushKey))?.value ?? 0);
+        if (maxTs > prevPush) await db.metadata.put({ key: pushKey, value: String(maxTs) });
+      }
     }
   }
 
@@ -1650,14 +1852,38 @@ async function runLightweightSyncInner(
   if (latest) {
     saveCompanionConfig({ ...latest, lastSyncAt: syncedAt });
   }
-
-  return {
+  const durationMs = Math.max(1, syncedAt - startedAt);
+  const tableSummaries = [...stats.values()].filter(
+    (stat) => stat.pushedRows > 0 || stat.pulledRows > 0 || stat.conflicts > 0
+  );
+  const summary: CompanionSyncSummary = {
     pushedTables,
     pushedRows,
     pulledRows,
     endpoint: ping.endpoint,
-    syncedAt
+    syncedAt,
+    durationMs,
+    conflicts,
+    ...(ping.epochReset ? { epochReset: true } : {}),
+    ...(tableSummaries.length ? { tables: tableSummaries } : {})
   };
+  // Best-effort device sync report so the PC companion settings can show three-way status.
+  try {
+    await api('/companion/sync/report', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        pushedRows,
+        pulledRows,
+        conflicts,
+        epochReset: Boolean(ping.epochReset),
+        durationMs
+      })
+    });
+  } catch {
+    // Older PC service or transient report failure must never fail the sync itself.
+  }
+  return summary;
 }
 
 export async function syncLightweightWithCompanion(opts?: {
@@ -1682,7 +1908,8 @@ export async function syncLightweightWithCompanion(opts?: {
         lastSyncAt: summary.syncedAt,
         lastEndpoint: summary.endpoint,
         pendingChanges: dirtyRealtimeMap.size,
-        lastError: null
+        lastError: null,
+        lastSummary: summary
       });
       return summary;
     } catch (err) {

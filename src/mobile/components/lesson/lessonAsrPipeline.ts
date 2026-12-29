@@ -160,6 +160,11 @@ export interface LessonAsrPipelineOptions {
     | LessonCompanionConfig
     | null
     | Promise<LessonCompanionConfig | null>;
+  /** 电脑伴侣失联时刷新连接（探测 LAN / VPN / P2P 跨网端点）并返回最新配置。 */
+  refreshCompanionConfig?: () =>
+    | LessonCompanionConfig
+    | null
+    | Promise<LessonCompanionConfig | null>;
   isCompanionOnline?: (config: LessonCompanionConfig) => boolean | Promise<boolean>;
   /** 电脑伴侣能力握手（默认复用 bridge/companionCapabilities 的 fetchCompanionCapabilities）。 */
   getCompanionCapabilities?: () =>
@@ -380,6 +385,28 @@ async function defaultCompanionConfig(): Promise<LessonCompanionConfig | null> {
       return null;
     }
     const lib = await import('../../../lib');
+    const getter = (lib as { getCompanionConfig?: () => unknown }).getCompanionConfig;
+    if (typeof getter !== 'function') return null;
+    return normalizeCompanionConfig(getter());
+  } catch {
+    return null;
+  }
+}
+
+async function defaultRefreshCompanionConfig(): Promise<LessonCompanionConfig | null> {
+  try {
+    const lib = await import('../../../lib');
+    const refresh = (
+      lib as {
+        refreshCompanionConnection?: (opts?: {
+          force?: boolean;
+          allowRestart?: boolean;
+        }) => Promise<unknown>;
+      }
+    ).refreshCompanionConnection;
+    if (typeof refresh !== 'function') return null;
+    const result = await refresh({ force: true, allowRestart: true });
+    if (!result) return null;
     const getter = (lib as { getCompanionConfig?: () => unknown }).getCompanionConfig;
     if (typeof getter !== 'function') return null;
     return normalizeCompanionConfig(getter());
@@ -1338,39 +1365,58 @@ export class LessonAsrPipeline {
     let source: 'ai' | 'local' = 'local';
     const complete = this.options.completeAi ?? defaultCompleteAi;
     const messages = buildLessonOverviewPrompt(input);
-    try {
-      const raw = await complete(messages, {
-        signal,
-        maxTokens: OVERVIEW_MAX_TOKENS,
-        spaceId: input.spaceId
-      });
-      throwIfAborted(signal, '已取消概览生成');
-      const parsed = parseLessonOverviewResponse(raw, input, this.now());
-      if (!parsed) throw new Error('AI 返回的概览格式无法解析');
-      overview = parsed;
-      source = 'ai';
-    } catch (error) {
-      if (isAbortLike(error, signal)) throw createAbortError('已取消概览生成');
-      overview = null;
-    }
 
-    // 安卓本机未配 AI Key（或本机接口失败）时，若电脑伴侣已配 AI 则直连伴侣免 Key 生成。
-    if (!overview) {
-      try {
-        const companionCtx = await this.resolveCompanionAiContext();
-        if (companionCtx) {
-          const raw = await this.requestCompanionAiChat(companionCtx.companion, messages, {
-            signal,
-            maxTokens: OVERVIEW_MAX_TOKENS,
-            temperature: 0.2
-          });
-          throwIfAborted(signal, '已取消概览生成');
+    // 优先级：已配对电脑伴侣 AI（支持局域网 / USB / P2P 跨网）优先，本机 API 直连兜底。
+    try {
+      const companionCtx = await this.resolveCompanionAiContext();
+      if (companionCtx) {
+        const requestOpts = {
+          signal,
+          maxTokens: OVERVIEW_MAX_TOKENS,
+          temperature: 0.2
+        };
+        let raw: string | null = null;
+        try {
+          raw = await this.requestCompanionAiChat(companionCtx.companion, messages, requestOpts);
+        } catch (error) {
+          if (isAbortLike(error, signal)) throw createAbortError('已取消概览生成');
+          raw = null;
+        }
+        if (raw === null) {
+          try {
+            raw = await this.retryCompanionAiChat(messages, requestOpts);
+          } catch (error) {
+            if (isAbortLike(error, signal)) throw createAbortError('已取消概览生成');
+            raw = null;
+          }
+        }
+        throwIfAborted(signal, '已取消概览生成');
+        if (raw !== null) {
           const parsed = parseLessonOverviewResponse(raw, input, this.now());
           if (parsed) {
             overview = parsed;
             source = 'ai';
           }
         }
+      }
+    } catch (error) {
+      if (isAbortLike(error, signal)) throw createAbortError('已取消概览生成');
+      overview = null;
+    }
+
+    // 电脑伴侣不可用 / 未配 AI / 执行失败时，回退本机 API 直连。
+    if (!overview) {
+      try {
+        const raw = await complete(messages, {
+          signal,
+          maxTokens: OVERVIEW_MAX_TOKENS,
+          spaceId: input.spaceId
+        });
+        throwIfAborted(signal, '已取消概览生成');
+        const parsed = parseLessonOverviewResponse(raw, input, this.now());
+        if (!parsed) throw new Error('AI 返回的概览格式无法解析');
+        overview = parsed;
+        source = 'ai';
       } catch (error) {
         if (isAbortLike(error, signal)) throw createAbortError('已取消概览生成');
         overview = null;
@@ -1416,17 +1462,58 @@ export class LessonAsrPipeline {
   } | null> {
     const online = this.checkOnline();
     if (!online) return null;
-    const companion = await this.resolveCompanionConfig();
+    let companion = await this.resolveCompanionConfig();
     if (!companion) return null;
-    const companionOnline = await this.checkCompanionOnline(companion, online);
+    let companionOnline = await this.checkCompanionOnline(companion, online);
     if (!companionOnline) return null;
-    const capabilities = await this.resolveCompanionCapabilities(companion);
-    if (!capabilities || capabilities.aiChat !== true) return null;
+    let capabilities = await this.resolveCompanionCapabilities(companion);
+    if (!capabilities) {
+      // 端点可能因换网/热点失效：刷新 LAN / VPN / P2P 端点后再握手一次。
+      const refreshed = await this.refreshCompanionEndpoint();
+      if (refreshed) {
+        companion = refreshed;
+        companionOnline = await this.checkCompanionOnline(companion, online);
+        capabilities = companionOnline
+          ? await this.resolveCompanionCapabilities(companion, { force: true })
+          : null;
+      }
+    }
+    if (!companionOnline || !capabilities || capabilities.aiChat !== true) return null;
     return { companion, capabilities };
   }
 
+  /** 电脑 AI 请求失败后刷新连接并重试一次；无可用刷新（或刷新失败）时返回 null。 */
+  private async retryCompanionAiChat(
+    messages: AiPromptMessage[],
+    opts: { maxTokens?: number; temperature?: number; signal?: AbortSignal } = {}
+  ): Promise<string | null> {
+    const refreshed = await this.refreshCompanionEndpoint();
+    if (!refreshed) return null;
+    const online = this.checkOnline();
+    if (!online) return null;
+    const companionOnline = await this.checkCompanionOnline(refreshed, online);
+    if (!companionOnline) return null;
+    const capabilities = await this.resolveCompanionCapabilities(refreshed, { force: true });
+    if (!capabilities || capabilities.aiChat !== true) return null;
+    return this.requestCompanionAiChat(refreshed, messages, opts);
+  }
+
+  private async refreshCompanionEndpoint(): Promise<LessonCompanionConfig | null> {
+    try {
+      if (this.options.refreshCompanionConfig) {
+        return normalizeCompanionConfig(await this.options.refreshCompanionConfig());
+      }
+      // 测试/调用方显式注入伴侣配置但未注入刷新钩子时不做隐式网络探测。
+      if (this.options.getCompanionConfig) return null;
+      return await defaultRefreshCompanionConfig();
+    } catch {
+      return null;
+    }
+  }
+
   private async resolveCompanionCapabilities(
-    companion: LessonCompanionConfig | null
+    companion: LessonCompanionConfig | null,
+    opts: { force?: boolean } = {}
   ): Promise<LessonCompanionCapabilities | null> {
     if (!companion) return null;
     const customGetter = this.options.getCompanionCapabilities;
@@ -1434,6 +1521,7 @@ export class LessonAsrPipeline {
     if (!customGetter && this.options.getCompanionConfig) return null;
     const now = this.now();
     if (
+      !opts.force &&
       this.capabilitiesCache &&
       now - this.capabilitiesCache.at < CAPABILITIES_CACHE_TTL_MS
     ) {
@@ -1449,7 +1537,8 @@ export class LessonAsrPipeline {
         if (typeof fetchCapabilities === 'function') {
           const raw = await fetchCapabilities({
             config: buildCapabilitiesClientConfig(companion),
-            ...(this.options.fetch ? { fetchImpl: this.fetchImpl } : {})
+            ...(this.options.fetch ? { fetchImpl: this.fetchImpl } : {}),
+            ...(opts.force ? { force: true } : {})
           });
           value = normalizeCapabilities(raw);
         }

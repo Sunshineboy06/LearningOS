@@ -103,6 +103,14 @@
 
   let pairTimer: ReturnType<typeof setInterval> | null = null;
 
+  const activeDevices = $derived(
+    (serverStatus?.devices ?? []).filter((device) => !device.revokedAt)
+  );
+
+  function isDeviceOnline(lastSeenAt?: number | null): boolean {
+    return typeof lastSeenAt === 'number' && Date.now() - lastSeenAt <= 120_000;
+  }
+
   function formatTime(ts?: number | null): string {
     if (!ts) return '尚未同步';
     try {
@@ -742,9 +750,19 @@
       }
     });
     if (!isAndroid) {
+      let statusTick = 0;
       void loadServerStatus().then(() => loadPairRequests());
       pairRequestTimer = setInterval(() => {
         void loadPairRequests();
+        statusTick += 1;
+        // Refresh three-way device telemetry periodically while the companion is enabled.
+        if (statusTick % 5 === 0 && serverStatus?.enabled && !serverBusy) {
+          void getCompanionServerStatus()
+            .then((status) => {
+              serverStatus = status;
+            })
+            .catch(() => {});
+        }
       }, 2000);
     } else {
       void refreshAndroidStorage();
@@ -1260,6 +1278,47 @@
           <p class="cmp-msg is-ok" role="status">{pcNotice}</p>
         {/if}
 
+        <div class="cmp-overview" data-sync-overview="true" aria-label="三端同步总览">
+          <div class="cmp-overview-head">
+            <strong>三端同步总览</strong>
+            <span class="cmp-meta">本机电脑作为同步中心，手机与平板通过局域网 / USB / P2P 实时同步轻量学习数据</span>
+          </div>
+          <div class="cmp-overview-grid">
+            <div class="cmp-endpoint-card is-local">
+              <div class="cmp-endpoint-top">
+                <span class="cmp-status-dot is-online" aria-hidden="true"></span>
+                <strong>{serverStatus.serverName || '本机电脑'}</strong>
+                <span class="cmp-pill">本机电脑</span>
+              </div>
+              <span class="cmp-meta">
+                {serverStatus.enabled ? `同步中心已开启（端口 ${serverStatus.port ?? '—'}）` : '同步中心未开启（仅本机回环）'}
+              </span>
+              <span class="cmp-meta">
+                {activeDevices.length > 0 ? `已绑定 ${activeDevices.length} 台设备` : '尚未绑定手机或平板'}
+              </span>
+            </div>
+            {#each activeDevices as dev (dev.deviceId)}
+              {@const online = isDeviceOnline(dev.lastSeenAt)}
+              <div class="cmp-endpoint-card" data-device-card={dev.deviceId}>
+                <div class="cmp-endpoint-top">
+                  <span class="cmp-status-dot" class:is-online={online} aria-hidden="true"></span>
+                  <strong>{dev.deviceName}</strong>
+                  <span class="cmp-pill" class:is-offline={!online}>{online ? '在线' : '离线'}</span>
+                </div>
+                <span class="cmp-meta">
+                  {dev.platform === 'android-tablet' ? '平板' : '手机'}{dev.lastSyncAt ? ` · 上次同步 ${formatTime(dev.lastSyncAt)}` : ' · 尚未完成同步'}
+                </span>
+                {#if dev.lastSyncAt}
+                  <span class="cmp-meta" data-device-sync-stats="true">
+                    推送 {dev.lastPushedRows ?? 0} 条 · 拉取 {dev.lastPulledRows ?? 0} 条{#if (dev.lastConflicts ?? 0) > 0} · 冲突合并 {dev.lastConflicts} 条{/if}{#if dev.lastSyncMs} · 耗时 {(dev.lastSyncMs / 1000).toFixed(1)}s{/if}
+                  </span>
+                {/if}
+                <span class="cmp-meta">最近活跃 {formatTime(dev.lastSeenAt)}</span>
+              </div>
+            {/each}
+          </div>
+        </div>
+
         {#if serverStatus.enabled && serverStatus.endpoints.length > 0}
           <div class="cmp-endpoints">
             {#each serverStatus.endpoints as ep (ep.url)}
@@ -1389,7 +1448,7 @@
                 <div>
                   <strong>{dev.deviceName}</strong>
                   <span class="cmp-meta">
-                    {dev.platform === 'android-tablet' ? '平板' : '手机'} · 最近活跃 {formatTime(dev.lastSeenAt)}
+                    {dev.platform === 'android-tablet' ? '平板' : '手机'} · {dev.lastSyncAt ? `上次同步 ${formatTime(dev.lastSyncAt)}` : '尚未同步'} · 最近活跃 {formatTime(dev.lastSeenAt)}
                   </span>
                 </div>
                 <button
@@ -1610,6 +1669,87 @@
   .cmp-pill.is-local {
     color: var(--ink-3);
     background: color-mix(in srgb, var(--ink-3) 12%, transparent);
+  }
+
+  .cmp-pill.is-offline {
+    color: var(--ink-3);
+    background: color-mix(in srgb, var(--ink-3) 12%, transparent);
+  }
+
+  .cmp-overview {
+    padding: 12px 14px;
+    border-radius: 14px;
+    border: 1px solid var(--rule);
+    background: color-mix(in srgb, var(--paper) 55%, var(--paper-2));
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .cmp-overview-head {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .cmp-overview-head strong {
+    font-size: 14px;
+    color: var(--ink);
+  }
+
+  .cmp-overview-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 8px;
+  }
+
+  .cmp-endpoint-card {
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 1px solid var(--rule);
+    background: var(--paper-2);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .cmp-endpoint-card.is-local {
+    border-color: color-mix(in srgb, var(--color-cyan) 30%, var(--rule));
+    background: color-mix(in srgb, var(--color-cyan) 6%, var(--paper-2));
+  }
+
+  .cmp-endpoint-top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .cmp-endpoint-top strong {
+    font-size: 13px;
+    color: var(--ink);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cmp-endpoint-top .cmp-pill {
+    margin-left: auto;
+  }
+
+  .cmp-status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: color-mix(in srgb, var(--ink-3) 55%, transparent);
+  }
+
+  .cmp-status-dot.is-online {
+    background: var(--cv1, #257d64);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--cv1, #257d64) 18%, transparent);
   }
 
   .cmp-channels {

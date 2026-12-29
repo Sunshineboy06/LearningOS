@@ -225,19 +225,24 @@ describe('MobileReaderShell', () => {
     expect(target.querySelector('.m-reader-para')?.textContent).toBe('第3章学习AI模型，使用 PDF 文件');
   });
 
-  it('平板段落检索、标记与取消回看', () => {
-    const target = render(MobileReaderShell, { formFactor: 'tablet-landscape', title: 'Book', paragraphs: ['One', 'Two'] });
-    const input = target.querySelector<HTMLInputElement>('[data-find-paragraph]')!;
-    input.value = 'two';
-    input.dispatchEvent(new Event('input'));
+  it('阅读页不显示段落检索与伴学栏，点词直接显示释义浮卡', () => {
+    const target = render(MobileReaderShell, {
+      formFactor: 'tablet-landscape',
+      title: 'Book',
+      paragraphs: ['One', 'Two'],
+      resolveLookup: (word: string) => ({ word, phonetic: '/wʌn/', definition: '一' })
+    });
+    expect(target.querySelector('[data-region="study-rail"]')).toBeNull();
+    expect(target.querySelector('[data-action="toggle-rail"]')).toBeNull();
+    expect(target.querySelector('.m-reader-para-toggle')).toBeNull();
+    expect(target.querySelector('[data-find-paragraph]')).toBeNull();
+
+    const wordButton = Array.from(target.querySelectorAll<HTMLButtonElement>('.m-reader-word')).find(
+      (node) => node.textContent === 'One'
+    )!;
+    wordButton.click();
     flushSync();
-    expect(target.querySelectorAll('[data-jump-para]')).toHaveLength(1);
-    target.querySelector<HTMLButtonElement>('[data-pin-para="1"]')!.click();
-    flushSync();
-    expect(target.querySelector('[data-pin-para="1"]')?.getAttribute('aria-pressed')).toBe('true');
-    target.querySelector<HTMLButtonElement>('[data-pin-para="1"]')!.click();
-    flushSync();
-    expect(target.querySelector('[data-pin-para="1"]')?.getAttribute('aria-pressed')).toBe('false');
+    expect(target.querySelector('.m-word-popover')?.textContent).toContain('一');
   });
 
   it('renders paragraphs as plain text nodes without injecting HTML', () => {
@@ -362,26 +367,23 @@ describe('MobileReaderShell', () => {
     expect(onAskIce.mock.calls[0][1].context).toBe('Resilient learners keep going.');
   });
 
-  it('平板横屏在右侧伴学栏完成查词、生词、段落与问 Ice，不遮挡正文', () => {
+  it('平板横屏点词直接弹出释义浮卡，可朗读、加入生词本并向 Ice 提问', () => {
     const onAskIce = vi.fn();
     const onSpeakWord = vi.fn();
     const onToggleVocab = vi.fn();
     const target = render(MobileReaderShell, {
-      title: 'Study Rail',
+      title: 'Lookup Sheet',
       formFactor: 'tablet-landscape',
       paragraphs: ['Resilient learners keep going.', 'Confusion becomes a doorway.'],
-      savedWords: ['learners'],
       resolveLookup: (word: string) => ({ word, phonetic: '/rɪˈzɪliənt/', definition: '有韧性的' }),
       onAskIce,
       onSpeakWord,
       onToggleVocab
     });
 
-    expect(target.querySelector('.m-reader-rail')).not.toBeNull();
-    expect(target.querySelector('[data-rail-panel="lookup"]')?.textContent).toContain(
-      '输入单词查词'
-    );
-    expect(target.querySelector('[data-saved-word="learners"]')).not.toBeNull();
+    expect(target.querySelector('[data-region="study-rail"]')).toBeNull();
+    expect(target.querySelector('[data-action="toggle-rail"]')).toBeNull();
+    expect(target.querySelector('.m-reader-para-toggle')).toBeNull();
 
     const wordButton = Array.from(target.querySelectorAll<HTMLButtonElement>('.m-reader-word')).find(
       (node) => node.textContent === 'Resilient'
@@ -389,71 +391,30 @@ describe('MobileReaderShell', () => {
     wordButton.click();
     flushSync();
 
-    expect(target.querySelector('.m-word-popover')).toBeNull();
-    const card = target.querySelector('[data-rail-lookup-word="Resilient"]');
-    expect(card?.textContent).toContain('有韧性的');
-    expect(card?.textContent).toContain('/rɪˈzɪliənt/');
-    expect(card?.textContent).toContain('Resilient learners keep going.');
+    const popover = target.querySelector('.m-word-popover');
+    expect(popover).not.toBeNull();
+    expect(popover?.textContent).toContain('Resilient');
+    expect(popover?.textContent).toContain('/rɪˈzɪliənt/');
+    expect(popover?.textContent).toContain('有韧性的');
 
-    target.querySelector<HTMLButtonElement>('[data-action="rail-speak-word"]')!.click();
+    target.querySelector<HTMLButtonElement>('.m-word-speak')!.click();
     flushSync();
     expect(onSpeakWord).toHaveBeenCalledWith('Resilient');
 
-    const vocabBtn = target.querySelector<HTMLButtonElement>('[data-action="rail-toggle-vocab"]')!;
-    expect(vocabBtn.getAttribute('aria-pressed')).toBe('false');
-    vocabBtn.click();
+    buttonByText(popover!, '加入生词本').click();
     flushSync();
     expect(onToggleVocab).toHaveBeenCalledWith('Resilient', true);
 
-    target.querySelector<HTMLButtonElement>('[data-action="rail-ask-ice-word"]')!.click();
+    buttonByText(popover!, '向 Ice 提问').click();
     flushSync();
     expect(onAskIce).toHaveBeenCalledTimes(1);
     expect(onAskIce.mock.calls[0][0].label).toBe('查词：Resilient');
     expect(onAskIce.mock.calls[0][0].prompt).toContain('Resilient learners keep going.');
     expect(onAskIce.mock.calls[0][1].context).toBe('Resilient learners keep going.');
 
-    const search = target.querySelector<HTMLInputElement>('[data-rail-lookup-input]')!;
-    search.value = 'doorway';
-    search.dispatchEvent(new Event('input'));
+    target.querySelector<HTMLButtonElement>('.m-word-close')!.click();
     flushSync();
-    target.querySelector('form.m-rail-search')!.dispatchEvent(
-      new Event('submit', { bubbles: true, cancelable: true })
-    );
-    flushSync();
-    expect(target.querySelector('[data-rail-lookup-word="doorway"]')?.textContent).toContain(
-      '有韧性的'
-    );
-
-    target.querySelector<HTMLButtonElement>('[data-rail-tab="outline"]')!.click();
-    flushSync();
-    expect(target.querySelector('[data-rail-panel="outline"]')?.hasAttribute('hidden')).toBe(false);
-    expect(target.querySelector('[data-find-paragraph]')).not.toBeNull();
-
-    const railToggle = target.querySelector<HTMLButtonElement>('[data-action="toggle-rail"]')!;
-    railToggle.click();
-    flushSync();
-    expect(target.querySelector('.m-reader-rail')?.classList.contains('is-hidden')).toBe(true);
-    expect(target.querySelector('.m-reader-shell')?.classList.contains('has-rail')).toBe(false);
-    expect(localStorage.getItem('lo.mobile.reader.rail.v1')).toBe('0');
-    railToggle.click();
-    flushSync();
-    expect(target.querySelector('.m-reader-shell')?.classList.contains('has-rail')).toBe(true);
-  });
-
-  it('平板横屏未嵌入 Ice 面板时，「问 Ice」标签回退到全局 Ice 抽屉并带上当前段落', () => {
-    const onAskIce = vi.fn();
-    const target = render(MobileReaderShell, {
-      title: 'Fallback Article',
-      formFactor: 'tablet-landscape',
-      paragraphs: ['First paragraph here.', 'Second paragraph here.'],
-      onAskIce
-    });
-    target.querySelector<HTMLButtonElement>('[data-rail-tab="ice"]')!.click();
-    flushSync();
-    expect(onAskIce).toHaveBeenCalledTimes(1);
-    expect(onAskIce.mock.calls[0][0].label).toBe('阅读：Fallback Article');
-    expect(onAskIce.mock.calls[0][0].prompt).toContain('First paragraph here.');
-    expect(onAskIce.mock.calls[0][1].paragraphIndex).toBe(0);
+    expect(target.querySelector('.m-word-popover')).toBeNull();
   });
 });
 
@@ -703,7 +664,7 @@ describe('MobileSplitReader', () => {
     expect(evicted).toEqual(['a', 'b']);
   });
 
-  it('阅读时向下滚动收起顶部标签栏，反向滚动重新展开', () => {
+  it('阅读时向下滚动把顶部标签栏收成悬浮球，向上滚动或点悬浮球再弹出', () => {
     const target = render(MobileSplitReader, {
       articles: buildArticles(),
       formFactor: 'phone',
@@ -712,8 +673,10 @@ describe('MobileSplitReader', () => {
     const host = target.querySelector<HTMLElement>('.m-tabs-host')!;
     expect(host).not.toBeNull();
     expect(host.classList.contains('is-collapsed')).toBe(false);
+    expect(target.querySelector('.m-reader-tabs-ball')).toBeNull();
 
     const scroll = target.querySelector<HTMLElement>('.m-split-pane.is-primary .m-reader-scroll')!;
+    const shell = target.querySelector('.m-split-pane.is-primary .m-reader-shell')!;
     Object.defineProperty(scroll, 'scrollHeight', { configurable: true, value: 1000 });
     Object.defineProperty(scroll, 'clientHeight', { configurable: true, value: 500 });
     scroll.scrollTop = 300;
@@ -721,12 +684,28 @@ describe('MobileSplitReader', () => {
     flushSync();
     expect(host.classList.contains('is-collapsed')).toBe(true);
     expect(host.hasAttribute('inert')).toBe(true);
+    const ball = target.querySelector<HTMLButtonElement>('.m-reader-tabs-ball');
+    expect(ball).not.toBeNull();
+    expect(ball?.getAttribute('aria-label')).toContain('展开阅读标签');
+    expect(shell.classList.contains('is-chrome-hidden')).toBe(true);
 
     scroll.scrollTop = 240;
     scroll.dispatchEvent(new Event('scroll'));
     flushSync();
     expect(host.classList.contains('is-collapsed')).toBe(false);
     expect(host.hasAttribute('inert')).toBe(false);
+    expect(target.querySelector('.m-reader-tabs-ball')).toBeNull();
+
+    scroll.scrollTop = 320;
+    scroll.dispatchEvent(new Event('scroll'));
+    flushSync();
+    expect(host.classList.contains('is-collapsed')).toBe(true);
+    target.querySelector<HTMLButtonElement>('.m-reader-tabs-ball')!.click();
+    flushSync();
+    expect(host.classList.contains('is-collapsed')).toBe(false);
+    expect(host.hasAttribute('inert')).toBe(false);
+    expect(target.querySelector('.m-reader-tabs-ball')).toBeNull();
+    expect(shell.classList.contains('is-chrome-hidden')).toBe(false);
   });
 });
 

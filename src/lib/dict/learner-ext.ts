@@ -1,4 +1,5 @@
 import type { DictLearnerExtension, DictLearnerExtMeta } from '../types';
+import { getDictionaryProvider } from './provider';
 
 const EXT_CACHE_NAME = 'lo-dict-ext-v1';
 const shards = new Map<string, Promise<Record<string, DictLearnerExtension> | null>>();
@@ -112,6 +113,14 @@ async function loadExtShard(letter: string): Promise<Record<string, DictLearnerE
 export async function lookupLearnerExtension(word: string): Promise<DictLearnerExtension | null> {
   const normalized = typeof word === 'string' ? word.trim() : '';
   if (!normalized || !/^[A-Za-z]/.test(normalized)) return null;
+  const provider = getDictionaryProvider();
+  if (provider) {
+    try {
+      return await provider.learnerExtension(normalized);
+    } catch {
+      // Fall through to the JSON extension shards below.
+    }
+  }
   const letter = normalized[0].toLowerCase();
   const shard = await loadExtShard(letter);
   if (!shard) return null;

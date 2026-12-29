@@ -28,6 +28,7 @@ vi.mock('../../lib', async () => {
   };
 });
 
+import { clearCompanionCapabilitiesCache } from '../bridge/companionCapabilities';
 import MobileReadingView from './MobileReadingView.svelte';
 
 const htmlSummary = {
@@ -67,6 +68,8 @@ function render(articleId: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  api.getCompanionConfig.mockReturnValue(null);
+  clearCompanionCapabilitiesCache();
   api.listArticles.mockResolvedValue([htmlSummary, plainSummary]);
   api.listLocalArticleIds.mockResolvedValue(new Set(['html-1', 'text-1']));
   api.listSpaces.mockResolvedValue([]);
@@ -95,6 +98,8 @@ afterEach(async () => {
   if (app) await unmount(app);
   app = null;
   document.body.innerHTML = '';
+  api.getCompanionConfig.mockReturnValue(null);
+  vi.unstubAllGlobals();
 });
 
 describe('MobileReadingView HTML reading', () => {
@@ -154,5 +159,111 @@ describe('MobileReadingView HTML reading', () => {
       );
     });
     expect(api.translateText).toHaveBeenCalledWith('Clear thinking matters.', 'Clear Thinking');
+  });
+
+  it('prefers paired companion AI over local translateText for paragraph translation', async () => {
+    const englishSummary = {
+      id: 'en-2',
+      title: 'Companion Translation',
+      kind: 'text',
+      wordCount: 30,
+      createdAt: 800,
+      updatedAt: 800,
+      progress: 0
+    };
+    api.listArticles.mockResolvedValue([englishSummary]);
+    api.listLocalArticleIds.mockResolvedValue(new Set(['en-2']));
+    api.getArticle.mockResolvedValue({
+      ...englishSummary,
+      blocks: [{ type: 'p', text: 'Clear thinking matters.' }]
+    });
+    api.getCompanionConfig.mockReturnValue({
+      deviceToken: 'lo_dev_test',
+      deviceId: 'dev-1',
+      endpoints: [{ kind: 'lan', url: 'http://192.168.1.20:5202' }],
+      activeEndpoint: { kind: 'lan', url: 'http://192.168.1.20:5202' }
+    } as never);
+    api.translateText.mockResolvedValue({ text: '不应调用本机 API', engine: 'ai' });
+    const fetchMock = vi.fn(async (input: unknown) => {
+      const url = String(input);
+      if (url.endsWith('/api/v1/companion/capabilities')) {
+        return new Response(JSON.stringify({ ok: true, aiChat: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+      if (url.endsWith('/api/v1/companion/ai/chat')) {
+        return new Response(
+          'data: {"choices":[{"delta":{"content":"电脑翻译"}}]}\n\ndata: [DONE]\n\n',
+          { status: 200, headers: { 'Content-Type': 'text/event-stream' } }
+        );
+      }
+      throw new Error('unexpected request ' + url);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render('en-2');
+    await vi.waitFor(() => {
+      expect(document.querySelector('.m-reader-para')?.textContent).toBe('Clear thinking matters.');
+    });
+    document.querySelector<HTMLButtonElement>('[data-action="toggle-translation"]')!.click();
+    await vi.waitFor(() => {
+      expect(document.querySelector('.m-reader-translation')?.textContent).toBe('电脑翻译');
+    });
+
+    expect(api.translateText).not.toHaveBeenCalled();
+    const urls = fetchMock.mock.calls.map((call) => String(call[0]));
+    expect(urls).toContain('http://192.168.1.20:5202/api/v1/companion/capabilities');
+    expect(urls).toContain('http://192.168.1.20:5202/api/v1/companion/ai/chat');
+  });
+
+  it('falls back to local translateText when companion aiChat is unavailable', async () => {
+    const englishSummary = {
+      id: 'en-3',
+      title: 'Fallback Translation',
+      kind: 'text',
+      wordCount: 30,
+      createdAt: 800,
+      updatedAt: 800,
+      progress: 0
+    };
+    api.listArticles.mockResolvedValue([englishSummary]);
+    api.listLocalArticleIds.mockResolvedValue(new Set(['en-3']));
+    api.getArticle.mockResolvedValue({
+      ...englishSummary,
+      blocks: [{ type: 'p', text: 'Clear thinking matters.' }]
+    });
+    api.getCompanionConfig.mockReturnValue({
+      deviceToken: 'lo_dev_test',
+      deviceId: 'dev-1',
+      endpoints: [{ kind: 'lan', url: 'http://192.168.1.20:5202' }],
+      activeEndpoint: { kind: 'lan', url: 'http://192.168.1.20:5202' }
+    } as never);
+    api.translateText.mockResolvedValue({ text: 'API 兜底翻译', engine: 'ai' });
+    const fetchMock = vi.fn(async (input: unknown) => {
+      const url = String(input);
+      if (url.endsWith('/api/v1/companion/capabilities')) {
+        return new Response(JSON.stringify({ ok: true, aiChat: false }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+      throw new Error('unexpected request ' + url);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render('en-3');
+    await vi.waitFor(() => {
+      expect(document.querySelector('.m-reader-para')?.textContent).toBe('Clear thinking matters.');
+    });
+    document.querySelector<HTMLButtonElement>('[data-action="toggle-translation"]')!.click();
+    await vi.waitFor(() => {
+      expect(document.querySelector('.m-reader-translation')?.textContent).toBe('API 兜底翻译');
+    });
+
+    expect(api.translateText).toHaveBeenCalledWith('Clear thinking matters.', 'Fallback Translation');
+    expect(fetchMock.mock.calls.map((call) => String(call[0]))).toEqual([
+      'http://192.168.1.20:5202/api/v1/companion/capabilities'
+    ]);
   });
 });

@@ -655,6 +655,55 @@ describe('MobileSyncView', () => {
     );
     expect(text()).toContain('待检测');
   });
+
+  it('U2: shows latest sync summary details and a progress bar while syncing', async () => {
+    api.getCompanionConfig.mockReturnValue(pairedConfig);
+    api.refreshCompanionConnection.mockResolvedValue(pingResult);
+    api.getAndroidRealtimeSyncState.mockReturnValue({
+      ...realtimeState,
+      lastSummary: {
+        ...syncSummary,
+        pushedRows: 4,
+        pulledRows: 6,
+        conflicts: 2,
+        epochReset: true,
+        durationMs: 640
+      }
+    });
+    let releaseSync: (() => void) | undefined;
+    api.syncLightweightWithCompanion.mockImplementation(
+      async (opts: {
+        onProgress?: (progress: { stage: string; done: number; total: number; label?: string }) => void;
+      }) => {
+        opts.onProgress?.({
+          stage: 'learning',
+          done: 1,
+          total: 2,
+          label: '同步轻量学习数据（拉取电脑增量）…'
+        });
+        await new Promise<void>((resolve) => {
+          releaseSync = resolve;
+        });
+        return { ...syncSummary, pushedRows: 4, pulledRows: 6, conflicts: 2 };
+      }
+    );
+
+    app = mount(MobileSyncView, { target: document.body });
+    await vi.waitFor(() => expect(document.querySelector('[data-sync-summary="true"]')).toBeTruthy());
+    expect(text()).toContain('最近一次同步：推送 4 条 · 拉取 6 条');
+    expect(text()).toContain('合并冲突 2 条');
+    expect(text()).toContain('已重置旧库游标');
+
+    buttonByText('立即同步').click();
+    await vi.waitFor(() => expect(document.querySelector('[data-sync-progress="true"]')).toBeTruthy());
+    expect(text()).toContain('拉取电脑增量');
+    expect(document.querySelector('[data-sync-progress="true"] [role="progressbar"]')).toBeTruthy();
+
+    releaseSync?.();
+    await vi.waitFor(() => expect(text()).toContain('同步完成'));
+    expect(text()).toContain('推送 4 条');
+    expect(text()).toContain('合并冲突 2 条');
+  });
 });
 
 describe('MobileSettingsView', () => {
