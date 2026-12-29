@@ -1,5 +1,4 @@
 <resources>
-    <color name="icon_background">#edf3f9</color>
     <color name="sky">#edf3f9</color>
     <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/sky</item>
