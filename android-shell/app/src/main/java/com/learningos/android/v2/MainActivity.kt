@@ -162,6 +162,9 @@ class MainActivity : ComponentActivity() {
         val api = NativeBridge(this, slot, updater, tunnel!!)
         bridge = api
         view.setBackgroundColor(getColor(R.color.sky))
+        // 原生滚动条全部关闭：应用内只允许网页层绘制液态玻璃短小滑块。
+        view.isVerticalScrollBarEnabled = false
+        view.isHorizontalScrollBarEnabled = false
         view.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true

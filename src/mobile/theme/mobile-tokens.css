@@ -97,6 +97,21 @@ html[data-theme='light'] {
   --m-air-shadow: 0 14px 36px -26px rgba(19, 57, 106, 0.28);
   --m-backdrop: rgba(11, 28, 54, 0.28);
 
+  /* 液态玻璃滚动滑块（零 backdrop-filter，仅滚动时短暂浮现） */
+  --m-slider-fill: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.66) 0%,
+    rgba(242, 249, 255, 0.32) 48%,
+    rgba(214, 234, 255, 0.42) 100%
+  );
+  --m-slider-rim: rgba(255, 255, 255, 0.86);
+  --m-slider-rim-soft: rgba(255, 255, 255, 0.26);
+  --m-slider-core: rgba(255, 255, 255, 0.94);
+  --m-slider-core-edge: rgba(19, 57, 106, 0.12);
+  --m-slider-shadow:
+    0 0 0 0.5px rgba(19, 57, 106, 0.10),
+    0 6px 14px -6px rgba(19, 57, 106, 0.30);
+
   /* 三层语义字体（0 MB 外链，优先调用系统高可读字体 + 本地变量字体回退） */
   --m-font-sans: 'Nunito Variable', system-ui, -apple-system, 'MiSans', 'HarmonyOS Sans SC',
     'Noto Sans CJK SC', 'PingFang SC', sans-serif;
@@ -267,6 +282,20 @@ html[data-theme='dark'] {
   --m-veil-soft: rgba(22, 27, 34, 0.48);
   --m-air-border: rgba(148, 163, 184, 0.18);
   --m-air-shadow: 0 14px 36px -26px rgba(0, 0, 0, 0.55);
+
+  --m-slider-fill: linear-gradient(
+    135deg,
+    rgba(170, 214, 255, 0.34) 0%,
+    rgba(64, 86, 116, 0.26) 50%,
+    rgba(125, 211, 252, 0.24) 100%
+  );
+  --m-slider-rim: rgba(255, 255, 255, 0.30);
+  --m-slider-rim-soft: rgba(255, 255, 255, 0.08);
+  --m-slider-core: rgba(233, 244, 255, 0.84);
+  --m-slider-core-edge: rgba(0, 0, 0, 0.28);
+  --m-slider-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.40),
+    0 8px 18px -6px rgba(0, 0, 0, 0.55);
 }
 
 @media (min-width: 600px) {
@@ -300,6 +329,23 @@ body {
   text-autospace: ideograph-alpha ideograph-numeric;
   -webkit-font-smoothing: antialiased;
   overscroll-behavior-y: none;
+}
+
+/* 安卓端统一隐藏原生滚动条：页面与所有内部滚动容器都不再出现白底灰框系统滚动条，
+ * 仅由 MobileGlassScrollSlider 在背景上绘制液态玻璃短小滑块。 */
+html,
+body,
+html * {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+html *::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 :focus-visible {

@@ -21,6 +21,7 @@
   import BottomSheet from './components/BottomSheet.svelte';
   import PageStack from './components/PageStack.svelte';
   import MobileToast from './components/MobileToast.svelte';
+  import MobileGlassScrollSlider from './components/MobileGlassScrollSlider.svelte';
   import { startAndroidRealtimeSync } from '../lib/light';
 
   const THEME_STORAGE_KEY = 'lo.mobile.theme.v1';
@@ -430,6 +431,7 @@
 >
   <MobileSkyBackdrop {route} theme={resolvedTheme} skyMood={activeSkyMood} />
   <MobileToast />
+  <MobileGlassScrollSlider routeKey={route} />
 
   <MobileNav
     {formFactor}
