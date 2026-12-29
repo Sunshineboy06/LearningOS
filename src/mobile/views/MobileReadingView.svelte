@@ -164,6 +164,16 @@
     });
   });
 
+  // 云端资料拉取确认弹窗打开时，系统返回键先关闭弹窗（拉取中则暂不打断传输）。
+  $effect(() => {
+    if (!cloudTarget) return;
+    return androidBridge.onSystemBack(() => {
+      if (cloudPulling) return true;
+      cancelCloudPull();
+      return true;
+    });
+  });
+
   async function load() {
     loading = true;
     const [articleRes, cachedRes, spaceRes] = await Promise.allSettled([
