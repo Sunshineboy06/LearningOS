@@ -129,7 +129,7 @@
       <div class="wrap">
         <div class="panel">
           <div class="changelog-toolbar">
-            <span class="cl-count">共 11 个版本 · 点击版本标题展开或收起详细改动</span>
+            <span class="cl-count">共 12 个版本 · 点击版本标题展开或收起详细改动</span>
             <span class="cl-btns">
               <button type="button" data-cl-open>展开全部</button>
               <button type="button" data-cl-close>收起全部</button>
@@ -137,6 +137,25 @@
           </div>
           <div class="changelog-list">
             <details class="cl-entry" open>
+              <summary>
+                <span class="cl-date">2026-12-30</span>
+                <span class="cl-version">319.1.5</span>
+                <span class="cl-title">安卓端正式发布、Ice 全站操控与桌面端动效/阅读升级</span>
+                <span class="cl-toggle" aria-hidden="true"></span>
+                <span class="cl-brief">正式发布全新 Android v2 原生版（官网：https://android.learningos2026.xyz/），Ice 新增全站直达操控、文档自动入书架与分章 PDF 导出；桌面端对齐安卓弹簧动效，补充阅读偏好、背词选词与历史会话分类，并完善三端同步、电脑伴侣一键配对与 SenseVoice 离线转写。</span>
+              </summary>
+              <div class="cl-body">
+                <ul>
+                  <li><strong>安卓端正式发布</strong>：全新 Android v2 原生版正式发布，官网 <a href="https://android.learningos2026.xyz/">https://android.learningos2026.xyz/</a> 。采用纯 Kotlin 极简原生壳与独立移动前端，内置 6 万词离线词典与 Piper 英语女声朗读，支持双槽位文件级差分热更新（Ed25519 验签与 5 秒看门狗自动回滚，异常自动回退上一槽位）。课堂录音转写与拍照板书、PDF 与 HTML 富文本阅读（逐段翻译 / 朗读、5 档字号与晴空 / 羊皮纸 / 墨黑纸张底色）、英语背词接入桌面 11 本词书（卡片 / 列表双模式、随机与快速选词），平板横屏课堂工作台、统一分段胶囊、液态玻璃滚动滑块与精简单页新手引导同步上线；今日推送与「发现新版本 / 需要更新」支持系统通知，前台与后台定期检查应用更新并可点通知直达设置。安卓端 AI 调度采用「电脑伴侣优先、本机 API 兜底」，并支持三端同步加固与电脑伴侣免地址一键配对。</li>
+                  <li><strong>Ice 全站操控与文档</strong>：Ice 新增全站直达路由与设置细粒度区块操控（自动展开高级面板并高亮），长网页可分页读取；能力预加载、检索排序、控件按需过滤与滑块夹紧优化。Ice 生成文档自动幂等进入阅读书架，工作区隐形化；纯 PDF 模式支持分章暂存合并导出，跨会话恢复防误杀与 PDF 导入异常隔离。期末考结束满 3 天自动归档并可经通知一键恢复；桌面启动后台清理旧更新安装包，只保留上一版本。</li>
+                  <li><strong>画境书房与桌面体验</strong>：画境书房各空间弹窗统一接入键盘焦点管理与 Esc 关闭并统一视觉样式；英语 Coach 首页专项入口前置、文案精简，课程详情、备考计划、今日推送与足迹问答 / 笔记视觉细节打磨；移除侧栏皮肤切换按钮与功能导览重复快捷键提示。Ice 桌宠新增阅读与英语场景化装扮及专属动作：进入阅读 / 精读自动换阅读装，进入英语自动换英语伴练装，离开后恢复自选装扮；新增情景语音，动作成功后按场景低频播报本地台词（冷却 / 夜间 / 静音 / 媒体忙保护）。桌面端对齐安卓端弹簧动效：分段页签滑动胶囊、方向感知切页转场、懒加载顶部进度条与骨架占位、侧栏弹簧指示器；新手指引同步更新。</li>
+                  <li><strong>阅读、背词与同步</strong>：桌面设置 › 阅读与语音新增阅读偏好：5 档字号与晴空 / 羊皮纸 / 墨黑三种纸张底色；背词新增随机打乱、分页选词弹窗与本轮难词一键回背。历史会话支持按课程与自建文件夹分类，未归类会话按桌面 / 移动 / 网页端分组；备份 schema 升至 11 并同步自建会话文件夹。电脑伴侣支持 USB 一键与局域网自动发现免地址配对（电脑端允许 / 拒绝确认），保留地址 + 配对码兜底；移动端长文档 / 本地指令任务可委托电脑执行并实时反馈。桌面语音转文字与课堂录音处理切换至 SenseVoiceSmall 离线引擎（按需下载不内置，原 Whisper 标准 / 高精度包下线）。</li>
+                  <li><strong>稳定性与工程清理</strong>：修复学习上下文返回阅读页时误拼旧路径导致回退首页的问题；修复安卓阅读页云端拉取弹窗无法用系统返回键关闭等交互问题。清理不再使用的前端旧组件与冗余依赖，组件实验室路由限定仅开发环境可见；补齐开源字体（SIL OFL-1.1）与第三方组件完整许可声明。</li>
+                </ul>
+              </div>
+            </details>
+
+            <details class="cl-entry">
               <summary>
                 <span class="cl-date">2026-12-28</span>
                 <span class="cl-version">319.1.4</span>

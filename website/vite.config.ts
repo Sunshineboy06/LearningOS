@@ -22,7 +22,8 @@ export default defineConfig({
         privacy: resolve(root, 'privacy/index.html'),
         changelog: resolve(root, 'changelog/index.html'),
         hfut: resolve(root, 'hfut/index.html'),
-        ai4s: resolve(root, 'ai4s/index.html')
+        ai4s: resolve(root, 'ai4s/index.html'),
+        android: resolve(root, 'android/index.html')
       }
     }
   }

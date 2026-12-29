@@ -19,7 +19,7 @@
 - **静下心想搞懂一节课的时候**，它把资料排版、板书整理、上下文查证这些杂活接过去。卡住了随手一问，推导的断层当场补上，想通的还是你自己。
 - **平时松懈了一阵、考前要突击的时候**，它把这学期哪怕只有三五次认真听课留下的板书、提问和错题找回来串成体系，让平时的每一点认真都兑现成考前的底气。
 
-当前正式版为 **V319.1.4**，提供 Windows 10 / 11（64 位）桌面应用。基础阅读、查词、记笔记和间隔复习无需注册或配置 AI；接入模型后，可以使用结合资料的问答、双语翻译、板书识别、写作批改和出题等功能。
+当前正式版为 **V319.1.5**，提供 Windows 10 / 11（64 位）桌面应用，Android v2 原生版已发布（[官网](https://android.learningos2026.xyz/)）。基础阅读、查词、记笔记和间隔复习无需注册或配置 AI；接入模型后，可以使用结合资料的问答、双语翻译、板书识别、写作批改和出题等功能。
 
 ## 六个空间
 
@@ -77,8 +77,7 @@ Ice 支持上传 PDF、Word、PPT、Excel、Markdown、文本与常见代码文�
 | 模型包 | 用途 | 模型 |
 | --- | --- | --- |
 | 语义检索 | 按意思而不是按字面查找资料和笔记 | multilingual-e5-small |
-| 语音转写 · 标准 | 课堂录音转写与输入框语音输入，转得快、省内存 | whisper-base |
-| 语音转写 · 高精度 | 同上，适合完全离线 | whisper-small |
+| 语音转写 | 课堂录音转写与输入框语音输入，离线运行 | SenseVoiceSmall |
 
 模型文件只在点击「安装」时下载，默认来源是 hf-mirror.com，可切换为 huggingface.co；桌面端下载中断后支持断点续传，每个文件都按固定版本和哈希校验。安装语音转写包后，所有带语音输入的输入框都可以按 `Ctrl+V` 开始 / 结束录音（`Ctrl+Shift+V` 仍为普通粘贴）；中文转写可选交给当前 AI 校对同音字与标点，只发送识别出的文字、不发送音频。
 
@@ -95,7 +94,7 @@ Ice 支持上传 PDF、Word、PPT、Excel、Markdown、文本与常见代码文�
 
 ## 下载与更新
 
-当前正式版 **V319.1.4** 提供 Windows 10 / 11（64 位）安装包：
+当前正式版 **V319.1.5** 提供 Windows 10 / 11（64 位）安装包：
 
 - 官网下载：[https://learningos2026.xyz/download/](https://learningos2026.xyz/download/)（主按钮走 CNB 国内加速线路，Cloudflare R2 作为备用线路）
 - GitHub Releases：[https://github.com/Sunshineboy06/LearningOS/releases](https://github.com/Sunshineboy06/LearningOS/releases)
@@ -124,7 +123,7 @@ flowchart TD
 | 资料导入与排版 | Mozilla Readability 提取网页正文，PDF.js 解析和显示 PDF，另支持 DOCX、PPTX、XLSX、CSV、TXT、Markdown 和 HTML。正文、分页与原件分开保存；Markdown 和 LaTeX 解析为结构化节点，公式用 MathML 渲染。 |
 | 词典与复习 | 按需读取 ECDICT 词典分片，用 `ts-fsrs` 调度单词和闪卡复习。 |
 | 检索与问答 | 全局搜索结合关键词、TF-IDF 相似度、本地服务的 SQLite FTS5 索引，以及安装语义检索包后的向量检索（Transformers.js + ONNX Runtime，随应用发布，不走 CDN）。资料问答先检索相关段落，课堂与备考问答按所属课程或考试范围选择证据，回答附出处供核对。 |
-| 语音 | 朗读使用内置离线 Piper 英语语音；课堂录音转写与输入框语音输入使用本机 Whisper 模型包，可选交给已配置的 AI 校对文字。 |
+| 语音 | 朗读使用内置离线 Piper 英语语音；课堂录音转写与输入框语音输入使用本机 SenseVoiceSmall 模型包，可选交给已配置的 AI 校对文字。 |
 | 模型接入 | 支持用户配置的 OpenAI 兼容接口，可配置模型地址、密钥与模型；支持流式回答、轻量与强力模型分配、用量统计、段落译文和语境释义缓存。 |
 
 ## 数据与隐私
