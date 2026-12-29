@@ -42,8 +42,6 @@ export const MOBILE_BREAKPOINTS = {
   expandedMin: 840
 } as const;
 
-export const MOBILE_EDGE_GUARD_PX = 24;
-
 export function resolveMobileFormFactor(widthPx: number): MobileFormFactor {
   if (widthPx >= MOBILE_BREAKPOINTS.expandedMin) return 'tablet-landscape';
   if (widthPx >= MOBILE_BREAKPOINTS.mediumMin) return 'tablet-portrait';

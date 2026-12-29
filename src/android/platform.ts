@@ -26,10 +26,6 @@ export function isAndroidUserAgent(ua?: string): boolean {
   return /Android/i.test(value);
 }
 
-export function isAndroidTauriRuntime(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window && isAndroidUserAgent();
-}
-
 /**
  * Returns true when running on Android (Tauri WebView or mobile browser) or when the developer
  * explicitly toggles Android preview mode via `?android=1` or localStorage in DEV builds.

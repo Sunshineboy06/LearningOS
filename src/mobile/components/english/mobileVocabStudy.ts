@@ -265,16 +265,3 @@ export function vocabRatingToFsrs(rating: VocabRating): Rating {  switch (rating
       return 4;
   }
 }
-
-export function ratingLabel(rating: VocabRating): string {
-  switch (rating) {
-    case 'forgot':
-      return '重来';
-    case 'fuzzy':
-      return '困难';
-    case 'remembered':
-      return '良好';
-    case 'easy':
-      return '简单';
-  }
-}
