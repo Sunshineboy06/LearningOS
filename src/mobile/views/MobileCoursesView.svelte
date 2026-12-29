@@ -949,7 +949,7 @@
   .m-empty-actions {
     width: 100%;
     max-width: 300px;
-    margin-top: 6px;
+    margin-top: 8px;
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -967,7 +967,7 @@
     border-radius: var(--m-radius-pill);
     border: var(--m-hairline) solid transparent;
     font-family: inherit;
-    font-size: 0.9375rem;
+    font-size: var(--m-type-body);
     font-weight: 600;
     letter-spacing: 0.015em;
     line-height: 1;
@@ -1078,7 +1078,6 @@
     place-items: center;
     width: 112px;
     height: 84px;
-    margin-top: 2px;
   }
 
   :global(html[data-theme='dark']) .m-empty-art {
@@ -1159,7 +1158,7 @@
   .m-state-sub {
     margin: 0;
     max-width: 30ch;
-    font-size: 0.875rem;
+    font-size: var(--m-type-meta);
     color: var(--m-ink-2);
     line-height: 1.6;
   }

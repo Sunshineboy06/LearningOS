@@ -1351,7 +1351,7 @@
   }
 
   .m-focus-pod.is-empty .m-focus-title {
-    font-size: 1.375rem;
+    font-size: var(--m-type-section);
     max-width: 16em;
     text-wrap: balance;
   }
@@ -1375,7 +1375,7 @@
   .m-today[data-form-factor='phone'] .m-focus-pod.is-empty .m-focus-cta {
     width: 100%;
     max-width: 248px;
-    margin-top: 4px;
+    margin-top: 8px;
   }
 
   .m-today[data-form-factor='tablet-landscape'] .m-focus-pod.is-empty {
@@ -1392,7 +1392,7 @@
   }
 
   .m-today[data-form-factor='tablet-landscape'] .m-focus-pod.is-empty .m-focus-title {
-    font-size: 1.125rem;
+    font-size: var(--m-type-body);
   }
 
   .m-focus-cta {
@@ -1406,7 +1406,7 @@
     border-radius: var(--m-radius-pill);
     background: var(--m-btn-primary-bg);
     color: var(--m-primary-fg);
-    font-size: 0.9375rem;
+    font-size: var(--m-type-body);
     font-weight: 600;
     letter-spacing: 0.015em;
     line-height: 1;
