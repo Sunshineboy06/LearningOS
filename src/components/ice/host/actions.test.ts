@@ -88,6 +88,28 @@ describe('performElementEffect focus verification', () => {
       message: '目标已禁用'
     });
   });
+
+  it('validates and clamps numeric values when filling range sliders', () => {
+    document.body.innerHTML = '<input id="zoom" type="range" min="50" max="200" step="5" value="100" aria-label="缩放" />';
+    const slider = document.querySelector<HTMLInputElement>('#zoom')!;
+    const events: string[] = [];
+    slider.addEventListener('input', () => events.push(`input:${slider.value}`));
+    slider.addEventListener('change', () => events.push(`change:${slider.value}`));
+
+    expect(performElementEffect('fill', slider, document, { text: 'abc' })).toMatchObject({
+      ok: false,
+      message: '请提供有效数值'
+    });
+    expect(slider.value).toBe('100');
+
+    expect(performElementEffect('fill', slider, document, { text: '260' })).toMatchObject({ ok: true });
+    expect(slider.value).toBe('200');
+    expect(performElementEffect('fill', slider, document, { text: '10' })).toMatchObject({ ok: true });
+    expect(slider.value).toBe('50');
+    expect(performElementEffect('fill', slider, document, { text: '135' })).toMatchObject({ ok: true });
+    expect(slider.value).toBe('135');
+    expect(events).toEqual(['input:200', 'change:200', 'input:50', 'change:50', 'input:135', 'change:135']);
+  });
 });
 
 describe('readingHomeActions DOM receipts', () => {

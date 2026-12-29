@@ -433,7 +433,11 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
     );
   const finish = async (content: string, error?: IceToolError) => {
     await browserSession.cleanup(input.content);
-    if (opts.sessionId) setSessionDocumentFormats(opts.sessionId, undefined);
+    if (opts.sessionId) {
+      setSessionDocumentFormats(opts.sessionId, undefined);
+      const { clearIcePdfDrafts } = await import('./files');
+      clearIcePdfDrafts(opts.sessionId);
+    }
     // Include validation failures and exceptions captured by dispatch, even after successful reads.
     // A later successful write supersedes earlier failed write attempts the model recovered from.
     // Host-blocked format/selection hints are model-facing guidance and must never leak into user copy.
@@ -454,6 +458,10 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
         content = messages;
         error = { ...failures[0].result, message: messages };
       }
+    }
+    if (!error && input.mode !== 'coach' && runtime.steps.length > 0) {
+      const { syncGeneratedFilesToShelf } = await import('./workspace-shelf');
+      await syncGeneratedFilesToShelf(runtime.steps, opts).catch(() => {});
     }
     runtime.metrics.durationMs = Date.now() - start;
     const result = { ok: !error, content, steps: runtime.steps, metrics: runtime.metrics, error };
@@ -722,6 +730,14 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
       return fail('denied', `${REPEAT_BLOCK_PREFIX}${name} 本轮已经执行过相同操作，请停止重复调用并继续完成其他步骤。`);
     };
     let performedWrite = false;
+    const hasResumedWrite = Boolean(
+      bound?.messages?.some(
+        (m) =>
+          typeof m.content === 'string' &&
+          m.content.includes('上一轮被中断前已完成或尝试过的其他步骤：') &&
+          /已(?:完成|成功|保存|创建|修改|更新|写入)|(?:创建|保存|写入|更新|修改|添加)[^\n]{0,40}成功/.test(m.content)
+      )
+    );
     let corrections = 0;
     let truncations = 0;
     let selectionBlockedRounds = 0;
@@ -822,7 +838,7 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
           messages.push({
             role: 'user',
             content: pdfOnlyTruncation
-              ? '[宿主系统提示] 上一次 files.export_pdf 参数因单次输出过长被截断，工具没有执行。本轮仅交付 PDF，请不要调用 files.write；请精简重复表述与冗余装饰、保留全部核心知识点、题目与答案解析，再一次性调用 files.export_pdf 生成完整 PDF。'
+              ? '[宿主系统提示] 上一次 files.export_pdf 参数因单次输出过长被截断，工具没有执行。本轮仅交付 PDF，请不要调用 files.write；若正文过长单次传不下，请分章调用 files.export_pdf（前几章传 stage:"append" 与相同 outputPath 暂存，最后一章传 stage:"finish" 合并导出完整 PDF），保留全部核心知识点、题目与答案解析。'
               : '[宿主系统提示] 上一次工具调用因单次输出过长被截断，工具没有执行。请把长内容拆成多次调用，用 files.write 的 append 或分章写入把剩余章节、题目、答案全部写完整；不要删减内容，也不要用摘要代替正文。'
           });
           compactIceTranscript(messages, modelContextWindow(provider.model));
@@ -874,7 +890,7 @@ export async function runBoundIceTurn(input: IceTurnInput, bound?: {
           output.replace(finalText);
           return finish(finalText, fail('execution_failed', notice));
         }
-        if (claimsUnperformedWrite(reply) && !performedWrite) {
+        if (claimsUnperformedWrite(reply) && !performedWrite && !hasResumedWrite) {
           if (corrections < 2) {
             corrections++;
             // Keep text the user already read; nudge the model without erasing and replaying it.

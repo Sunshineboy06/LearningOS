@@ -259,6 +259,7 @@ export function setIceFileBackend(next?: IceFileBackend) {
   undoRecords.clear();
   sessionWrites.clear();
   sessionDeletes.clear();
+  pdfDraftBuffers.clear();
   audit.length = 0;
   void queuePersistence(async () => {
     try {
@@ -273,6 +274,7 @@ export function revokeIceFileSession(id: string) {
   for (const p of pending) if (p.sessionId === id) pending.delete(p);
   sessionWrites.delete(id);
   sessionDeletes.delete(id);
+  clearIcePdfDrafts(id);
   let changed = false;
   for (const store of [grants, undoRecords]) {
     for (const [key, g] of store) {
@@ -934,10 +936,30 @@ async function directWriteTool(
   }
 }
 
+interface PdfDraftBuffer {
+  markdown: string;
+  html: string;
+  title: string;
+}
+
+const pdfDraftBuffers = new Map<string, PdfDraftBuffer>();
+
+export function clearIcePdfDrafts(sessionId?: string) {
+  if (!sessionId) {
+    pdfDraftBuffers.clear();
+    return;
+  }
+  const prefix = `${sessionId}::`;
+  for (const key of [...pdfDraftBuffers.keys()]) {
+    if (key.startsWith(prefix)) pdfDraftBuffers.delete(key);
+  }
+}
+
 async function exportPdfTool(
   args: Record<string, unknown>, opts: IceExecutionOptions, pathArg: string, allowedPath: (path: string) => boolean
 ): Promise<IceToolResult> {
   const sessionId = opts.sessionId!;
+  const stage = args.stage === 'append' || args.stage === 'finish' ? args.stage : undefined;
   const sourcePath = pathArg || (typeof args.sourcePath === 'string' ? normalizeIceWorkspacePath(args.sourcePath) ?? args.sourcePath : '');
   if (sourcePath && !allowedPath(sourcePath)) return fail('denied', '文件名不允许');
   let markdown = typeof args.markdown === 'string' ? args.markdown : '';
@@ -951,6 +973,42 @@ async function exportPdfTool(
     if (/\.html?$/i.test(sourcePath)) html = text; else markdown = text;
     title = title || sourcePath.replace(/\.[^.]+$/, '');
   }
+
+  const rawOutputForKey = typeof args.outputPath === 'string' && args.outputPath.trim()
+    ? normalizeIceWorkspacePath(args.outputPath) ?? args.outputPath
+    : `${(title || '文档').replace(/[\\/:*?"<>|]/g, '_').slice(0, 80)}.pdf`;
+  const normalizedOutputForKey = /\.pdf$/i.test(rawOutputForKey) ? rawOutputForKey : `${rawOutputForKey}.pdf`;
+  const draftKey = `${sessionId}::${normalizedOutputForKey.toLowerCase()}`;
+
+  if (stage === 'append') {
+    if (!markdown.trim() && !html.trim()) return fail('invalid_input', '分章暂存 PDF 需要提供 markdown 或 html 内容', ['markdown']);
+    if (!safeIceWorkspacePath(normalizedOutputForKey)) return fail('denied', '输出文件名不允许');
+    const prev = pdfDraftBuffers.get(draftKey) ?? { markdown: '', html: '', title: '' };
+    const nextMarkdown = prev.markdown && markdown ? `${prev.markdown}\n\n${markdown}` : (prev.markdown || markdown);
+    const nextHtml = prev.html && html ? `${prev.html}\n${html}` : (prev.html || html);
+    if (nextMarkdown.length + nextHtml.length > 1_000_000) {
+      return fail('invalid_input', '分章暂存内容超过 100 万字上限，请拆分多个 PDF 导出', ['markdown']);
+    }
+    const nextTitle = prev.title || title || normalizedOutputForKey.replace(/\.pdf$/i, '');
+    pdfDraftBuffers.set(draftKey, { markdown: nextMarkdown, html: nextHtml, title: nextTitle });
+    const totalChars = nextMarkdown.length + nextHtml.length;
+    return {
+      ok: true,
+      data: { staged: true, outputPath: normalizedOutputForKey, title: nextTitle, totalChars },
+      summary: `已暂存 PDF 分章内容（${normalizedOutputForKey}，累计 ${totalChars} 字），可继续传 stage:"append" 追加，或传 stage:"finish" 导出完整 PDF`
+    };
+  }
+
+  const stagedDraft = pdfDraftBuffers.get(draftKey);
+  if (stage === 'finish' || stagedDraft) {
+    if (stagedDraft) {
+      markdown = stagedDraft.markdown && markdown ? `${stagedDraft.markdown}\n\n${markdown}` : (stagedDraft.markdown || markdown);
+      html = stagedDraft.html && html ? `${stagedDraft.html}\n${html}` : (stagedDraft.html || html);
+      title = title || stagedDraft.title;
+      pdfDraftBuffers.delete(draftKey);
+    }
+  }
+
   if (!markdown.trim() && !html.trim()) return fail('invalid_input', '请提供 sourcePath、markdown 或 html', ['sourcePath']);
   title = title || '文档';
   const rawOutput = typeof args.outputPath === 'string' && args.outputPath.trim()
@@ -985,18 +1043,27 @@ async function exportPdfTool(
     busy.delete(outputPath);
   }
   let savedArticle: { id: string; title: string; url: string } | undefined;
+  let libraryWarning: string | undefined;
   if (args.saveToLibrary === true) {
-    const lib = await import('../index');
-    const file = new File([pdf.bytes.slice().buffer], outputPath.split('/').pop() || `${title}.pdf`, { type: 'application/pdf' });
-    const article = await lib.importFile(file, typeof args.spaceId === 'string' && args.spaceId ? { spaceId: args.spaceId } : undefined);
-    savedArticle = { id: article.id, title: article.title, url: `#/read/${encodeURIComponent(article.id)}` };
+    try {
+      const lib = await import('../index');
+      const file = new File([pdf.bytes.slice().buffer], outputPath.split('/').pop() || `${title}.pdf`, { type: 'application/pdf' });
+      const article = await lib.importFile(file, typeof args.spaceId === 'string' && args.spaceId ? { spaceId: args.spaceId } : undefined);
+      savedArticle = { id: article.id, title: article.title, url: `#/read/${encodeURIComponent(article.id)}` };
+    } catch (err) {
+      const reason = err instanceof Error && err.message ? err.message.slice(0, 120) : '资料库导入失败';
+      libraryWarning = `PDF 已保存到工作区，但导入资料库未完成：${reason}`;
+    }
   }
   return {
     ok: true,
     data: {
       path: outputPath, title, size: pdf.bytes.byteLength, engine: pdf.engine,
-      ...(savedArticle ? { articleId: savedArticle.id, articleTitle: savedArticle.title, url: savedArticle.url } : {})
+      ...(savedArticle ? { articleId: savedArticle.id, articleTitle: savedArticle.title, url: savedArticle.url, savedToLibrary: true } : {}),
+      ...(libraryWarning ? { savedToLibrary: false, libraryWarning } : {})
     },
-    summary: `已生成 PDF：${outputPath}（${Math.max(1, Math.round(pdf.bytes.byteLength / 1024))} KB）`
+    summary: libraryWarning
+      ? `已生成 PDF：${outputPath}（${Math.max(1, Math.round(pdf.bytes.byteLength / 1024))} KB），但导入资料库未完成`
+      : `已生成 PDF：${outputPath}（${Math.max(1, Math.round(pdf.bytes.byteLength / 1024))} KB）`
   };
 }

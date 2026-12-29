@@ -15,7 +15,7 @@ const desktopMocks = vi.hoisted(() => ({
     title?: string;
   } | null> => null),
   browserSurfaceAction: vi.fn(async () => {}),
-  browserSurfaceEval: vi.fn(async () => '')
+  browserSurfaceEval: vi.fn(async (_surface?: string, _script?: string) => '')
 }));
 
 vi.mock('../desktop-api', async (importOriginal) => {
@@ -191,6 +191,56 @@ describe('Ice browser page capabilities', () => {
     const res = await runBrowserCapability('browser.read', {});
     expect(res).toMatchObject({ ok: true, data: { title: '高数', text: '微积分基础' } });
     expect(desktopMocks.getStudyBrowserStatus.mock.calls.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('paginates long page text via offset and limit and validates bounds', async () => {
+    const longText = `开头段落${'甲'.repeat(3000)}中间段落${'乙'.repeat(3000)}结尾段落${'丙'.repeat(1200)}`;
+    document.body.innerHTML = `<article>${longText}</article><a href="https://example.com/1">详情</a>`;
+
+    const page1 = JSON.parse(eval(BROWSER_EVAL_SCRIPTS.readScript(0, 3000)) as string) as {
+      text: string;
+      offset: number;
+      limit: number;
+      totalChars: number;
+      textTruncated: boolean;
+      hasMore: boolean;
+      nextOffset: number | null;
+      elements: unknown[];
+    };
+    expect(page1.offset).toBe(0);
+    expect(page1.limit).toBe(3000);
+    expect(page1.text).toHaveLength(3000);
+    expect(page1.text.startsWith('开头段落')).toBe(true);
+    expect(page1.totalChars).toBeGreaterThan(7000);
+    expect(page1.textTruncated).toBe(true);
+    expect(page1.hasMore).toBe(true);
+    expect(page1.nextOffset).toBe(3000);
+    expect(page1.elements).toHaveLength(1);
+
+    const page2 = JSON.parse(eval(BROWSER_EVAL_SCRIPTS.readScript(page1.nextOffset!, 3000)) as string) as typeof page1;
+    expect(page2.offset).toBe(3000);
+    expect(page2.text).toContain('中间段落');
+    expect(page2.hasMore).toBe(true);
+    expect(page2.nextOffset).toBe(6000);
+
+    const page3 = JSON.parse(eval(BROWSER_EVAL_SCRIPTS.readScript(page2.nextOffset!, 3000)) as string) as typeof page1;
+    expect(page3.offset).toBe(6000);
+    expect(page3.text).toContain('结尾段落');
+    expect(page3.textTruncated).toBe(false);
+    expect(page3.hasMore).toBe(false);
+    expect(page3.nextOffset).toBeNull();
+
+    desktopMocks.isDesktop = true;
+    expect(await runBrowserCapability('browser.read', { offset: -1 })).toMatchObject({ ok: false, code: 'invalid_input' });
+    expect(await runBrowserCapability('browser.read', { limit: 0 })).toMatchObject({ ok: false, code: 'invalid_input' });
+    expect(await runBrowserCapability('browser.read', { limit: 25000 })).toMatchObject({ ok: false, code: 'invalid_input' });
+
+    desktopMocks.browserSurfaceEval.mockImplementationOnce(async (_surface?: string, script?: string) => eval(script ?? '') as string);
+    const viaCapability = await runBrowserCapability('browser.read', { offset: 3000, limit: 3000 });
+    expect(viaCapability).toMatchObject({
+      ok: true,
+      data: { offset: 3000, limit: 3000, hasMore: true, nextOffset: 6000 }
+    });
   });
 });
 

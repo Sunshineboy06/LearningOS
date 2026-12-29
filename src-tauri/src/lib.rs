@@ -2790,6 +2790,145 @@ fn shutdown_for_update(app: &AppHandle) {
     }
 }
 
+/// Extracts the first `major.minor.patch` version triple embedded in an installer name.
+fn parse_installer_semver(name: &str) -> Option<(u64, u64, u64)> {
+    let bytes = name.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if !bytes[i].is_ascii_digit() {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < bytes.len() && (bytes[i].is_ascii_digit() || bytes[i] == b'.') {
+            i += 1;
+        }
+        let token = &name[start..i];
+        let mut parts = token.split('.').filter(|p| !p.is_empty());
+        if let (Some(a), Some(b), Some(c)) = (parts.next(), parts.next(), parts.next()) {
+            if let (Ok(maj), Ok(min), Ok(pat)) = (a.parse::<u64>(), b.parse::<u64>(), c.parse::<u64>()) {
+                return Some((maj, min, pat));
+            }
+        }
+    }
+    None
+}
+
+fn is_learning_os_installer_file(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    let has_ext = lower.ends_with(".exe") || lower.ends_with(".msi") || lower.ends_with(".nsis.zip");
+    if !has_ext {
+        return false;
+    }
+    lower.starts_with("learning os")
+        || lower.starts_with("learningos")
+        || lower.starts_with("learning-os")
+        || lower.starts_with("learning_os")
+        || lower.starts_with("com.learningos.desktop")
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct InstallerCleanupSummary {
+    kept: usize,
+    removed: usize,
+}
+
+/// Cleans up historical Learning OS update installers in the provided controlled directories:
+/// keeps the single most recent previous version (for rollback safety) and removes the version
+/// before that and all older installers. Unrelated files are never touched.
+fn cleanup_old_update_installers_in_dirs(
+    dirs: &[PathBuf],
+    current_version: &str,
+) -> InstallerCleanupSummary {
+    let current_ver = parse_installer_semver(current_version);
+    struct Candidate {
+        path: PathBuf,
+        is_dir: bool,
+        version: Option<(u64, u64, u64)>,
+        modified: std::time::SystemTime,
+    }
+    let mut candidates: Vec<Candidate> = Vec::new();
+    let mut seen_paths: HashSet<PathBuf> = HashSet::new();
+
+    for dir in dirs {
+        let Ok(entries) = fs::read_dir(dir) else { continue };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !seen_paths.insert(path.clone()) {
+                continue;
+            }
+            let Ok(meta) = entry.metadata() else { continue };
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if meta.is_file() && is_learning_os_installer_file(&name) {
+                let version = parse_installer_semver(&name);
+                if let (Some(v), Some(cur)) = (version, current_ver) {
+                    if v >= cur {
+                        continue;
+                    }
+                }
+                let modified = meta.modified().unwrap_or(std::time::UNIX_EPOCH);
+                candidates.push(Candidate { path, is_dir: false, version, modified });
+            } else if meta.is_dir() {
+                let lower = name.to_ascii_lowercase();
+                let looks_updater_dir = lower.starts_with("updater-")
+                    || lower.starts_with("learning os")
+                    || lower.starts_with("learningos")
+                    || lower.starts_with("com.learningos.desktop");
+                if !looks_updater_dir {
+                    continue;
+                }
+                let Ok(sub_entries) = fs::read_dir(&path) else { continue };
+                let children: Vec<_> = sub_entries.flatten().collect();
+                if children.is_empty() || children.len() > 4 {
+                    continue;
+                }
+                let matched = children.iter().find(|child| {
+                    child.metadata().map(|m| m.is_file()).unwrap_or(false)
+                        && is_learning_os_installer_file(&child.file_name().to_string_lossy())
+                });
+                let Some(installer_child) = matched else { continue };
+                let child_name = installer_child.file_name().to_string_lossy().into_owned();
+                let version = parse_installer_semver(&child_name).or_else(|| parse_installer_semver(&name));
+                if let (Some(v), Some(cur)) = (version, current_ver) {
+                    if v >= cur {
+                        continue;
+                    }
+                }
+                let modified = installer_child
+                    .metadata()
+                    .and_then(|m| m.modified())
+                    .or_else(|_| meta.modified())
+                    .unwrap_or(std::time::UNIX_EPOCH);
+                candidates.push(Candidate { path, is_dir: true, version, modified });
+            }
+        }
+    }
+
+    candidates.sort_by(|a, b| {
+        b.version
+            .cmp(&a.version)
+            .then_with(|| b.modified.cmp(&a.modified))
+    });
+
+    let mut kept = 0;
+    let mut removed = 0;
+    for (index, item) in candidates.into_iter().enumerate() {
+        if index == 0 {
+            kept += 1;
+            continue;
+        }
+        let ok = if item.is_dir {
+            fs::remove_dir_all(&item.path).is_ok()
+        } else {
+            fs::remove_file(&item.path).is_ok()
+        };
+        if ok {
+            removed += 1;
+        }
+    }
+    InstallerCleanupSummary { kept, removed }
+}
+
 /// Called by the frontend right before `plugin:updater|install` so the installer runs with
 /// no local sidecars or helper windows holding ports and files.
 #[tauri::command]
@@ -2899,6 +3038,14 @@ pub fn run() {
             let desk_state = app.state::<IceDeskState>();
             ensure_ice_windows(app.handle(), &desk_state);
             spawn_pet_hit_test_loop(app.handle().clone());
+
+            if !is_dev {
+                let updates_dir = data_dir.join("updates");
+                std::thread::spawn(move || {
+                    let dirs = [std::env::temp_dir(), updates_dir];
+                    let _ = cleanup_old_update_installers_in_dirs(&dirs, env!("CARGO_PKG_VERSION"));
+                });
+            }
 
             Ok(())
         })
@@ -3111,5 +3258,57 @@ mod tests {
             clamp_pet_physical_position(4600, -50, 246, 336, &dual),
             (4234, 0)
         );
+    }
+
+    #[test]
+    fn cleanup_old_update_installers_keeps_only_previous_version_and_preserves_unrelated_files() {
+        let base = std::env::temp_dir().join(format!(
+            "learning-os-updater-clean-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        fs::create_dir_all(&base).unwrap();
+        let files = [
+            "Learning OS_319.1.1_x64-setup.exe",
+            "Learning OS_319.1.2_x64-setup.exe",
+            "Learning OS_319.1.3_x64-setup.exe",
+            "Learning OS_319.1.4_x64-setup.exe",
+            "Learning OS_319.1.5_x64-setup.exe",
+            "other-app-1.0.0.exe",
+        ];
+        for name in files {
+            fs::write(base.join(name), "dummy").unwrap();
+        }
+        // Also simulate two updater temp subdirectories holding older versions.
+        let dir_old = base.join("updater-old-a");
+        let dir_older = base.join("updater-old-b");
+        fs::create_dir_all(&dir_old).unwrap();
+        fs::create_dir_all(&dir_older).unwrap();
+        fs::write(dir_old.join("Learning OS_319.1.0_x64-setup.exe"), "dummy").unwrap();
+        fs::write(dir_older.join("Learning OS_319.0.9_x64-setup.exe"), "dummy").unwrap();
+
+        let summary = cleanup_old_update_installers_in_dirs(&[base.clone()], "319.1.5");
+        assert_eq!(summary, InstallerCleanupSummary { kept: 1, removed: 5 });
+
+        // Previous version (319.1.4), current version (319.1.5), and unrelated file stay intact.
+        assert!(base.join("Learning OS_319.1.4_x64-setup.exe").exists());
+        assert!(base.join("Learning OS_319.1.5_x64-setup.exe").exists());
+        assert!(base.join("other-app-1.0.0.exe").exists());
+        // Version before previous (319.1.3) and all older files/dirs are removed.
+        assert!(!base.join("Learning OS_319.1.3_x64-setup.exe").exists());
+        assert!(!base.join("Learning OS_319.1.2_x64-setup.exe").exists());
+        assert!(!base.join("Learning OS_319.1.1_x64-setup.exe").exists());
+        assert!(!dir_old.exists());
+        assert!(!dir_older.exists());
+
+        // Re-running with only the single previous version keeps it untouched.
+        let second = cleanup_old_update_installers_in_dirs(&[base.clone()], "319.1.5");
+        assert_eq!(second, InstallerCleanupSummary { kept: 1, removed: 0 });
+        assert!(base.join("Learning OS_319.1.4_x64-setup.exe").exists());
+
+        let _ = fs::remove_dir_all(&base);
     }
 }

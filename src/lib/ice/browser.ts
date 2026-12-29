@@ -23,8 +23,15 @@ const NAVIGATE_READY_TIMEOUT_MS = 12_000;
 const INTERACTION_SETTLE_TIMEOUT_MS = 8_000;
 const NAV_DETECT_WINDOW_MS = 360;
 const SPA_SETTLE_MS = 220;
+const DEFAULT_READ_LIMIT = 6000;
+const MAX_READ_LIMIT = 20_000;
 
-const READ_SCRIPT = `(function(){
+function readScript(offset = 0, limit = DEFAULT_READ_LIMIT): string {
+  const safeOffset = Number.isSafeInteger(offset) && offset >= 0 ? offset : 0;
+  const safeLimit = Number.isSafeInteger(limit) && limit >= 1
+    ? Math.min(MAX_READ_LIMIT, limit)
+    : DEFAULT_READ_LIMIT;
+  return `(function(offset, limit){
   try {
     var old = document.querySelectorAll('[data-ice-ref]');
     for (var i = 0; i < old.length; i++) old[i].removeAttribute('data-ice-ref');
@@ -63,19 +70,31 @@ const READ_SCRIPT = `(function(){
       }
       elements.push(item);
     }
-    var text = ((document.body && document.body.innerText) || '').replace(/\\s+/g, ' ').trim();
+    var fullText = ((document.body && document.body.innerText) || '').replace(/\\s+/g, ' ').trim();
+    var totalChars = fullText.length;
+    var slice = fullText.slice(offset, offset + limit);
+    var endOffset = offset + slice.length;
+    var hasMore = endOffset < totalChars;
     return JSON.stringify({
       url: location.href,
       title: document.title || '',
       ready: document.readyState || '',
-      text: text.slice(0, 6000),
-      textTruncated: text.length > 6000,
+      text: slice,
+      offset: offset,
+      limit: limit,
+      totalChars: totalChars,
+      textTruncated: hasMore,
+      hasMore: hasMore,
+      nextOffset: hasMore ? endOffset : null,
       elements: elements
     });
   } catch (e) {
     return JSON.stringify({ error: String((e && e.message) || e) });
   }
-})()${SCRIPT_TAIL}`;
+})(${JSON.stringify(safeOffset)}, ${JSON.stringify(safeLimit)})${SCRIPT_TAIL}`;
+}
+
+const READ_SCRIPT = readScript(0, DEFAULT_READ_LIMIT);
 
 function clickScript(ref: string): string {
   return `(function(ref){
@@ -369,7 +388,17 @@ export async function runBrowserCapability(
   let script: string;
   let shouldSettleAfter = false;
   if (name === 'browser.read') {
-    script = READ_SCRIPT;
+    const rawOffset = args.offset;
+    const rawLimit = args.limit;
+    if (rawOffset !== undefined && (!Number.isSafeInteger(rawOffset) || (rawOffset as number) < 0)) {
+      return fail('invalid_input', 'offset 必须是大于等于 0 的整数', ['offset']);
+    }
+    if (rawLimit !== undefined && (!Number.isSafeInteger(rawLimit) || (rawLimit as number) < 1 || (rawLimit as number) > MAX_READ_LIMIT)) {
+      return fail('invalid_input', `limit 必须是 1 到 ${MAX_READ_LIMIT} 之间的整数`, ['limit']);
+    }
+    const offset = typeof rawOffset === 'number' ? rawOffset : 0;
+    const limit = typeof rawLimit === 'number' ? rawLimit : DEFAULT_READ_LIMIT;
+    script = offset === 0 && limit === DEFAULT_READ_LIMIT ? READ_SCRIPT : readScript(offset, limit);
   } else if (name === 'browser.click') {
     const ref = typeof args.ref === 'string' ? args.ref.trim() : '';
     if (!REF_RE.test(ref)) return fail('invalid_input', '请用 browser.read 返回的元素 ref（如 e1）', ['ref']);
@@ -438,7 +467,17 @@ export async function runBrowserCapability(
   const surface = evaluated.surface;
   if (name === 'browser.read') {
     const elements = Array.isArray(data.elements) ? data.elements : [];
-    return { ok: true, data: { ...data, surface }, summary: `已读取「${String(data.title || '网页')}」：${elements.length} 个可交互元素` };
+    const totalChars = typeof data.totalChars === 'number' ? data.totalChars : undefined;
+    const offset = typeof data.offset === 'number' ? data.offset : 0;
+    const textLen = typeof data.text === 'string' ? data.text.length : 0;
+    const pageHint = totalChars !== undefined && (offset > 0 || data.hasMore === true)
+      ? `，正文 ${offset}–${offset + textLen} / 共 ${totalChars} 字`
+      : '';
+    return {
+      ok: true,
+      data: { ...data, surface },
+      summary: `已读取「${String(data.title || '网页')}」：${elements.length} 个可交互元素${pageHint}`
+    };
   }
   if (name === 'browser.click') return { ok: true, data: { ...data, surface }, summary: `已点击 ${String(data.tag || '元素')}${data.label ? `「${String(data.label)}」` : ''}` };
   if (name === 'browser.fill') return { ok: true, data: { ...data, surface }, summary: data.submitted ? '已填写并提交表单' : '已填写并触发表单输入事件' };
@@ -547,5 +586,5 @@ export class IceBrowserSession {
   }
 }
 
-export const BROWSER_EVAL_SCRIPTS = { READ_SCRIPT, clickScript, fillScript, findScript, scrollScript };
+export const BROWSER_EVAL_SCRIPTS = { READ_SCRIPT, readScript, clickScript, fillScript, findScript, scrollScript };
 

@@ -77,7 +77,7 @@ describe('GeneratedFilePreview', () => {
     flushSync();
 
     const origin = document.querySelector('[data-preview-origin]');
-    expect(origin?.textContent).toContain('Ice 工作区');
+    expect(origin?.textContent).toContain('阅读书架');
     expect(origin?.textContent).toContain('输出/报告.html');
 
     const save = Array.from(document.querySelectorAll<HTMLButtonElement>('.preview-btn'))

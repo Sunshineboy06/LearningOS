@@ -78,6 +78,12 @@ describe('buildIcePageContext', () => {
       page: 'coach',
       route: '#/english'
     });
+
+    expect(buildIcePageContext({ route: { name: 'notifications', tab: 'tasks' } })).toMatchObject({
+      page: 'ice',
+      tab: 'tasks',
+      route: '#/notifications?tab=tasks'
+    });
   });
 
   it('normalises selection, visible items, pending text and page actions', () => {
@@ -376,5 +382,38 @@ describe('DOM context helpers', () => {
     document.querySelector<HTMLTextAreaElement>('#ta')!.focus();
     expect(readSelectionText(document)).toBeUndefined();
     selection.removeAllRanges();
+  });
+
+  it('prioritizes in-viewport controls, raises cap above 200, and exposes range slider semantics', () => {
+    document.body.innerHTML = `
+      <div class="main-area">
+        <button id="off-btn" type="button">屏外按钮</button>
+        <button id="in-btn" type="button">视口按钮</button>
+        <input id="scale" type="range" aria-label="桌宠缩放" min="50" max="200" value="125" />
+      </div>
+    `;
+    const offBtn = document.querySelector<HTMLButtonElement>('#off-btn')!;
+    const inBtn = document.querySelector<HTMLButtonElement>('#in-btn')!;
+    const slider = document.querySelector<HTMLInputElement>('#scale')!;
+    vi.spyOn(offBtn, 'getBoundingClientRect').mockReturnValue({
+      top: 2400, bottom: 2440, left: 10, right: 120, width: 110, height: 40, x: 10, y: 2400, toJSON: () => ({})
+    });
+    vi.spyOn(inBtn, 'getBoundingClientRect').mockReturnValue({
+      top: 40, bottom: 80, left: 10, right: 120, width: 110, height: 40, x: 10, y: 40, toJSON: () => ({})
+    });
+    vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue({
+      top: 100, bottom: 130, left: 10, right: 200, width: 190, height: 30, x: 10, y: 100, toJSON: () => ({})
+    });
+
+    const controls = collectInteractiveControls(document);
+    expect(controls.map((c) => c.label)).toEqual(['视口按钮', '桌宠缩放', '屏外按钮']);
+    expect(controls[1]).toMatchObject({
+      role: 'slider',
+      state: '当前值：125（范围 50–200）'
+    });
+
+    // Supports more than 200 controls on large pages (up to 350).
+    document.body.innerHTML = `<div class="main-area">${Array.from({ length: 240 }, (_, i) => `<button type="button">项${i + 1}</button>`).join('')}</div>`;
+    expect(collectInteractiveControls(document)).toHaveLength(240);
   });
 });

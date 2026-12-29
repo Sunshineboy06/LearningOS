@@ -311,3 +311,133 @@ it('stops a repeated no-op patch loop instead of running to the step limit', asy
   expect(requests).toHaveLength(4);
   expect(await lib.readIceWorkspaceFile('讲义_v3.html')).toBe('<article>\n  </section>\n</article>');
 });
+
+it('keeps the generated workspace PDF and reports a warning when saveToLibrary import fails', async () => {
+  const printHtml = await import('../print-html');
+  vi.spyOn(printHtml, 'exportPdfBytes').mockResolvedValue({
+    bytes: new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34]),
+    engine: 'msedge.exe'
+  });
+  vi.spyOn(lib, 'importFile').mockRejectedValue(new Error('模拟 PDF 解析器不可用'));
+  await lib.writeIceWorkspaceFile('讲义_pdf.html', '<article><h1>讲义</h1></article>');
+  const ui = vi.fn(async () => ({ ok: true, approved: true, scope: 'session' as const }));
+  const result = await lib.executeIceTool({
+    name: 'files.export_pdf',
+    args: { sourcePath: '讲义_pdf.html', outputPath: '讲义_pdf.pdf', saveToLibrary: true }
+  }, { sessionId: 'pdf-library-fallback', ui });
+  expect(result.ok).toBe(true);
+  if (!result.ok) throw new Error(result.message);
+  expect(result.data).toMatchObject({
+    path: '讲义_pdf.pdf',
+    engine: 'msedge.exe',
+    savedToLibrary: false,
+    libraryWarning: expect.stringContaining('模拟 PDF 解析器不可用')
+  });
+  expect(result.summary).toContain('导入资料库未完成');
+});
+
+it('auto-mirrors generated HTML/Markdown docs into the reading shelf idempotently without duplicating chunks or non-doc code files', async () => {
+  const space = await lib.createSpace({ name: '高等数学', category: 'math' });
+  const spaceCtx: lib.IcePageContext = { page: 'space', route: `#/spaces/${space.id}`, title: '高等数学', spaceId: space.id };
+  const ui = vi.fn(async () => ({ ok: true, approved: true, scope: 'session' as const }));
+
+  // Turn 1: chunked write + append for an HTML doc, plus a .json file that must NOT enter the shelf.
+  const replies1 = [
+    message('', [native('w1', 'files__write', { path: '极限讲义.html', mode: 'create', content: '<article class="lo-doc"><h1>极限讲义</h1><p>第一章：定义</p>' })]),
+    message('', [native('w2', 'files__write', { path: '极限讲义.html', mode: 'append', content: '<p>第二章：性质</p></article>' })]),
+    message('', [native('w3', 'files__write', { path: 'config.json', mode: 'create', content: '{"ok":true}' })]),
+    message('讲义已生成完毕。')
+  ];
+  vi.stubGlobal('fetch', vi.fn(async () => replies1.shift() ?? message('结束')));
+
+  const turn1 = await lib.runIceTurn({
+    content: '生成一份极限讲义 HTML',
+    context: spaceCtx,
+    sessionId: 'auto-shelf-1',
+    ui
+  });
+  expect(turn1.ok).toBe(true);
+
+  const afterTurn1 = await lib.listArticles({ spaceId: space.id });
+  expect(afterTurn1).toHaveLength(1);
+  expect(afterTurn1[0].title).toBe('极限讲义');
+  expect(afterTurn1[0].kind).toBe('html');
+  expect(afterTurn1.some((a) => a.title.includes('config'))).toBe(false);
+
+  const lastWriteData = turn1.steps[1].result?.ok ? (turn1.steps[1].result.data as Record<string, unknown>) : {};
+  expect(lastWriteData.articleId).toBe(afterTurn1[0].id);
+  expect(lastWriteData.url).toBe(`#/read/${encodeURIComponent(afterTurn1[0].id)}`);
+
+  // Turn 2: patching the same doc updates the existing shelf article in place instead of creating a duplicate.
+  const replies2 = [
+    message('', [native('p1', 'files__patch', { path: '极限讲义.html', oldText: '第二章：性质', newText: '第二章：夹逼准则与单调有界' })]),
+    message('已更新第二章内容。')
+  ];
+  vi.stubGlobal('fetch', vi.fn(async () => replies2.shift() ?? message('结束')));
+  const turn2 = await lib.runIceTurn({
+    content: '帮我修改极限讲义第二章',
+    context: spaceCtx,
+    sessionId: 'auto-shelf-1',
+    ui
+  });
+  expect(turn2.ok).toBe(true);
+
+  const afterTurn2 = await lib.listArticles({ spaceId: space.id });
+  expect(afterTurn2).toHaveLength(1);
+  const fullArticle = await lib.getArticle(afterTurn2[0].id);
+  expect(fullArticle?.rawHtml).toContain('夹逼准则与单调有界');
+});
+
+it('supports staged multi-chunk PDF export without leaving extra draft files or phantom cards', async () => {
+  const printHtml = await import('../print-html');
+  const renderedSources: string[] = [];
+  vi.spyOn(printHtml, 'renderPrintableHtml').mockImplementation(async (md, html, title) => {
+    renderedSources.push(md || html);
+    return `<!doctype html><html><head><title>${title}</title></head><body>${md || html}</body></html>`;
+  });
+  vi.spyOn(printHtml, 'exportPdfBytes').mockResolvedValue({
+    bytes: new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34]),
+    engine: 'msedge.exe'
+  });
+  const ui = vi.fn(async () => ({ ok: true, approved: true, scope: 'session' as const }));
+  const sessionId = 'staged-pdf-session';
+
+  const part1 = await lib.executeIceTool({
+    name: 'files.export_pdf',
+    args: { title: '高数期末总复习', outputPath: '高数期末总复习.pdf', markdown: '# 第一章 极限\n核心定理', stage: 'append' }
+  }, { sessionId, ui });
+  expect(part1.ok).toBe(true);
+  expect(part1.ok && part1.data).toMatchObject({ staged: true, outputPath: '高数期末总复习.pdf' });
+
+  const part2 = await lib.executeIceTool({
+    name: 'files.export_pdf',
+    args: { outputPath: '高数期末总复习.pdf', markdown: '# 第二章 导数\n求导法则', stage: 'append' }
+  }, { sessionId, ui });
+  expect(part2.ok).toBe(true);
+
+  const finalRes = await lib.executeIceTool({
+    name: 'files.export_pdf',
+    args: { outputPath: '高数期末总复习.pdf', markdown: '# 第三章 积分\n换元与分部', stage: 'finish', saveToLibrary: false }
+  }, { sessionId, ui });
+  expect(finalRes.ok).toBe(true);
+  expect(renderedSources).toHaveLength(1);
+  expect(renderedSources[0]).toContain('第一章 极限');
+  expect(renderedSources[0]).toContain('第二章 导数');
+  expect(renderedSources[0]).toContain('第三章 积分');
+
+  // Workspace only contains the final PDF, no leftover markdown/html source drafts.
+  const files = await lib.listIceWorkspaceFiles();
+  expect(files.map((f) => f.path)).toEqual(['高数期末总复习.pdf']);
+
+  // Staged append steps are never surfaced as phantom PDF artifact cards.
+  const review = lib.analyzeArtifactOutput({
+    request: '帮我生成高数期末总复习 PDF',
+    reply: '已导出完整 PDF。',
+    steps: [
+      { id: 's1', name: 'files.export_pdf', title: '导出 PDF', status: 'done', args: { outputPath: '高数期末总复习.pdf', stage: 'append' }, result: part1 },
+      { id: 's2', name: 'files.export_pdf', title: '导出 PDF', status: 'done', args: { outputPath: '高数期末总复习.pdf', stage: 'finish' }, result: finalRes }
+    ]
+  });
+  expect(review.files).toHaveLength(1);
+  expect(review.files[0]).toMatchObject({ kind: 'pdf', path: '高数期末总复习.pdf' });
+});

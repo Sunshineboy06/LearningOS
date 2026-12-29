@@ -1,6 +1,26 @@
 import type { IcePageContext, IceUiHandler } from '../types';
 
-export const ICE_ROUTE_TARGETS = ['today', 'space', 'lesson', 'article', 'exam', 'review', 'words', 'footprints', 'english_coach', 'settings', 'search', 'import', 'reading'] as const;
+export const ICE_ROUTE_TARGETS = [
+  'today',
+  'courses',
+  'space',
+  'lesson',
+  'article',
+  'exams',
+  'exam',
+  'review',
+  'words',
+  'footprints',
+  'english_coach',
+  'settings',
+  'search',
+  'import',
+  'reading',
+  'notifications',
+  'ice_appearance',
+  'convert',
+  'privacy'
+] as const;
 let current: IcePageContext = { page: 'ice', route: '#/ice', title: 'Ice' };
 let handler: IceUiHandler | undefined;
 // Project only the documented fields: UI stores can contain unrelated settings.
@@ -12,7 +32,7 @@ export function snapshot(value: IcePageContext): IcePageContext {
     if (typeof value[key] === 'string') ctx[key] = value[key].slice(0, key === 'selection' ? 4000 : 256);
   }
   for (const key of ['visibleItems', 'availablePageActions'] as const) {
-    if (Array.isArray(value[key])) ctx[key] = value[key].filter(v => typeof v === 'string').slice(0, key === 'availablePageActions' ? 280 : 80).map(v => v.slice(0, 200));
+    if (Array.isArray(value[key])) ctx[key] = value[key].filter(v => typeof v === 'string').slice(0, key === 'availablePageActions' ? 420 : 80).map(v => v.slice(0, 200));
   }
   if (Array.isArray(value.controls)) {
     ctx.controls = value.controls.flatMap(raw => {
@@ -30,7 +50,7 @@ export function snapshot(value: IcePageContext): IcePageContext {
         if (options.length) control.options = options;
       }
       return [control];
-    }).slice(0, 200);
+    }).slice(0, 350);
     if (!ctx.controls.length) delete ctx.controls;
   }
   if (typeof value.articleTitle === 'string' && value.articleTitle.trim()) ctx.articleTitle = value.articleTitle.trim().slice(0, 200);

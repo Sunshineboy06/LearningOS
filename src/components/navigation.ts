@@ -13,7 +13,17 @@ export type SettingsFocus =
   | 'bookmarklet'
   | 'local'
   | 'appearance'
-  | 'about';
+  | 'about'
+  | 'skin'
+  | 'theme'
+  | 'zoom'
+  | 'voice'
+  | 'companion'
+  | 'local-models'
+  | 'model-tiers'
+  | 'providers'
+  | 'budget'
+  | 'update';
 export type EnglishTab = 'writing' | 'translate' | 'speaking' | 'listening' | 'expressions';
 export type FootprintsTab = 'questions' | 'insights' | 'notes' | 'memory' | 'timeline' | 'stats';
 export type ReviewTab = 'learn' | 'words' | 'books' | 'cards';
@@ -29,7 +39,17 @@ export const VALID_SETTINGS_FOCUS = new Set<SettingsFocus>([
   'bookmarklet',
   'local',
   'appearance',
-  'about'
+  'about',
+  'skin',
+  'theme',
+  'zoom',
+  'voice',
+  'companion',
+  'local-models',
+  'model-tiers',
+  'providers',
+  'budget',
+  'update'
 ]);
 
 export interface SearchState {
@@ -297,7 +317,7 @@ export function parseHash(hash: string): Route {
   }
   if (clean === '/import') return { name: 'import' };
   if (clean === '/privacy') return { name: 'privacy' };
-  if (clean === '/lab/glass') return { name: 'glass-lab' };
+  if (clean === '/lab/glass' && import.meta.env.DEV) return { name: 'glass-lab' };
 
   return { name: 'today' };
 }

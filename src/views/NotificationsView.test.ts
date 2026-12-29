@@ -160,6 +160,44 @@ describe('NotificationsView resolveNotificationRoute & legacy fallback', () => {
     expect(onNavigate).toHaveBeenNthCalledWith(2, '#/review?tab=words');
   });
 
+  it('shows a one-click restore button on auto-archived course notifications and restores the course', async () => {
+    const now = Date.now();
+    await db.spaces.put({
+      id: 'sp-auto-1',
+      name: '信号与系统',
+      category: 'science',
+      description: '',
+      status: 'archived',
+      isFavorite: false,
+      createdAt: now - 10_000,
+      updatedAt: now - 10_000
+    });
+    await db.notifications.put({
+      id: 'notif-auto-arch-1',
+      type: 'system',
+      level: 'info',
+      title: '【信号与系统】已自动归档',
+      message: '期末考试（2026-06-20）已结束超过 3 天，已自动移入「已归档」课程；如需继续学习可随时一键恢复。',
+      spaceId: 'sp-auto-1',
+      actionRoute: '#/spaces/sp-auto-1',
+      read: false,
+      dismissed: false,
+      dedupeKey: 'course_auto_archived:sp-auto-1:2026-06-20',
+      createdAt: now
+    });
+
+    view = mount(NotificationsView, { target: document.body, props: { onNavigate: vi.fn() } });
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-restore-course="sp-auto-1"]')).not.toBeNull();
+    });
+
+    document.querySelector<HTMLButtonElement>('[data-restore-course="sp-auto-1"]')!.click();
+    await vi.waitFor(async () => {
+      expect((await db.spaces.get('sp-auto-1'))?.status).toBe('active');
+    });
+    expect(document.body.textContent).toContain('已恢复课程');
+  });
+
   it('routes background task system notifications to the tasks tab', () => {
     expect(
       resolveNotificationRoute(

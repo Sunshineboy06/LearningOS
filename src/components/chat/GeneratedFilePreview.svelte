@@ -243,9 +243,9 @@
         <button type="button" class="preview-close" aria-label="关闭预览" onclick={onClose}><Icon name="close" size={15} /></button>
       </div>
     </header>
-    <p class="preview-origin" data-preview-origin title={path}>
+    <p class="preview-origin" data-preview-origin title={workspaceDir ? `${workspaceDir}/${path}` : path}>
       <Icon name="folder" size={11} />
-      <span>当前位于 Ice 工作区{workspaceDir ? `（${workspaceDir}）` : ''} · 文件：<strong>{path}</strong></span>
+      <span>已自动同步到阅读书架 · 文件：<strong>{path}</strong>（点右上角可另存到电脑任意位置）</span>
     </p>
     {#if notice}<p class="preview-notice" role="status">{notice}</p>{/if}
     {#if error}<p class="preview-error" role="alert">{error}</p>{/if}

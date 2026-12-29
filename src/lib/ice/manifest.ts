@@ -45,25 +45,61 @@ function register(name: Name, title: string, signature = '', write = false, effe
     if (key === 'action' && name === 'browser.navigate') properties[key] = { type: 'string', enum: ['back', 'forward', 'reload'] };
     if (key === 'direction' && name === 'browser.scroll') properties[key] = { type: 'string', enum: ['up', 'down', 'top', 'bottom'] };
     if (key === 'section' && name === 'nav.open_reading') properties[key] = { type: 'string', enum: ['daily', 'shelf', 'discover', 'import'] };
+    if (key === 'tab' && name === 'nav.open_notifications') properties[key] = { type: 'string', enum: ['alerts', 'tasks'] };
     if (key === 'target' && name === 'library.move_to_folder') properties[key] = { type: 'string', enum: ['english', 'unfiled'] };
+    if (key === 'stage' && name === 'files.export_pdf') properties[key] = { type: 'string', enum: ['append', 'finish'] };
   }
   catalog.set(name, {
     name, title, description: title, group: name.split('.')[0] as IceCapability['group'],
     inputSchema: { type: 'object', properties, required, additionalProperties: false }, readOnly: !write, effects, returns
   });
 }
-register('ice.current_context', '读取当前页面与选区');
+register('ice.current_context', '读取当前页面与选区', 'query? role? limit?');
+const currentContextCap = catalog.get('ice.current_context');
+if (currentContextCap) {
+  currentContextCap.description = '读取当前页面、选区与可交互控件（可传 query/role/limit 按关键词或角色过滤控件）';
+}
 register('ice.current_input', '读取本轮用户输入');
 register('ice.list_capabilities', '列出可用能力名称（只列名称，不加载工具）');
 register('ice.search_capabilities', '按关键词查找并加载能力（用 1-3 个短关键词，如 任务、错题、词书、回收站；加载后同一轮即可直接调用）', 'query');
 register('ice.list_skills', '列出内置文档技能（讲义/复习提纲/试卷/报告/通用文档），用于生成文档前选择骨架');
 register('ice.read_skill', '读取指定文档技能的内容骨架、格式与版式要求、模板和自检清单', 'id');
-const routes: Record<string, string> = { space: 'spaceId', lesson: 'lessonId', article: 'articleId', exam: 'examPlanId', english_coach: 'sessionId?', settings: 'section', search: 'query?', reading: 'section?' };
-const titles = ['今天', '课程', '课堂', '文章', '考试', '复习', '单词', '足迹', '英语 Coach', '设置分区', '搜索', '导入', '阅读'];
+const routes: Record<string, string> = {
+  space: 'spaceId? courseName?',
+  lesson: 'lessonId',
+  article: 'articleId',
+  exam: 'examPlanId',
+  english_coach: 'sessionId?',
+  settings: 'section',
+  search: 'query?',
+  reading: 'section?',
+  notifications: 'tab?'
+};
+const routeTitles: Record<(typeof ICE_ROUTE_TARGETS)[number], string> = {
+  today: '今天',
+  courses: '课程列表',
+  space: '课程',
+  lesson: '课堂',
+  article: '文章',
+  exams: '备考列表',
+  exam: '考试',
+  review: '复习',
+  words: '单词',
+  footprints: '足迹',
+  english_coach: '英语 Coach',
+  settings: '设置分区',
+  search: '搜索',
+  import: '导入',
+  reading: '阅读',
+  notifications: '消息提醒',
+  ice_appearance: 'Ice 形象',
+  convert: '文档转换',
+  privacy: '隐私说明'
+};
 export const navigation = new Map<string, string>();
-ICE_ROUTE_TARGETS.forEach((target, i) => {
+ICE_ROUTE_TARGETS.forEach((target) => {
   const name = ('nav.open_' + target + (target === 'settings' ? '_section' : '')) as Name;
-  register(name, '打开' + titles[i], target === 'space' ? 'spaceId? courseName?' : routes[target], false, ['navigate'], '页面回执');
+  register(name, '打开' + routeTitles[target], routes[target] ?? '', false, ['navigate'], '页面回执');
   navigation.set(name, target);
 });
 const openReadingCap = catalog.get('nav.open_reading');
@@ -74,14 +110,23 @@ const openTodayCap = catalog.get('nav.open_today');
 if (openTodayCap) {
   openTodayCap.description = '打开「今天」概览页（今日待办、到期复习与学习续接；若要打开今日阅读推送请调用 nav.open_reading 且 section="daily"）';
 }
+const openNotificationsCap = catalog.get('nav.open_notifications');
+if (openNotificationsCap) {
+  openNotificationsCap.description = '打开消息提醒页面，可用 tab 指定 alerts（提醒列表）或 tasks（Ice 任务页/任务中心）';
+}
+const settingsSectionDesc = '打开设置页并定位到指定分区或细粒度子区块：大分区支持 ai（AI 与模型）、reading（阅读与语音）、backup（数据）、trash（回收站）、appearance（外观）、about（关于）、account（账号）、local（本地服务）、bookmarklet（网页小书签）；细粒度子区块支持 skin（学习空间风格）、theme（外观配色）、zoom（窗口与界面缩放）、voice（语音设置）、companion（伴学与回忆）、local-models（本地模型包）、model-tiers（模型分层）、providers（多服务商优先级）、budget（Token 预算与费用）、update（应用更新）';
+const openSettingsCap = catalog.get('nav.open_settings_section');
+if (openSettingsCap) openSettingsCap.description = settingsSectionDesc;
 for (const [name, target] of [['review.open_review', 'review'], ['library.open_article', 'article'], ['english.open_coach', 'english_coach'], ['settings.open_section', 'settings']] as const) {
-  register(name, '打开' + titles[ICE_ROUTE_TARGETS.indexOf(target)], routes[target], false, ['navigate']);
+  register(name, '打开' + routeTitles[target], routes[target] ?? '', false, ['navigate']);
   navigation.set(name, target);
 }
+const settingsAliasCap = catalog.get('settings.open_section');
+if (settingsAliasCap) settingsAliasCap.description = settingsSectionDesc;
 for (const type of ['focus', 'highlight', 'scroll', 'open_panel', 'toast'] as const) {
   register('ui.' + type as Name, ({ focus: '聚焦', highlight: '高亮', scroll: '滚动到', open_panel: '打开面板', toast: '提示' })[type], type === 'toast' ? 'message' : 'target', false, [type]);
 }
-register('ui.click', '点击当前页面上的按钮、链接、标签、开关或菜单项', 'target', false, ['open_panel']);
+register('ui.click', '点击当前页面上的按钮、链接、标签、开关或菜单项（可用于切换深色/浅色主题或收起/展开侧栏等界面操作）', 'target', false, ['open_panel']);
 register('ui.fill', '填写当前页面输入框、文本域，或选择下拉选项', 'target text?', false, ['fill']);
 register('courses.list', '列出课程');
 register('courses.create', '创建课程', 'name category? description?', true);
@@ -150,14 +195,14 @@ register('library.delete_article', '删除阅读资料', 'articleId', true);
 register('library.open_browser', '打开当前页面的网页资料对照面板（仅课堂、课程资料、备考页面可用）', '', false, ['open_panel']);
 register('library.search_books', '打开应用内置学习浏览器（Z-Library）搜索图书或教材；用户说 zlib、zlibrary、找书、搜书时调用，query 传书名或关键词', 'query?', false, [], '找书窗口回执');
 register('library.open_in_browser', '用应用内置学习浏览器打开公开网页或视频供用户查看（弹出持久化窗口并保留登录数据）；仅当用户希望亲自打开网站、链接或看视频时调用。用户要自己看/继续浏览这个页面时传 keepOpen: true，窗口在回合结束后保留；只是借浏览器取资料再总结时不传，临时窗口会自动关闭', 'url title? keepOpen?', true, ['open_panel'], '浏览器打开回执');
-register('browser.read', '读取内置学习浏览器当前页面：标题、网址、正文摘要、可交互元素列表（链接/按钮/输入框，带 ref 供 browser.click / browser.fill 使用）', '', false, [], '当前页面快照');
+register('browser.read', '读取内置学习浏览器当前页面：标题、网址、正文与可交互元素（带 ref）；长网页可用 offset/limit 分页续读（默认 offset=0、limit=6000，最大 20000）', 'offset? limit?', false, [], '当前页面快照');
 register('browser.click', '点击内置学习浏览器页面上的元素（ref 来自 browser.read，会先滚动到可见位置并等待页面响应）', 'ref', true, [], '点击回执');
 register('browser.fill', '填写内置学习浏览器页面上的输入框、文本域或选择下拉选项（ref 来自 browser.read；传 submit: true 可自动提交搜索或表单）', 'ref text submit?', true, [], '填写回执');
 register('browser.navigate', '在内置学习浏览器中打开网页进行查阅或搜索（默认后台静默加载，任务结束后自动关闭；需要显示窗口给用户看时传 show: true），或执行后退/前进/刷新', 'url? action? show?', true, [], '浏览回执');
 register('browser.find', '在内置学习浏览器当前页面正文中查找文字，返回匹配片段与上下文', 'query', false, [], '查找结果');
 register('browser.scroll', '滚动内置学习浏览器页面（direction 可选 up/down/top/bottom）', 'direction', true, [], '滚动位置');
 register('browser.close', '关闭应用内置学习浏览器独立窗口', '', true, [], '关闭回执');
-register('background.schedule', '安排一个到点自动执行的 Ice 后台任务（支持单次 once 或周期 daily/weekly，每周可用 weekday 0-6 指定周日到周六；完成后写入通知中心，可用 background.list 查看进度与结果）', 'title? prompt runAt? delayMinutes? recurrence? weekday?', true, [], '后台任务记录');
+register('background.schedule', '安排一个到点自动执行或定时提醒的 Ice 后台任务（支持单次 once 或周期 daily/weekly，每周可用 weekday 0-6 指定周日到周六；完成后写入通知中心，可用 background.list 查看进度与结果）', 'title? prompt runAt? delayMinutes? recurrence? weekday?', true, [], '后台任务记录');
 register('background.list', '列出已安排、运行中或已完成的 Ice 后台任务及周期/进度摘要', '', false, [], '后台任务列表');
 register('background.cancel', '取消尚未执行、正在执行或周期重复中的后台任务', 'id', true, [], '后台任务记录');
 register('bookshelf.import_url', '从用户已启用的推送链接读取正文', 'url', true);
@@ -175,10 +220,14 @@ register('files.read_many', '一次读取多个工作区文件或片段', 'paths
 register('files.stat', '读取工作区文件大小、行数、更新时间', 'path');
 register('files.search', '在工作区文件中搜索关键词或正则（返回文件名、行号、上下文，支持 offset/limit 分页）', 'query path? regex? offset? limit?');
 register('files.write', '创建/覆盖/追加工作区文本文件（支持子目录，长内容可用 append 分章写入，无需重复发全文）', 'path content mode? overwrite?', true);
+const filesWriteCap = catalog.get('files.write');
+if (filesWriteCap) {
+  filesWriteCap.description = '创建/覆盖/追加文本文件（支持 HTML/网页版、Markdown、讲义、复习提纲、试卷、报告等文档，写入后自动同步到阅读书架；长内容可用 mode:"append" 分章写入）';
+}
 register('files.patch', '局部修改工作区文本文件（可用 oldText/newText、edits 批量替换，或 startLine/endLine 原子替换行范围，避免整篇重发）', 'path oldText? newText? replaceAll? edits? startLine? endLine?', true);
 register('files.move', '移动或重命名工作区文件', 'path destination', true);
 register('files.delete', '删除工作区文件（可撤销）', 'path', true);
-register('files.export_pdf', '把 Markdown/HTML/工作区文件排成真实 PDF（保存到工作区或资料库）', 'sourcePath? markdown? html? title? outputPath? saveToLibrary? spaceId?', true);
+register('files.export_pdf', '把 Markdown/HTML/工作区文件排成真实 PDF（保存到工作区或资料库；超长文档可分章传 stage:"append" 暂存，最后传 stage:"finish" 合并导出完整 PDF）', 'sourcePath? markdown? html? title? outputPath? saveToLibrary? spaceId? stage?', true);
 register('files.request_permission', '请求生成或修改文件授权，编辑须提供差异', 'operation path purpose preview scope content diff?', true, ['request_authorization']);
 for (const action of ['create', 'edit'] as const) register(`files.${action}`, action === 'create' ? '生成已授权文件' : '保存已授权文件修改', 'grantId path content', true);
 register('files.undo', '撤销文件操作（传 undoToken 撤销指定批次；省略 undoToken 时撤销本会话最近一次操作）', 'undoToken?', true, ['request_authorization']);
@@ -277,9 +326,9 @@ const AUTO_ENABLE_RULES: ReadonlyArray<{ pattern: RegExp; groups?: readonly stri
   { pattern: /闪卡|卡片|记忆卡|抽认卡|背诵卡|制卡/, groups: ['review'] },
   { pattern: /复习|到期/, groups: ['review'], names: ['nav.open_review'] },
   { pattern: /错题|做错|错题本|掌握/, groups: ['wrongs'] },
-  { pattern: /考试|考点|模拟考|模拟题|真题|期末|期中|测验|冲刺|备考|押题|考纲|刷题|试卷/, groups: ['exam'] },
+  { pattern: /考试|考点|模拟考|模拟题|真题|期末|期中|测验|冲刺|备考|押题|考纲|刷题|试卷/, groups: ['exam'], names: ['nav.open_exams'] },
   { pattern: /任务|计划|待办|日程|截止|打卡/, groups: ['plan'] },
-  { pattern: /课程|学期|科目|新建课|建课|选课/, groups: ['courses'] },
+  { pattern: /课程|学期|科目|新建课|建课|选课/, groups: ['courses'], names: ['nav.open_courses'] },
   { pattern: /课堂|课次|上课|板书|听课/, groups: ['lessons'] },
   { pattern: /单词|查词|词典|释义|音标|词义|词书|词汇/, groups: ['dictionary'] },
   { pattern: /英语|口语|听力|写作|作文|批改|发音|跟读|陪练|翻译|表达库/, groups: ['english'] },
@@ -287,23 +336,26 @@ const AUTO_ENABLE_RULES: ReadonlyArray<{ pattern: RegExp; groups?: readonly stri
   { pattern: /足迹|提问记录|我问过|之前问|历史问题|问题库/, groups: ['footprints'] },
   { pattern: /知识点|知识图谱|薄弱点|掌握度/, groups: ['knowledge'] },
   { pattern: /推送|每日|周刊|外刊|资讯|书架|订阅/, groups: ['bookshelf'], names: ['nav.open_reading'] },
-  { pattern: /设置|配置|主题|服务商|账号|登录|版本|升级|api|key/, groups: ['settings'] },
+  { pattern: /设置|配置|主题|皮肤|空间风格|界面缩放|语音设置|伴学|本地模型|模型分层|服务商|预算|费用|账号|登录|版本|升级|检查更新|应用更新|api|key/, groups: ['settings'], names: ['nav.open_settings_section'] },
   { pattern: /打开|进入|跳到|跳转|前往|切到|切换到|回到|导航|定位到|页面|界面|首页/, groups: ['nav'] },
   { pattern: /高亮|滚动|点击|勾选|聚焦/, groups: ['ui'] },
   { pattern: /安装|依赖|npm|pip/, groups: ['deps'] },
   { pattern: /资料|文章|文献|阅读|导入|资料库|教材|电子书|找书|搜书|zlib|zlibrary|文件夹|书架|分类/, groups: ['library'] },
-  { pattern: /浏览器|网页|网址|链接|网站|视频|上网|联网|网上搜|百度|谷歌|必应|维基/, names: ['library.search_books', 'library.open_in_browser', 'library.open_browser', 'browser.read', 'browser.click', 'browser.fill', 'browser.navigate', 'browser.find', 'browser.scroll', 'browser.close'] },
-  { pattern: /后台任务|定时任务|后台执行|稍后执行|到点|预约任务|定时执行|过.{1,4}(?:分钟|小时)|每天.{0,8}(?:帮|执行|整理|提醒)/, groups: ['background'] },
+  { pattern: /浏览器|网页|网址|链接|网站|视频|上网|联网|网上搜|网上|官网|github|文档站|在线查|搜一下|查一下|百度|谷歌|必应|维基/, names: ['library.search_books', 'library.open_in_browser', 'library.open_browser', 'browser.read', 'browser.click', 'browser.fill', 'browser.navigate', 'browser.find', 'browser.scroll', 'browser.close'] },
+  { pattern: /后台任务|定时任务|后台执行|稍后执行|到点|预约任务|定时执行|定时提醒|提醒我|过.{1,4}(?:分钟|小时)|(?:明天|后天|今晚).{0,6}(?:点|时|早|上|下|晚)|每天.{0,8}(?:帮|执行|整理|提醒)/, groups: ['background'] },
   { pattern: /笔记|知识库/, groups: ['notes'] },
   { pattern: /保存|存到|存入|记下来|记到|收进|归档|帮我记|写入|收藏/, names: ['study.save', 'study.undo', 'notes.create', 'notes.append', 'notes.update', 'library.save_markdown', 'files.write'] },
-  { pattern: /文件|工作区|pdf|导出|讲义|文档|报告|手册|提纲|排版|重排|乱码|markdown|html|模板/, names: ['files.write', 'files.patch', 'files.move', 'files.delete', 'files.export_pdf', 'files.stat', 'files.read_many', 'library.save_markdown', 'notes.create', 'notes.append'] },
+  { pattern: /文件|工作区|pdf|导出|讲义|文档|报告|手册|提纲|排版|重排|乱码|markdown|html|网页版|模板/, names: ['files.write', 'files.patch', 'files.move', 'files.delete', 'files.export_pdf', 'files.stat', 'files.read_many', 'library.save_markdown', 'notes.create', 'notes.append'] },
   { pattern: /背单词|词书|词汇书|每日新词|生词|记单词|学单词|背词|词汇量|单词书|单词计划|学习单词|单词学习/, groups: ['vocab', 'dictionary'] },
   { pattern: /回收站|误删|恢复删除|还原删除/, groups: ['trash'] },
   { pattern: /全局搜索|搜索所有|搜一下|找一下|全库搜索|全局查找|搜遍|全部数据/, groups: ['search'] },
-  { pattern: /通知|消息中心|未读消息|提醒消息/, groups: ['notifications'] },
+  { pattern: /通知|消息中心|消息提醒|提醒中心|未读消息|提醒消息|任务页|任务中心/, groups: ['notifications'], names: ['nav.open_notifications'] },
+  { pattern: /ice\s*形象|形象|换装|桌宠|缩放/, names: ['nav.open_ice_appearance'] },
+  { pattern: /文档转换|格式转换/, names: ['nav.open_convert'] },
+  { pattern: /隐私说明|隐私政策|隐私/, names: ['nav.open_privacy'] },
   { pattern: /学习统计|数据统计|学了多少|坚持了几天|连续天数|打卡记录|阅读统计|学习情况|学习概览|数据概览|学习进度/, groups: ['stats'] },
   { pattern: /今天(?:的|有|要|还|任务|安排|计划|学|复习|待办)|今日(?:任务|安排|计划|学习|复习|待办|概览)/, names: ['nav.open_today', 'stats.summary', 'plan.list_tasks', 'review.get_due', 'notifications.list'] },
-  { pattern: /开关|按钮|输入框|下拉|勾选|选项|滑块|弹窗|菜单|标签页|页签|点一下|点击|填写|滚动|高亮|聚焦/, groups: ['ui'] }
+  { pattern: /开关|按钮|输入框|下拉|勾选|选项|滑块|弹窗|菜单|标签页|页签|点一下|点击|填写|滚动|高亮|聚焦|深色|浅色|暗黑|护眼|侧栏|侧边栏|左边栏|右边栏|收起|展开|折叠|切换/, groups: ['ui'] }
 ];
 
 export function autoEnableCapabilityNames(text: string, mode: IceMode = 'ice'): string[] {
@@ -345,19 +397,19 @@ const GROUP_KEYWORDS: Record<string, readonly string[]> = {
   memory: ['记忆', '记住', '忘记', '遗忘', '偏好'],
   footprints: ['足迹', '提问记录', '我问过', '之前问', '历史问题', '问题库'],
   bookshelf: ['推送', '每日', '周刊', '外刊', '资讯', '书架', '订阅'],
-  settings: ['设置', '配置', '主题', '服务商', '账号', '登录', '版本', '升级', '记忆开关'],
+  settings: ['设置', '配置', '主题', '配色', '皮肤', '空间风格', '界面缩放', '缩放', '语音设置', '伴学', '本地模型', '模型分层', '服务商', '预算', '费用', '账号', '登录', '版本', '升级', '检查更新', '应用更新', '记忆开关'],
   library: ['资料', '文章', '文献', '阅读', '导入', '资料库', '教材', '电子书', '找书', '搜书', 'zlib', 'zlibrary', '网页', '网址', '链接', '网站', '视频', '浏览器', '文件夹', '书架', '分类'],
-  browser: ['浏览器', '网页', '页面', '点击', '填写', '输入框', '下拉', '滚动', '链接', '网址', '视频', '关闭', '上网', '联网'],
-  background: ['后台任务', '定时任务', '定时', '后台', '稍后', '到点', '预约'],
-  files: ['文件', '工作区', 'pdf', '导出', '讲义', '文档', '报告', '手册', '提纲', '排版', '重排', '乱码', 'markdown', 'html', '模板'],
+  browser: ['浏览器', '网页', '页面', '点击', '填写', '输入框', '下拉', '滚动', '链接', '网址', '视频', '关闭', '上网', '联网', '官网', 'github', '文档站', '网上', '搜一下', '查一下'],
+  background: ['后台任务', '定时任务', '定时', '后台', '稍后', '到点', '预约', '提醒我', '定时提醒', '明天', '后天', '周期任务'],
+  files: ['文件', '工作区', 'pdf', '导出', '讲义', '文档', '报告', '手册', '提纲', '排版', '重排', '乱码', 'markdown', 'html', '网页版', '模板'],
   study: ['保存', '存到', '存入', '记下来', '记到', '收进', '归档', '收藏', '撤销'],
   trash: ['回收站', '恢复', '还原', '误删', '彻底删除', '清空回收站'],
   search: ['全局搜索', '搜索', '查找', '搜一下', '找一下', '检索', '搜索所有', '全部数据'],
   stats: ['学习统计', '数据统计', '学了多少', '坚持了几天', '连续天数', '打卡记录', '阅读统计', '学习情况', '学习概览', '数据概览', '统计'],
-  notifications: ['通知', '消息中心', '未读', '提醒消息'],
+  notifications: ['通知', '消息中心', '消息提醒', '提醒中心', '未读', '提醒消息', '任务页', '任务中心'],
   deps: ['安装', '依赖', 'npm', 'pip'],
-  nav: ['打开', '进入', '跳到', '跳转', '前往', '切到', '切换到', '回到', '导航', '定位到', '页面', '界面', '首页'],
-  ui: ['高亮', '滚动', '点击', '勾选', '聚焦', '填写', '按钮', '输入框'],
+  nav: ['打开', '进入', '跳到', '跳转', '前往', '切到', '切换到', '回到', '导航', '定位到', '页面', '界面', '首页', '课程列表', '备考列表', '消息提醒', '任务页', '换装', '形象', '文档转换', '隐私'],
+  ui: ['高亮', '滚动', '点击', '勾选', '聚焦', '填写', '按钮', '输入框', '深色', '浅色', '暗黑', '主题', '侧栏', '侧边栏', '左边栏', '右边栏', '收起', '展开', '折叠', '切换', '开关', '滑块', '菜单', '标签'],
   ice: ['当前页面', '当前上下文']
 };
 
@@ -370,7 +422,10 @@ const SEARCH_STOP_WORDS = new Set([
 ]);
 
 function searchTokens(query: string): string[] {
-  const parts = query.toLowerCase().trim()
+  const normalized = query.toLowerCase().trim()
+    .replace(/([\u4e00-\u9fff])([a-z0-9])/g, '$1 $2')
+    .replace(/([a-z0-9])([\u4e00-\u9fff])/g, '$1 $2');
+  const parts = normalized
     .split(/[\s,，。.！!？?、;；:：/\\|"'“”‘’()（）【】\[\]{}<>《》]+/)
     .filter(Boolean);
   const tokens = parts.filter((part) => !SEARCH_STOP_WORDS.has(part));
@@ -439,7 +494,15 @@ export function searchIceCapabilities(query: string, mode: IceMode = 'ice'): Ice
       else if (tokens.some((token) => token.length >= 2 && (keyword.includes(token) || token.includes(keyword)))) score += 16;
     }
     // Search verbs should favour abilities that actually search, read or list.
-    if (/搜|找|查|检索/.test(raw) && /搜索|查找|检索|查询|读取|列出/.test(hay)) score += 8;
+    if (/搜|找|查|检索/.test(raw) && /搜索|查找|检索|查询|查阅|读取|列出/.test(hay)) score += 8;
+    // Web lookup cues favour navigating to a public page rather than clicking/scrolling blindly.
+    if (/官网|github|网站|网页|文档站|网上|看看/.test(raw) && cap.name === 'browser.navigate') score += 18;
+    // Opening a public site or watching video in the built-in browser favours browser open/navigate tools.
+    if (/浏览器|视频|网站/.test(raw) && !/找书|搜书|zlib/.test(raw) && (cap.name === 'library.open_in_browser' || cap.name === 'browser.navigate')) score += 55;
+    // Writing HTML/Markdown/web-page documents favours files.write ahead of PDF-only export.
+    if (/(?:html|markdown|\bmd\b|网页版|讲义|提纲|试卷|报告|笔记|文档)/.test(raw) && !/pdf/.test(raw) && cap.name === 'files.write') score += 32;
+    // Scheduling / reminder cues favour creating a background task over listing/cancelling.
+    if (/提醒我|定时提醒|安排|预约|(?:明天|后天|每天).{0,6}(?:点|时|提醒)/.test(raw) && cap.name === 'background.schedule') score += 22;
     if (score > 0) scored.push({ cap, index, score });
   });
   return scored.sort((a, b) => b.score - a.score || a.index - b.index).map((item) => item.cap);

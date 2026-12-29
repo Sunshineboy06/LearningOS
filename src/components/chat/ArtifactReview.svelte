@@ -161,7 +161,7 @@
             <span class="ar-missing" data-artifact-missing>{review.missingHints.join(' · ')}</span>
           {/if}
         {:else}
-          <span class="ar-hint">点击文件可打开预览，可另存到本地或资料库</span>
+          <span class="ar-hint">已自动放入阅读书架，点击即可阅读，或按需保存到本地</span>
         {/if}
       </div>
       {#if review.files.length}
@@ -171,6 +171,16 @@
               <a class="ar-chip is-link" href={file.url} title={fileTitle(file)}>
                 <Icon name={fileIcon(file)} size={11} />{fileLabel(file)}
               </a>
+              {#if file.path && onOpenFile}
+                <button
+                  type="button"
+                  class="ar-chip is-link is-secondary-action"
+                  title={`预览或保存到本地：${file.path}`}
+                  onclick={() => {
+                    if (file.path) onOpenFile?.(file.path);
+                  }}
+                >预览 / 另存</button>
+              {/if}
             {:else if file.path && onOpenFile}
               <button
                 type="button"

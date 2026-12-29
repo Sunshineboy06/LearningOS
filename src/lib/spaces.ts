@@ -162,6 +162,49 @@ export async function createSpace(input: CreateSpaceInput): Promise<StudySpace> 
   return space;
 }
 
+const AUTO_ARCHIVE_SUPPRESSED_KEY = 'lo.spaces.autoArchiveSuppressed.v1';
+
+function readAutoArchiveSuppressed(): Record<string, string> {
+  try {
+    if (typeof localStorage === 'undefined') return {};
+    const raw = localStorage.getItem(AUTO_ARCHIVE_SUPPRESSED_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) out[k] = v;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function writeAutoArchiveSuppressed(map: Record<string, string>): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(AUTO_ARCHIVE_SUPPRESSED_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota / private mode failures.
+  }
+}
+
+/** True when this course was already auto-archived or manually restored for the given final exam date. */
+export function isCourseAutoArchiveSuppressed(spaceId: string, finalDate: string): boolean {
+  const recorded = readAutoArchiveSuppressed()[spaceId];
+  return Boolean(recorded && recorded >= finalDate);
+}
+
+/** Suppress repeated auto-archiving for this course up to `finalDate`. */
+export function markCourseAutoArchiveSuppressed(spaceId: string, finalDate: string): void {
+  if (!spaceId || !/^\d{4}-\d{2}-\d{2}$/.test(finalDate)) return;
+  const map = readAutoArchiveSuppressed();
+  if (map[spaceId] && map[spaceId] >= finalDate) return;
+  map[spaceId] = finalDate;
+  writeAutoArchiveSuppressed(map);
+}
+
 export async function updateSpace(
   id: string,
   patch: UpdateSpacePatch
@@ -190,6 +233,17 @@ export async function updateSpace(
   };
 
   await db.spaces.put(updated);
+  if (existing.status === 'archived' && updated.status === 'active') {
+    try {
+      const { schedule } = await import('./course-exams');
+      const { forCourse } = await schedule();
+      const finals = forCourse(updated).filter((p) => p.kind === 'final').map((p) => p.date).sort();
+      const latestFinal = finals.at(-1);
+      if (latestFinal) markCourseAutoArchiveSuppressed(updated.id, latestFinal);
+    } catch {
+      // Best-effort suppression record; never block restoring a course.
+    }
+  }
   spacesChanged.emit();
   return updated;
 }
@@ -203,6 +257,17 @@ export async function toggleSpaceFavorite(id: string): Promise<StudySpace | unde
     updatedAt: Date.now()
   };
   await db.spaces.put(updated);
+  if (existing.status === 'archived' && updated.status === 'active') {
+    try {
+      const { schedule } = await import('./course-exams');
+      const { forCourse } = await schedule();
+      const finals = forCourse(updated).filter((p) => p.kind === 'final').map((p) => p.date).sort();
+      const latestFinal = finals.at(-1);
+      if (latestFinal) markCourseAutoArchiveSuppressed(updated.id, latestFinal);
+    } catch {
+      // Best-effort suppression record; never block restoring a course.
+    }
+  }
   spacesChanged.emit();
   return updated;
 }

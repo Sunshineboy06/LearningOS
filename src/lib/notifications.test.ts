@@ -135,6 +135,71 @@ describe('notifications center (F3)', () => {
     unsub();
   });
 
+  it('auto-archives courses 3+ days after their latest final exam, notifies once, and respects manual restore', async () => {
+    const { updateSpace } = await import('./spaces');
+    const now = new Date(2026, 5, 25, 10, 0, 0).getTime(); // 2026-06-25
+    const base = { category: 'math' as const, description: '', status: 'active' as const, isFavorite: false, createdAt: now - 100_000, updatedAt: now - 100_000 };
+
+    // 1. Final exam ended 4 days ago -> should auto-archive
+    await db.spaces.put({ ...base, id: 'sp-expired-final', name: '高等数学' });
+    await db.examPlans.put({
+      id: 'ex-final-old', title: '高数期末', date: '2026-06-21', kind: 'final', spaceIds: ['sp-expired-final'],
+      scopeText: '', stage: 'outline', lessonIds: [], knowledgePointIds: [], referenceArticleIds: [], createdAt: now, updatedAt: now
+    });
+
+    // 2. Final exam ended only 2 days ago -> must stay active
+    await db.spaces.put({ ...base, id: 'sp-recent-final', name: '线性代数' });
+    await db.examPlans.put({
+      id: 'ex-final-recent', title: '线代期末', date: '2026-06-23', kind: 'final', spaceIds: ['sp-recent-final'],
+      scopeText: '', stage: 'outline', lessonIds: [], knowledgePointIds: [], referenceArticleIds: [], createdAt: now, updatedAt: now
+    });
+
+    // 3. Midterm ended 10 days ago (not final) -> must stay active
+    await db.spaces.put({ ...base, id: 'sp-midterm', name: '大学物理' });
+    await db.examPlans.put({
+      id: 'ex-midterm', title: '大物期中', date: '2026-06-15', kind: 'midterm', spaceIds: ['sp-midterm'],
+      scopeText: '', stage: 'outline', lessonIds: [], knowledgePointIds: [], referenceArticleIds: [], createdAt: now, updatedAt: now
+    });
+
+    // 4. Two final plans: one old, one upcoming -> latest final is future, must stay active
+    await db.spaces.put({ ...base, id: 'sp-two-finals', name: '概率论' });
+    await db.examPlans.bulkPut([
+      {
+        id: 'ex-f1', title: '概率论期末一', date: '2026-06-10', kind: 'final', spaceIds: ['sp-two-finals'],
+        scopeText: '', stage: 'outline', lessonIds: [], knowledgePointIds: [], referenceArticleIds: [], createdAt: now, updatedAt: now
+      },
+      {
+        id: 'ex-f2', title: '概率论补考/期末二', date: '2026-06-30', kind: 'final', spaceIds: ['sp-two-finals'],
+        scopeText: '', stage: 'outline', lessonIds: [], knowledgePointIds: [], referenceArticleIds: [], createdAt: now, updatedAt: now
+      }
+    ]);
+
+    const notifs = await refreshNotifications(now);
+    expect((await db.spaces.get('sp-expired-final'))?.status).toBe('archived');
+    expect((await db.spaces.get('sp-recent-final'))?.status).toBe('active');
+    expect((await db.spaces.get('sp-midterm'))?.status).toBe('active');
+    expect((await db.spaces.get('sp-two-finals'))?.status).toBe('active');
+
+    const archivedNotif = notifs.find((n) => n.dedupeKey === 'course_auto_archived:sp-expired-final:2026-06-21');
+    expect(archivedNotif).toBeTruthy();
+    expect(archivedNotif?.title).toContain('高等数学');
+    expect(archivedNotif?.spaceId).toBe('sp-expired-final');
+
+    // Manual restore suppresses re-archiving for the same expired final exam.
+    await updateSpace('sp-expired-final', { status: 'active' });
+    await refreshNotifications(now + 24 * 60 * 60 * 1000);
+    expect((await db.spaces.get('sp-expired-final'))?.status).toBe('active');
+
+    // If a newer final exam is later added and passes by 3+ days, auto-archive triggers again.
+    await db.examPlans.put({
+      id: 'ex-final-new', title: '高数新学期期末', date: '2026-07-01', kind: 'final', spaceIds: ['sp-expired-final'],
+      scopeText: '', stage: 'outline', lessonIds: [], knowledgePointIds: [], referenceArticleIds: [], createdAt: now, updatedAt: now
+    });
+    const later = new Date(2026, 6, 5, 10, 0, 0).getTime(); // 2026-07-05
+    await refreshNotifications(later);
+    expect((await db.spaces.get('sp-expired-final'))?.status).toBe('archived');
+  });
+
   it('auto-dismisses resolved alerts, skips tasks in deleted spaces, and distinguishes daily vs monthly budget alerts', async () => {
     const now = new Date(2026, 4, 20, 10, 0, 0).getTime();
 

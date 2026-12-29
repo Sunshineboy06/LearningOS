@@ -296,18 +296,30 @@ function extractFileRefs(steps?: readonly IceToolStep[] | null): ArtifactFileRef
     if (!step || typeof step !== 'object' || !stepSucceeded(step)) continue;
     const data = stepData(step);
     const args = asRecord(step.args);
-    if (step.name === 'files.write' || step.name === 'files.patch' || step.name === 'files.move') {
+    if (
+      step.name === 'files.write' ||
+      step.name === 'files.patch' ||
+      step.name === 'files.move' ||
+      step.name === 'files.create' ||
+      step.name === 'files.edit'
+    ) {
       const path = asString(data.path) || asString(args.path);
       if (!path) continue;
       const fileChars = asNumber(data.totalChars) ?? asNumber(data.chars);
+      const articleId = asString(data.articleId);
+      const url = safeLocalUrl(data.url) ?? (articleId ? readRoute(articleId) : undefined);
       add({
         kind: 'file',
-        label: basename(path),
+        label: asString(data.articleTitle) || basename(path),
         path,
+        ...(url ? { url } : {}),
+        ...(articleId ? { articleId, id: articleId } : {}),
+        ...(asString(data.spaceId) ? { spaceId: asString(data.spaceId) } : {}),
         ...(fileChars !== undefined ? { chars: fileChars } : {}),
         ...(asString(data.mode) ? { mode: asString(data.mode) } : {})
       });
     } else if (step.name === 'files.export_pdf') {
+      if (data.staged === true) continue;
       const path = asString(data.path) || asString(args.path) || asString(args.outputPath);
       const articleId = asString(data.articleId);
       const url = safeLocalUrl(data.url) ?? (articleId ? readRoute(articleId) : undefined);

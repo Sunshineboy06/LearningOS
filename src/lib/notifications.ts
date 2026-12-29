@@ -7,6 +7,7 @@ export const onNotificationsChanged = notificationsChanged.subscribe;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const EXAM_LOOKAHEAD_DAYS = 14;
+const FINAL_EXAM_AUTO_ARCHIVE_DAYS = 3;
 const AI_CONSECUTIVE_FAIL_THRESHOLD = 3;
 const DERIVED_DEDUPE_PREFIXES = [
   'review_due:',
@@ -103,11 +104,39 @@ export async function refreshNotifications(now = Date.now()): Promise<AppNotific
     });
   }
 
-  // 3. Upcoming exam countdown within 14 days.
-  const {forCourse} = await (await import('./course-exams')).schedule();
+  // 3. Auto-archive courses whose latest final exam ended >= 3 days ago, then scan upcoming exams.
+  const { forCourse } = await (await import('./course-exams')).schedule();
+  const { archiveSpace, isCourseAutoArchiveSuppressed, markCourseAutoArchiveSuppressed } = await import('./spaces');
   for (const space of activeSpaces.values()) {
     if (space.status === 'archived') continue;
-    const next = forCourse(space).find(p => p.date >= todayStr);
+    const coursePlans = forCourse(space);
+    const finalDates = coursePlans
+      .filter((p) => p.kind === 'final' && parseIsoDateStart(p.date) !== null)
+      .map((p) => p.date)
+      .sort();
+    const latestFinalDate = finalDates.at(-1);
+    if (latestFinalDate) {
+      const latestFinalStart = parseIsoDateStart(latestFinalDate)!;
+      const daysPassed = Math.floor((todayStart - latestFinalStart) / DAY_MS);
+      if (daysPassed >= FINAL_EXAM_AUTO_ARCHIVE_DAYS && !isCourseAutoArchiveSuppressed(space.id, latestFinalDate)) {
+        const archived = await archiveSpace(space.id);
+        if (archived) {
+          space.status = 'archived';
+          markCourseAutoArchiveSuppressed(space.id, latestFinalDate);
+          candidates.push({
+            dedupeKey: `course_auto_archived:${space.id}:${latestFinalDate}`,
+            type: 'system',
+            level: 'info',
+            title: `【${space.name}】已自动归档`,
+            message: `期末考试（${latestFinalDate}）已结束超过 ${FINAL_EXAM_AUTO_ARCHIVE_DAYS} 天，已自动移入「已归档」课程；如需继续学习可随时一键恢复。`,
+            spaceId: space.id,
+            actionRoute: `#/spaces/${encodeURIComponent(space.id)}`
+          });
+          continue;
+        }
+      }
+    }
+    const next = coursePlans.find(p => p.date >= todayStr);
     if (!next) continue;
     const legacy = next.id.startsWith('legacy-space:');
     const examStart = parseIsoDateStart(next.date);

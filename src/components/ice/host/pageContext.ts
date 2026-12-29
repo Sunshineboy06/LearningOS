@@ -6,7 +6,7 @@ import { appRouteToHash, icePageForRoute, titleForAppRoute, type AppRoute } from
 
 export const MAX_SELECTION_LENGTH = 400;
 export const MAX_VISIBLE_ITEMS = 12;
-export const MAX_PAGE_CONTROLS = 200;
+export const MAX_PAGE_CONTROLS = 350;
 
 function compact(value: string, max: number): string {
   const text = value.replace(/\s+/g, ' ').trim();
@@ -110,7 +110,7 @@ function sanitizePageControls(controls: IcePageControl[] | undefined): IcePageCo
       if (options.length) control.options = options;
     }
     out.push(control);
-    if (out.length >= 200) break;
+    if (out.length >= MAX_PAGE_CONTROLS) break;
   }
   return out;
 }
@@ -194,6 +194,9 @@ export function buildIcePageContext(input: BuildPageContextInput): IcePageContex
       break;
     case 'settings':
       if (route.focus) context.tab = route.focus;
+      break;
+    case 'notifications':
+      if (route.tab) context.tab = route.tab;
       break;
     case 'sites':
       context.tab = 'discover';
@@ -528,6 +531,7 @@ function controlRole(el: Element): string {
     const type = (el.getAttribute('type') ?? 'text').toLowerCase();
     if (type === 'checkbox') return 'checkbox';
     if (type === 'radio') return 'radio';
+    if (type === 'range') return 'slider';
     if (type === 'button' || type === 'submit' || type === 'reset' || type === 'image') return 'button';
     if (type === 'file') return 'file';
     if (type === 'search') return 'searchbox';
@@ -578,6 +582,16 @@ function controlState(el: Element, role: string): Pick<CollectedControl, 'state'
   if (expanded === 'true') states.push('已展开');
   if (expanded === 'false') states.push('已收起');
 
+  if (role === 'slider') {
+    const valueText = compact(el.getAttribute('aria-valuetext') ?? '', 60);
+    const current = valueText || compact((el as HTMLInputElement).value || el.getAttribute('aria-valuenow') || '', 40);
+    const min = compact(el.getAttribute('min') ?? el.getAttribute('aria-valuemin') ?? '', 24);
+    const max = compact(el.getAttribute('max') ?? el.getAttribute('aria-valuemax') ?? '', 24);
+    if (current) {
+      states.push(min || max ? `当前值：${current}（范围 ${min || '0'}–${max || '100'}）` : `当前值：${current}`);
+    }
+  }
+
   let options: string[] | undefined;
   if (tag === 'SELECT') {
     const select = el as HTMLSelectElement;
@@ -615,11 +629,11 @@ export function collectInteractiveControls(
   } catch {
     return [];
   }
-  const out: CollectedControl[] = [];
+  const inViewport: CollectedControl[] = [];
+  const offscreenControls: CollectedControl[] = [];
   const seen = new Set<Element>();
   const ancestorHiddenCache = new WeakMap<Element, boolean>();
   for (const el of nodes) {
-    if (out.length >= max) break;
     if (seen.has(el)) continue;
     seen.add(el);
     try {
@@ -627,6 +641,8 @@ export function collectInteractiveControls(
       const ancestor = el.parentElement?.closest(CONTROL_SELECTOR);
       if (ancestor && ancestor !== el) continue;
       if (!isElementRendered(el, ancestorHiddenCache)) continue;
+      const offscreen = !isElementInViewport(el);
+      if (offscreen && inViewport.length + offscreenControls.length >= max) continue;
       const role = controlRole(el);
       const label = controlLabel(el, role);
       const { state, disabled, options } = controlState(el, role);
@@ -636,9 +652,8 @@ export function collectInteractiveControls(
       const hint = [placeholder, tip, title]
         .map((value) => (value ? compact(value, 80) : ''))
         .find((value) => value && value !== label);
-      const offscreen = !isElementInViewport(el);
       const fullState = [state, offscreen ? '在屏幕外，操作时会自动滚动' : ''].filter(Boolean).join('，');
-      out.push({
+      const entry: CollectedControl = {
         element: el,
         label,
         role,
@@ -646,12 +661,18 @@ export function collectInteractiveControls(
         ...(hint ? { hint } : {}),
         ...(disabled ? { disabled: true } : {}),
         ...(options?.length ? { options } : {})
-      });
+      };
+      if (offscreen) {
+        offscreenControls.push(entry);
+      } else {
+        inViewport.push(entry);
+        if (inViewport.length >= max) break;
+      }
     } catch {
       // A DOM shim rejecting a style/attribute query must never break control collection.
     }
   }
-  return out;
+  return [...inViewport, ...offscreenControls].slice(0, max);
 }
 
 /** Plain JSON-safe copy for context snapshots handed to core. */

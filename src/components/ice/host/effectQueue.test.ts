@@ -121,6 +121,36 @@ describe('resolveIceNavigate semantic route table', () => {
     expect(
       resolveIceNavigate({ type: 'navigate', target: 'reading', params: { section: 'discover' } })
     ).toMatchObject({ ok: true, nav: { hashPath: '/reading?tab=discover', expectedPage: 'reading' } });
+    expect(resolveIceNavigate({ type: 'navigate', target: 'courses' })).toMatchObject({
+      ok: true,
+      nav: { hashPath: '/spaces', expectedPage: 'courses' }
+    });
+    expect(resolveIceNavigate({ type: 'navigate', target: 'exams' })).toMatchObject({
+      ok: true,
+      nav: { hashPath: '/exam', expectedPage: 'exam' }
+    });
+    expect(resolveIceNavigate({ type: 'navigate', target: 'notifications' })).toMatchObject({
+      ok: true,
+      nav: { hashPath: '/notifications', expectedPage: 'ice' }
+    });
+    expect(
+      resolveIceNavigate({ type: 'navigate', target: 'notifications', params: { tab: 'tasks' } })
+    ).toMatchObject({ ok: true, nav: { hashPath: '/notifications?tab=tasks', expectedPage: 'ice' } });
+    expect(
+      resolveIceNavigate({ type: 'navigate', target: 'notifications', params: { tab: 'alerts' } })
+    ).toMatchObject({ ok: true, nav: { hashPath: '/notifications', expectedPage: 'ice' } });
+    expect(resolveIceNavigate({ type: 'navigate', target: 'ice_appearance' })).toMatchObject({
+      ok: true,
+      nav: { hashPath: '/ice-appearance', expectedPage: 'ice' }
+    });
+    expect(resolveIceNavigate({ type: 'navigate', target: 'convert' })).toMatchObject({
+      ok: true,
+      nav: { hashPath: '/convert', expectedPage: 'import' }
+    });
+    expect(resolveIceNavigate({ type: 'navigate', target: 'privacy' })).toMatchObject({
+      ok: true,
+      nav: { hashPath: '/privacy', expectedPage: 'settings' }
+    });
   });
 
   it('rejects arbitrary URLs, unknown targets, extra params and invalid values', () => {
@@ -678,5 +708,25 @@ describe('serial effect queue', () => {
     stop.abort();
     expect(await pending).toMatchObject({ ok: false, message: '已取消' });
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('resolves fine-grained settings sub-section deep links and rejects unknown sections', () => {
+    for (const section of ['skin', 'theme', 'zoom', 'voice', 'companion', 'local-models', 'model-tiers', 'providers', 'budget', 'update']) {
+      expect(
+        resolveIceNavigate({ type: 'navigate', target: 'settings', params: { section } })
+      ).toEqual({
+        ok: true,
+        nav: {
+          target: 'settings',
+          hashPath: `/settings?tab=${section}`,
+          params: { section },
+          expectedPage: 'settings',
+          ids: {}
+        }
+      });
+    }
+    expect(
+      resolveIceNavigate({ type: 'navigate', target: 'settings', params: { section: 'nonexistent-tab' } })
+    ).toMatchObject({ ok: false, message: '设置分区无效' });
   });
 });

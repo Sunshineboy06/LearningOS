@@ -118,6 +118,7 @@
     onIceTasksChanged,
     onNotificationsChanged,
     refreshNotifications,
+    updateSpace,
     type NotificationLevel,
     type NotificationType
   } from '../lib';
@@ -288,6 +289,9 @@
       case 'budget_warning':
         return '前往 AI 设置';
       case 'system':
+        if (item.dedupeKey?.startsWith('course_auto_archived:')) {
+          return '查看课程';
+        }
         if (item.dedupeKey?.startsWith('background:') || item.actionRoute?.includes('tab=tasks')) {
           return '查看任务结果';
         }
@@ -308,6 +312,33 @@
       onUpdated?.();
     }
     onNavigate(resolveRoute(item));
+  }
+
+  let restoringCourseId = $state<string | null>(null);
+  let restoredNotifIds = $state<Record<string, boolean>>({});
+
+  async function handleRestoreCourse(item: AppNotification, e: MouseEvent) {
+    e.stopPropagation();
+    if (!item.spaceId || restoringCourseId) return;
+    restoringCourseId = item.spaceId;
+    try {
+      const updated = await updateSpace(item.spaceId, { status: 'active' });
+      if (!updated) {
+        statusBanner = { kind: 'error', text: '课程不存在或已移入回收站。' };
+        return;
+      }
+      if (!item.read) {
+        await markNotificationRead(item.id);
+        items = items.map((n) => (n.id === item.id ? { ...n, read: true, readAt: Date.now() } : n));
+        onUpdated?.();
+      }
+      restoredNotifIds = { ...restoredNotifIds, [item.id]: true };
+      statusBanner = { kind: 'success', text: `已恢复课程「${updated.name}」到进行中，不会再因本次期末考自动归档。` };
+    } catch {
+      statusBanner = { kind: 'error', text: '恢复课程失败，请稍后重试。' };
+    } finally {
+      restoringCourseId = null;
+    }
   }
 
   async function handleMarkRead(item: AppNotification, e: MouseEvent) {
@@ -544,6 +575,17 @@
           </button>
 
           <div class="notif-actions">
+            {#if item.dedupeKey?.startsWith('course_auto_archived:') && item.spaceId && !restoredNotifIds[item.id]}
+              <button
+                type="button"
+                class="btn btn-sm restore-course-btn"
+                data-restore-course={item.spaceId}
+                disabled={restoringCourseId === item.spaceId}
+                onclick={(e) => void handleRestoreCourse(item, e)}
+              >
+                {restoringCourseId === item.spaceId ? '恢复中…' : '一键恢复课程'}
+              </button>
+            {/if}
             {#if !item.read}
               <button
                 type="button"

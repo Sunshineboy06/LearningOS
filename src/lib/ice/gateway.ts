@@ -46,7 +46,16 @@ export async function effectResult(effect: IceUiEffect, opts: IceExecutionOption
   if (!receipt?.ok || (auth && receipt.approved !== true)) return fail(auth ? 'denied' : 'effect_failed', auth ? '未获用户授权' : '界面操作未完成');
   if (effect.type === 'navigate') {
     const page = receipt.context;
-    const expected = effect.target === 'article' ? 'reader' : effect.target === 'english_coach' ? 'coach' : effect.target;
+    const expectedMap: Record<string, string> = {
+      article: 'reader',
+      english_coach: 'coach',
+      exams: 'exam',
+      notifications: 'ice',
+      ice_appearance: 'ice',
+      convert: 'import',
+      privacy: 'settings'
+    };
+    const expected = expectedMap[effect.target ?? ''] ?? effect.target;
     if (!page?.route || !page.route.startsWith('/') && !page.route.startsWith('#/') || (page.page !== expected && !(expected === 'coach' && page.page === 'english'))) return fail('effect_failed', '未到达目标页面');
     for (const key of ['spaceId', 'lessonId', 'articleId', 'examPlanId'] as const) {
       if (effect.params?.[key] && page[key] !== effect.params[key]) return fail('effect_failed', '实际页面与目标不符');
@@ -109,7 +118,37 @@ export async function adapt(call: IceToolCall, opts: IceExecutionOptions, input 
     const { runBackgroundCapability } = await import('./background');
     return runBackgroundCapability(name, args);
   }
-  if (name === 'ice.current_context') return success(page);
+  if (name === 'ice.current_context') {
+    const query = typeof args.query === 'string' ? args.query.trim().toLowerCase() : '';
+    const roleFilter = typeof args.role === 'string' ? args.role.trim().toLowerCase() : '';
+    const rawLimit = typeof args.limit === 'number' ? args.limit : undefined;
+    if (rawLimit !== undefined && (!Number.isSafeInteger(rawLimit) || rawLimit < 1 || rawLimit > 350)) {
+      return invalid('limit');
+    }
+    if (!query && !roleFilter && rawLimit === undefined) return success(page);
+    const allControls = page.controls ?? [];
+    const tokens = query ? query.split(/\s+/).filter(Boolean) : [];
+    const matched = allControls.filter((control) => {
+      if (roleFilter && control.role.toLowerCase() !== roleFilter) return false;
+      if (!tokens.length) return true;
+      const hay = [
+        control.label,
+        control.hint ?? '',
+        control.state ?? '',
+        control.role,
+        ...(control.options ?? [])
+      ].join(' ').toLowerCase();
+      return tokens.every((token) => hay.includes(token));
+    });
+    const sliced = rawLimit !== undefined ? matched.slice(0, rawLimit) : matched;
+    return success({
+      ...page,
+      controls: sliced,
+      totalControls: allControls.length,
+      matchedControls: matched.length,
+      controlsFiltered: true
+    });
+  }
   if (name === 'ice.current_input') return success(input);
   if (name === 'ice.list_capabilities') return success(listIceCapabilities().map(c => ({ name: c.name, title: c.title })));
   if (name === 'ice.search_capabilities') {

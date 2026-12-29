@@ -119,6 +119,20 @@ function fillElementEffect(
       return { ok: false, visible: true, message: '这个控件不能填写' };
     }
     if (input.readOnly) return { ok: false, visible: true, message: '输入框已锁定' };
+    if (type === 'range') {
+      const parsed = Number(text.trim());
+      if (!text.trim() || !Number.isFinite(parsed)) {
+        return { ok: false, visible: true, message: '请提供有效数值' };
+      }
+      const min = input.min !== '' && Number.isFinite(Number(input.min)) ? Number(input.min) : -Infinity;
+      const max = input.max !== '' && Number.isFinite(Number(input.max)) ? Number(input.max) : Infinity;
+      const clamped = Math.min(max, Math.max(min, parsed));
+      setFormValue(input, String(clamped));
+      input.focus?.();
+      dispatchInput(input, 'input', doc);
+      dispatchInput(input, 'change', doc);
+      return { ok: true, visible: isElementVisible(el) };
+    }
     setFormValue(input, text);
     input.focus?.();
     dispatchInput(input, 'input', doc);

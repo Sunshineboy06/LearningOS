@@ -63,6 +63,10 @@ describe('parseHash / routeToHash navigation contract', () => {
     expect(parseHash('#/notifications?tab=tasks')).toEqual({ name: 'notifications', tab: 'tasks' });
     expect(routeToHash({ name: 'notifications' })).toBe('/notifications');
     expect(routeToHash({ name: 'notifications', tab: 'tasks' })).toBe('/notifications?tab=tasks');
+    for (const focus of ['skin', 'theme', 'zoom', 'voice', 'companion', 'local-models', 'model-tiers', 'providers', 'budget', 'update'] as const) {
+      expect(parseHash(`#/settings?tab=${focus}`)).toEqual({ name: 'settings', focus });
+      expect(routeToHash({ name: 'settings', focus })).toBe(`/settings?tab=${focus}`);
+    }
   });
 
   it('maps old course flashcard targets to the knowledge flashcard page', () => {

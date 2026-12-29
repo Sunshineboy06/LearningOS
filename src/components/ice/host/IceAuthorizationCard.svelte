@@ -314,7 +314,7 @@
     let impact = '';
     let note = '';
     if (fileOp === 'delete') {
-      impact = '删除后工作区中不再保留这个文件，已经导出的文件需要重新导出。';
+      impact = '删除后该生成文件将被移除，已导出到本地的文件不受影响。';
     } else if (fileOp === 'overwrite' || fileOp === 'edit') {
       note = '已有内容会保留旧版本，可随时撤销。';
     } else if (fileOp === 'move') {
@@ -323,7 +323,7 @@
       note = '只撤销上一次操作，恢复原文件内容。';
     } else if (meta && hasFileTarget) {
       note = fileOp === 'create'
-        ? '文件会先保存到 Ice 本地工作区（应用数据目录的 files 文件夹）；生成后点聊天里的文件卡片即可打开预览，并用「保存到本地…」选择电脑上的保存位置，或保存到资料库。'
+        ? '生成后会自动加入阅读书架（当前课程中自动归入课程资料），点开即可直接阅读，也可随时另存到电脑本地。'
         : '只有点击允许后才会写入完整内容。';
     }
     const scopeHint =

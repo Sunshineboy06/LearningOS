@@ -302,3 +302,122 @@ it('accepts relative due dates from the user and treats a later successful write
   expect(recovered.content).toContain('已修正并创建');
   expect(await lib.listStudyTasks(space.id)).toHaveLength(2);
 });
+
+it('supports direct navigation to courses, exams, notifications/tasks, ice appearance, convert and privacy', async () => {
+  const cases: Array<{
+    name: string;
+    args: Record<string, unknown>;
+    target: string;
+    receiptContext: lib.IcePageContext;
+  }> = [
+    { name: 'nav.open_courses', args: {}, target: 'courses', receiptContext: { page: 'courses', title: '课程', route: '#/spaces' } },
+    { name: 'nav.open_exams', args: {}, target: 'exams', receiptContext: { page: 'exam', title: '备考', route: '#/exam' } },
+    { name: 'nav.open_notifications', args: { tab: 'tasks' }, target: 'notifications', receiptContext: { page: 'ice', title: '消息提醒', route: '#/notifications?tab=tasks', tab: 'tasks' } },
+    { name: 'nav.open_ice_appearance', args: {}, target: 'ice_appearance', receiptContext: { page: 'ice', title: 'Ice 形象', route: '#/ice-appearance' } },
+    { name: 'nav.open_convert', args: {}, target: 'convert', receiptContext: { page: 'import', title: '文档转换', route: '#/convert' } },
+    { name: 'nav.open_privacy', args: {}, target: 'privacy', receiptContext: { page: 'settings', title: '隐私说明', route: '#/privacy' } }
+  ];
+
+  for (const item of cases) {
+    expect(capability(item.name)).toBeTruthy();
+    const effects: lib.IceUiEffect[] = [];
+    const res = await lib.executeIceTool(
+      { name: item.name, args: item.args },
+      {
+        ui: async (effect) => {
+          effects.push(effect);
+          return { ok: true, visible: true, context: item.receiptContext };
+        }
+      }
+    );
+    expect(res.ok, item.name).toBe(true);
+    expect(effects).toEqual([
+      expect.objectContaining({ type: 'navigate', target: item.target, params: item.args, waitFor: 'route_ready' })
+    ]);
+  }
+
+  expect(
+    await lib.executeIceTool({ name: 'nav.open_notifications', args: { tab: 'invalid' } })
+  ).toMatchObject({ ok: false, code: 'invalid_input' });
+});
+
+it('improves auto-enable and search recall for natural browser, reminder, document and UI requests', () => {
+  expect(autoEnableCapabilityNames('查一下 TypeScript 官网的泛型说明')).toContain('browser.navigate');
+  expect(autoEnableCapabilityNames('去 GitHub 看看 Vite 6 更新了什么')).toContain('browser.navigate');
+  expect(autoEnableCapabilityNames('明天上午 9 点提醒我复习英语单词')).toContain('background.schedule');
+  expect(autoEnableCapabilityNames('帮我切换深色模式')).toContain('ui.click');
+  expect(autoEnableCapabilityNames('把左边栏收起来')).toContain('ui.click');
+  expect(autoEnableCapabilityNames('生成一份网页版模拟试卷')).toContain('files.write');
+  expect(autoEnableCapabilityNames('打开消息提醒里的任务页')).toEqual(
+    expect.arrayContaining(['notifications.list', 'nav.open_notifications'])
+  );
+
+  const top3 = (query: string) => searchIceCapabilities(query).slice(0, 3).map((cap) => cap.name);
+  expect(top3('查一下 TypeScript 官网的泛型说明')).toContain('browser.navigate');
+  expect(top3('去 GitHub 看看 Vite 6 更新了什么')).toContain('browser.navigate');
+  expect(top3('用内置浏览器打开 B 站看线性代数视频')).toEqual(
+    expect.arrayContaining(['browser.navigate', 'library.open_in_browser'])
+  );
+  expect(top3('帮我生成一份高数复习提纲 HTML')).toContain('files.write');
+  expect(top3('整理成 Markdown 笔记保存到工作区')).toContain('files.write');
+  expect(top3('生成一份网页版模拟试卷')).toContain('files.write');
+  expect(top3('帮我切换深色模式')).toContain('ui.click');
+  expect(top3('把左边栏收起来')).toContain('ui.click');
+  expect(top3('明天上午 9 点提醒我复习英语单词')).toContain('background.schedule');
+  expect(top3('打开消息提醒里的任务页')).toContain('nav.open_notifications');
+  expect(autoEnableCapabilityNames('打开设置里的 AI Token 预算')).toContain('nav.open_settings_section');
+  expect(autoEnableCapabilityNames('去检查应用更新')).toContain('nav.open_settings_section');
+});
+
+it('filters page controls on demand via ice.current_context while keeping no-arg snapshots intact', async () => {
+  const richContext: lib.IcePageContext = {
+    page: 'settings',
+    title: '系统设置',
+    route: '#/settings?tab=appearance',
+    controls: [
+      { target: 'ctl1', label: '浅色', role: 'button', state: '已按下' },
+      { target: 'ctl2', label: '深色模式', role: 'button', hint: '切换外观配色' },
+      { target: 'ctl3', label: '桌宠大小', role: 'slider', state: '当前值：100（范围 50–200）' },
+      { target: 'ctl4', label: '收起侧边栏', role: 'button' }
+    ],
+    availablePageActions: ['ctl1', 'ctl2', 'ctl3', 'ctl4']
+  };
+
+  const full = await lib.executeIceTool({ name: 'ice.current_context', args: {} }, { context: richContext });
+  expect(full.ok).toBe(true);
+  if (!full.ok) throw new Error(full.message);
+  expect((full.data as lib.IcePageContext).controls).toHaveLength(4);
+
+  const byQuery = await lib.executeIceTool(
+    { name: 'ice.current_context', args: { query: '深色' } },
+    { context: richContext }
+  );
+  expect(byQuery.ok).toBe(true);
+  if (!byQuery.ok) throw new Error(byQuery.message);
+  expect(byQuery.data).toMatchObject({
+    totalControls: 4,
+    matchedControls: 1,
+    controlsFiltered: true,
+    controls: [expect.objectContaining({ target: 'ctl2', label: '深色模式' })]
+  });
+
+  const byRole = await lib.executeIceTool(
+    { name: 'ice.current_context', args: { role: 'slider' } },
+    { context: richContext }
+  );
+  expect(byRole.ok).toBe(true);
+  if (!byRole.ok) throw new Error(byRole.message);
+  expect(byRole.data).toMatchObject({
+    matchedControls: 1,
+    controls: [expect.objectContaining({ target: 'ctl3', role: 'slider' })]
+  });
+
+  const limited = await lib.executeIceTool(
+    { name: 'ice.current_context', args: { role: 'button', limit: 2 } },
+    { context: richContext }
+  );
+  expect(limited.ok).toBe(true);
+  if (!limited.ok) throw new Error(limited.message);
+  expect((limited.data as { controls?: unknown[]; matchedControls?: number }).controls).toHaveLength(2);
+  expect((limited.data as { matchedControls?: number }).matchedControls).toBe(3);
+});

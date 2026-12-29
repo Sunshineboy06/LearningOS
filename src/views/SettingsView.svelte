@@ -74,8 +74,10 @@
   import { resetTourProgress } from '../components/tour/tour-state';
   import { announceSubview, requestTour } from '../components/tour/tour-events';
   import type { Feature } from '../components/tour/tours';
+  import type { SettingsFocus } from '../components/navigation';
 
-  type Group = 'account' | 'reading' | 'bookmarklet' | 'ai' | 'local' | 'backup' | 'trash' | 'appearance' | 'about';
+  type Group = SettingsFocus;
+  const ADVANCED_AI_SECTIONS = new Set<Group>(['model-tiers', 'providers', 'budget']);
   const groups = [
     ['ai', 'AI 与模型'],
     ['reading', '阅读与语音'],
@@ -162,18 +164,22 @@
   );
 
   let active = $derived(
-    group === 'local' ? 'ai' : group === 'appearance' || group === 'ai' || group === 'about' || group === 'trash'
-      ? group
-      : group === 'reading' || group === 'bookmarklet'
-        ? 'reading'
-        : 'backup'
+    group === 'local' || group === 'local-models' || group === 'model-tiers' || group === 'providers' || group === 'budget' || group === 'ai'
+      ? 'ai'
+      : group === 'appearance' || group === 'skin' || group === 'theme' || group === 'zoom'
+        ? 'appearance'
+        : group === 'reading' || group === 'bookmarklet' || group === 'voice' || group === 'companion'
+          ? 'reading'
+          : group === 'about' || group === 'trash'
+            ? group
+            : 'backup'
   );
   let subviewGuideId: Feature = $derived.by(() => {
-    if (group === 'appearance') return 'settingsAppearance';
-    if (group === 'reading') return 'settingsReading';
+    if (group === 'appearance' || group === 'skin' || group === 'theme' || group === 'zoom') return 'settingsAppearance';
+    if (group === 'reading' || group === 'voice' || group === 'companion') return 'settingsReading';
     if (group === 'bookmarklet') return 'settingsBookmarklet';
-    if (group === 'ai') return 'settingsAi';
-    if (group === 'local') return 'localModels';
+    if (group === 'ai' || group === 'model-tiers' || group === 'providers' || group === 'budget') return 'settingsAi';
+    if (group === 'local' || group === 'local-models') return 'localModels';
     if (group === 'trash') return 'settingsTrash';
     if (group === 'about') return 'settingsAbout';
     return 'settingsBackup';
@@ -262,12 +268,23 @@
       .catch(() => {});
   });
 
-  // Keep the category navigation in view when opening a settings deep link.
+  // Keep the category navigation in view when opening a settings deep link, and auto-expand
+  // the AI advanced panel when targeting model-tiers / providers / budget.
   $effect(() => {
+    if (ADVANCED_AI_SECTIONS.has(group) || (focusSection && ADVANCED_AI_SECTIONS.has(focusSection))) {
+      advancedOpen = true;
+    }
     if (focusSection && focusSection !== 'account') {
       const target = focusSection;
       void tick().then(() => {
-        document.getElementById(target + '-section')?.scrollIntoView({block:'nearest'});
+        const el =
+          document.querySelector(`[data-tour="settings-${target}"]`) ??
+          document.getElementById(target + '-section');
+        if (el) {
+          el.scrollIntoView({ block: 'center' });
+          el.classList.add('ice-effect-highlight');
+          window.setTimeout(() => el.classList.remove('ice-effect-highlight'), 1100);
+        }
         onFocusHandled?.();
       });
     }

@@ -432,3 +432,59 @@ it('B-07: clearing one finished turn keeps other unfinished checkpoints in the s
   await clearIceResumeInTx('multi', 't2');
   expect(await readIceResume('multi')).toMatchObject({ turnId: 't1' });
 });
+
+it('does not falsely trigger write-claim failure when a resumed turn honestly summarizes prior completed writes', async () => {
+  const space = await lib.createSpace({ name: '离散数学', category: 'math' });
+  const spaceContext: lib.IcePageContext = {
+    page: 'space',
+    route: `#/spaces/${space.id}`,
+    title: '离散数学',
+    spaceId: space.id
+  };
+  const sessionA = await lib.createChatSession({ sourceMode: 'chat', spaceId: space.id });
+  const sessionB = await lib.createChatSession({ sourceMode: 'chat', spaceId: space.id });
+  const abort = new AbortController();
+  let callsA = 0;
+  vi.stubGlobal('fetch', vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+    callsA++;
+    if (callsA === 1) {
+      return message('', [
+        native('c1', 'courses__list', {}),
+        native('c2', 'notes__create', { spaceId: space.id, title: '图论欧拉回路', markdown: '所有顶点度为偶数。' })
+      ]);
+    }
+    abort.abort();
+    const signal = init?.signal;
+    if (signal?.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
+    throw Object.assign(new Error('aborted'), { name: 'AbortError' });
+  }));
+
+  await expect(lib.sendChatMessageStream({
+    sessionId: sessionA.id,
+    sourceMode: 'chat',
+    content: '帮我整理离散数学图论笔记',
+    turnId: 'resume-write-a',
+    ice: { context: spaceContext },
+    signal: abort.signal
+  })).rejects.toMatchObject({ code: 'aborted' });
+
+  expect(await lib.listNotes({ spaceId: space.id })).toHaveLength(1);
+
+  const reqB: Record<string, any>[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+    reqB.push(JSON.parse(String(init?.body ?? '{}')));
+    return message('已接着刚才的进度继续，之前的图论笔记都已保存，没有重复写入。');
+  }));
+
+  const resumed = await lib.sendChatMessageStream({
+    sessionId: sessionB.id,
+    sourceMode: 'chat',
+    content: '继续刚才的任务',
+    turnId: 'resume-write-b',
+    ice: { context: spaceContext }
+  });
+  expect(reqB).toHaveLength(1);
+  expect(resumed.content).toContain('都已保存，没有重复写入');
+  expect(resumed.content).not.toContain('本轮没有实际调用写入工具');
+  expect(await lib.listNotes({ spaceId: space.id })).toHaveLength(1);
+});

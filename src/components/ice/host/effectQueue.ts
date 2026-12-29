@@ -16,9 +16,11 @@ import type {
 
 export type IceNavTarget =
   | 'today'
+  | 'courses'
   | 'space'
   | 'lesson'
   | 'article'
+  | 'exams'
   | 'exam'
   | 'review'
   | 'words'
@@ -27,13 +29,19 @@ export type IceNavTarget =
   | 'settings'
   | 'search'
   | 'import'
-  | 'reading';
+  | 'reading'
+  | 'notifications'
+  | 'ice_appearance'
+  | 'convert'
+  | 'privacy';
 
 export const ICE_NAV_TARGETS: readonly IceNavTarget[] = [
   'today',
+  'courses',
   'space',
   'lesson',
   'article',
+  'exams',
   'exam',
   'review',
   'words',
@@ -42,7 +50,11 @@ export const ICE_NAV_TARGETS: readonly IceNavTarget[] = [
   'settings',
   'search',
   'import',
-  'reading'
+  'reading',
+  'notifications',
+  'ice_appearance',
+  'convert',
+  'privacy'
 ];
 
 export const ICE_SETTINGS_SECTIONS = [
@@ -54,16 +66,29 @@ export const ICE_SETTINGS_SECTIONS = [
   'bookmarklet',
   'local',
   'appearance',
-  'about'
+  'about',
+  'skin',
+  'theme',
+  'zoom',
+  'voice',
+  'companion',
+  'local-models',
+  'model-tiers',
+  'providers',
+  'budget',
+  'update'
 ] as const;
 
 export const ICE_READING_SECTIONS = ['daily', 'shelf', 'discover', 'import'] as const;
+export const ICE_NOTIFICATION_TABS = ['alerts', 'tasks'] as const;
 
 const NAV_ALLOWED_PARAMS: Record<IceNavTarget, readonly string[]> = {
   today: [],
+  courses: [],
   space: ['spaceId'],
   lesson: ['lessonId'],
   article: ['articleId'],
+  exams: [],
   exam: ['examPlanId'],
   review: [],
   words: [],
@@ -72,7 +97,11 @@ const NAV_ALLOWED_PARAMS: Record<IceNavTarget, readonly string[]> = {
   settings: ['section'],
   search: ['query'],
   import: [],
-  reading: ['section']
+  reading: ['section'],
+  notifications: ['tab'],
+  ice_appearance: [],
+  convert: [],
+  privacy: []
 };
 
 const NAV_REQUIRED_PARAMS: Partial<Record<IceNavTarget, readonly string[]>> = {
@@ -163,6 +192,11 @@ export function resolveIceNavigate(
         ok: true,
         nav: { target, hashPath: '/', params, expectedPage: 'today', ids }
       };
+    case 'courses':
+      return {
+        ok: true,
+        nav: { target, hashPath: '/spaces', params, expectedPage: 'courses', ids }
+      };
     case 'space': {
       const spaceId = params.spaceId;
       ids.spaceId = spaceId;
@@ -205,6 +239,11 @@ export function resolveIceNavigate(
         }
       };
     }
+    case 'exams':
+      return {
+        ok: true,
+        nav: { target, hashPath: '/exam', params, expectedPage: 'exam', ids }
+      };
     case 'exam': {
       const examPlanId = params.examPlanId;
       ids.examPlanId = examPlanId;
@@ -288,6 +327,37 @@ export function resolveIceNavigate(
         }
       };
     }
+    case 'notifications': {
+      const tab = params.tab;
+      if (tab !== undefined && !(ICE_NOTIFICATION_TABS as readonly string[]).includes(tab)) {
+        return { ok: false, message: '消息提醒标签无效' };
+      }
+      return {
+        ok: true,
+        nav: {
+          target,
+          hashPath: tab === 'tasks' ? '/notifications?tab=tasks' : '/notifications',
+          params,
+          expectedPage: 'ice',
+          ids
+        }
+      };
+    }
+    case 'ice_appearance':
+      return {
+        ok: true,
+        nav: { target, hashPath: '/ice-appearance', params, expectedPage: 'ice', ids }
+      };
+    case 'convert':
+      return {
+        ok: true,
+        nav: { target, hashPath: '/convert', params, expectedPage: 'import', ids }
+      };
+    case 'privacy':
+      return {
+        ok: true,
+        nav: { target, hashPath: '/privacy', params, expectedPage: 'settings', ids }
+      };
     default:
       return { ok: false, message: '不支持的页面目标' };
   }
@@ -414,6 +484,7 @@ function canonicalRouteKey(raw: string): string {
     if (key === 'tab' || key === 'mode') value = value.toLowerCase();
     // `/reading` and `/reading?tab=daily` address the same default section.
     if (path === '/reading' && key === 'tab' && value === 'daily') continue;
+    if (path === '/notifications' && key === 'tab' && value === 'alerts') continue;
     if (path === '/search' && key === 'mode' && value === 'all') continue;
     entries.push([key, value]);
   }
