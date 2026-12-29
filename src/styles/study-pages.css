@@ -167,19 +167,6 @@
         color: var(--space-accent);
         box-shadow: 0 2px 6px #142a4414, 0 8px 20px -12px #142a442e;
       }
-      & .topbar .atlas-switch.atlas-switch {
-        height: 36px;
-        margin-bottom: 6px;
-        font-size: 12.5px;
-        color: var(--ink-2);
-        background: transparent;
-        border: 1px dashed color-mix(in srgb, var(--space-accent) 24%, transparent);
-      }
-      & .topbar .atlas-switch.atlas-switch:hover {
-        background: var(--space-wash);
-        border-color: transparent;
-        color: var(--space-accent);
-      }
       & .main-area :is(.page-title,.v-title) {
         font-size: clamp(28px,2.25vw,36px);
         line-height: 1.32;
@@ -969,19 +956,6 @@
         background: #ffffff1c;
         color: var(--space-accent);
         box-shadow: 0 2px 12px #00000044, inset 0 1px 0 #ffffff18;
-      }
-      & .topbar .atlas-switch.atlas-switch {
-        height: 36px;
-        margin-bottom: 6px;
-        font-size: 12.5px;
-        color: var(--ink-2);
-        background: transparent;
-        border: 1px dashed color-mix(in srgb, var(--space-accent) 28%, transparent);
-      }
-      & .topbar .atlas-switch.atlas-switch:hover {
-        background: var(--space-wash);
-        border-color: transparent;
-        color: var(--space-accent);
       }
       & .main-area .btn.btn-accent { background: #3b82c4; color: #f8fbff; }
       & .main-area .btn.btn-accent:hover:not(:disabled) { background: #4d95d8; color: #fff; }

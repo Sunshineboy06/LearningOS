@@ -71,7 +71,7 @@
   import DesktopTitlebar from './components/DesktopTitlebar.svelte';
   import HydrationBanner from './components/HydrationBanner.svelte';
   import { readOnboarding, resolveOnboardingOffer } from './components/onboarding/onboarding';
-  import { getUiSkin, isAtlasSkinAvailable, onUiSkinChanged, setUiSkin } from './components/skin';
+  import { getUiSkin, isAtlasSkinAvailable, onUiSkinChanged } from './components/skin';
   import { waitForAirIntroDone } from './components/airIntro';
   import { COMPANION_SHORTCUT_LABEL, isCompanionShortcut, openCompanion, toggleCompanion } from './components/companionHotkey';
 
@@ -1452,9 +1452,6 @@
       atlas = next === 'atlas';
     });
   });
-  function toggleAtlas() {
-    setUiSkin(atlas ? 'classic' : 'atlas');
-  }
   let activeUtilityNavKey = $derived(route.name === 'search' ? 'search' : '');
   let atlasSpace = $derived.by(() => {
     if (!atlas || compact || !activeSpacesNavKey) return undefined;
@@ -1959,16 +1956,6 @@
         </div>
       </nav>
       <div class="utilities" data-tour="global-utilities">
-        {#if import.meta.env.DEV}
-          <button
-            type="button"
-            class="destination atlas-switch"
-            title="切换学习空间风格（同步界面、启动画面与功能导览）"
-            onclick={toggleAtlas}
-          >
-            <Icon name="sync" size={17} />{atlas ? '切到晴空极简' : '切到画境书房'}
-          </button>
-        {/if}
         {#if showIceEntry}<IceEntry host={iceHost} />{/if}
         <a class="destination" href="#/ice-appearance" aria-label="Ice 形象" data-tour="global-ice" aria-current={route.name === 'ice-appearance' ? 'page' : undefined} onmouseenter={() => warm('ice-appearance', '#/ice-appearance')} onfocus={() => warm('ice-appearance', '#/ice-appearance')}>
           <Icon name="sparkles" size={18} /><span>Ice 形象</span>
