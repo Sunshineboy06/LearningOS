@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { atlasDialog } from '../../atlasDialog';
   import type { Snippet } from 'svelte';
   import Icon from '../../Icon.svelte';
 
@@ -30,7 +31,7 @@
   }}
 >
   <div
-    class="coach-modal-card"
+    class="coach-modal-card" use:atlasDialog={() => { if (!busy) onClose(); }}
     class:is-wide={wide}
     role="dialog"
     aria-modal="true"

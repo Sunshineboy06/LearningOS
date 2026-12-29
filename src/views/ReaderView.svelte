@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { iceCue } from '../iceVoiceEvents';
   import type { Feature } from '../components/HowTo.svelte';
   import Guide from '../components/Guide.svelte';
   import MissingOriginal from '../components/MissingOriginal.svelte';
@@ -16,11 +17,12 @@
     detectBilingualDirection,
     exportAlignedMarkdown,
     findFormRanges,
+    findLinkedAlignedArticle,
     getArticle,
     getArticleBlob,
     getArticlePages,
+    getArticleSummary,
     getSavedWord,
-    listArticles,
     listKnowledgePoints,
     logReading,
     lookup,
@@ -282,6 +284,8 @@
   let routeInitialPage = $state(false);
   let pdfJumpToken = $state(0);
   let pdfProgressSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  let pdfPageSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  let pendingPdfSavePage: number | null = null;
   let latestPdfProgress = 0;
   let progressRaf = 0;
   let fontSize = $state(loadFontSize());
@@ -1178,14 +1182,14 @@
           ? document.scrollingElement || document.documentElement
           : (e.target as Element | null);
       if (!el || !('scrollTop' in el)) return;
-      const top = (el as Element).scrollTop;
-      const prev = last.get(el) ?? 0;
-      last.set(el, top);
-      if (!progressRestored) return;
       const readingScroller =
         el === document.scrollingElement ||
         (el instanceof Element && el.classList.contains('pdf-viewport'));
       if (!readingScroller) return;
+      const top = (el as Element).scrollTop;
+      const prev = last.get(el) ?? 0;
+      last.set(el, top);
+      if (!progressRestored) return;
       if (Date.now() < programmaticScrollUntil) return;
       const delta = top - prev;
       if (top <= 4 && delta < 0) {
@@ -1193,6 +1197,7 @@
         return;
       }
       if (top > 24 && delta > 4) {
+        if (chromeDormant && (floatingFolded || autoCollapsedForEntry)) return;
         if (isChromeFocusProtected()) {
           chromeFocus = true;
           // A focused reveal dot already lives in the dormant state; keep it mounted instead of
@@ -1410,7 +1415,7 @@
 
   function resizeLeft(delta: number) {
     leftWidth = Math.min(LEFT_WIDTH_MAX, Math.max(LEFT_WIDTH_MIN, Math.round(leftWidth + delta)));
-    persistPanel('leftWidth', leftWidth);
+    if (!dragBackup) persistPanel('leftWidth', leftWidth);
   }
 
   let pendingWidth = $state<number | null>(null);
@@ -1445,7 +1450,7 @@
     const maxWidth = Math.max(BROWSER_WIDTH_MIN, workbenchWidth() - nav - chat - 320 - HANDLE_W);
     const signed = browserSide === 'left' ? delta : -delta;
     browserWidth = Math.min(maxWidth, Math.max(BROWSER_WIDTH_MIN, Math.round(browserWidth + signed)));
-    persistPanel('browserWidth', browserWidth);
+    if (!dragBackup) persistPanel('browserWidth', browserWidth);
   }
 
   function resizeBilingual(delta: number) {
@@ -1456,7 +1461,7 @@
       Math.max(BILINGUAL_RATIO_MIN, bilingualRatio - delta / (width > 0 ? width : 900))
     );
     bilingualRatio = Math.round(ratio * 1000) / 1000;
-    persistPanel('bilingualRatio', bilingualRatio);
+    if (!dragBackup) persistPanel('bilingualRatio', bilingualRatio);
   }
 
   function beginResize(target: 'left' | 'right' | 'bilingual' | 'browser') {
@@ -1501,12 +1506,14 @@
 
     // Dragging a preview/translation pane past ~80% of the workspace collapses it and hands the
     // space back to the main reading column.
-    if (backup.target === 'bilingual' && bilingualRatio >= BILINGUAL_COLLAPSE_AT) {
-      if (viewMode !== 'aligned' && viewMode !== 'markdown' && viewMode !== 'html') {
+    if (backup.target === 'left') {
+      persistPanel('leftWidth', leftWidth);
+    } else if (backup.target === 'bilingual') {
+      if (bilingualRatio >= BILINGUAL_COLLAPSE_AT && viewMode !== 'aligned' && viewMode !== 'markdown' && viewMode !== 'html') {
         bilingualOn = false;
         bilingualRatio = BILINGUAL_WIDTH_DEFAULT;
-        persistPanel('bilingualRatio', bilingualRatio);
       }
+      persistPanel('bilingualRatio', bilingualRatio);
     } else if (backup.target === 'right' && rightOpen) {
       const wbWidth = workbenchWidth();
       if (rightWidth <= RIGHT_WIDTH_COLLAPSE || (wbWidth > 0 && rightWidth / wbWidth >= BILINGUAL_COLLAPSE_AT)) {
@@ -1519,8 +1526,8 @@
       if (wbWidth > 0 && browserWidth / wbWidth >= BILINGUAL_COLLAPSE_AT) {
         setBrowserOpen(false);
         browserWidth = BROWSER_WIDTH_DEFAULT;
-        persistPanel('browserWidth', browserWidth);
       }
+      persistPanel('browserWidth', browserWidth);
     }
   }
 
@@ -2485,11 +2492,19 @@
     if (safe === currentPage) return;
     currentPage = safe;
     if (article) {
-      const inlineAligned = viewMode === 'aligned' && !article.sourceArticleId;
-      if (!inlineAligned) {
-        void updateArticleMeta(article.id, { lastPage: safe }).catch(() => {});
-      }
-      persistLocation(safe, articleScrollProgress);
+      pendingPdfSavePage = safe;
+      if (pdfPageSaveTimer) clearTimeout(pdfPageSaveTimer);
+      pdfPageSaveTimer = setTimeout(() => {
+        pdfPageSaveTimer = null;
+        const pageToSave = pendingPdfSavePage;
+        pendingPdfSavePage = null;
+        if (!article || pageToSave === null) return;
+        const inlineAligned = viewMode === 'aligned' && !article.sourceArticleId;
+        if (!inlineAligned) {
+          void updateArticleMeta(article.id, { lastPage: pageToSave }).catch(() => {});
+        }
+        persistLocation(pageToSave, articleScrollProgress);
+      }, 350);
     }
   }
 
@@ -2509,13 +2524,29 @@
   }
 
   function flushPdfProgress() {
-    if (!pdfProgressSaveTimer) return;
-    clearTimeout(pdfProgressSaveTimer);
-    pdfProgressSaveTimer = null;
-    if (article) {
-      void updateProgress(article.id, latestPdfProgress).catch(() => {});
-      persistLocation(currentPage, latestPdfProgress);
+    const hasProgress = Boolean(pdfProgressSaveTimer);
+    const hasPage = Boolean(pdfPageSaveTimer);
+    if (pdfProgressSaveTimer) {
+      clearTimeout(pdfProgressSaveTimer);
+      pdfProgressSaveTimer = null;
     }
+    if (pdfPageSaveTimer) {
+      clearTimeout(pdfPageSaveTimer);
+      pdfPageSaveTimer = null;
+    }
+    const pageToSave = pendingPdfSavePage;
+    pendingPdfSavePage = null;
+    if (!article || (!hasProgress && !hasPage)) return;
+    if (hasPage && pageToSave !== null) {
+      const inlineAligned = viewMode === 'aligned' && !article.sourceArticleId;
+      if (!inlineAligned) {
+        void updateArticleMeta(article.id, { lastPage: pageToSave }).catch(() => {});
+      }
+    }
+    if (hasProgress) {
+      void updateProgress(article.id, latestPdfProgress).catch(() => {});
+    }
+    persistLocation(pageToSave ?? currentPage, latestPdfProgress);
   }
 
   function updateReadingProgressFromWindow() {
@@ -2682,6 +2713,7 @@
     studyBusy = true;
     try {
       await updateArticleMeta(article.id, { studyStatus: next });
+      if (next === 'completed') iceCue('read_09');
       studyStatus = next;
       article.studyStatus = next;
     } catch {
@@ -2788,6 +2820,11 @@
       clearTimeout(pdfProgressSaveTimer);
       pdfProgressSaveTimer = null;
     }
+    if (pdfPageSaveTimer) {
+      clearTimeout(pdfPageSaveTimer);
+      pdfPageSaveTimer = null;
+    }
+    pendingPdfSavePage = null;
     textTouchStart = null;
     textWheelAccumX = 0;
     article = undefined;
@@ -2895,9 +2932,8 @@
       };
     }
 
-    void Promise.all([getArticle(id), listArticles()]).then(async ([loaded, summaries]) => {
+    void Promise.all([getArticle(id), getArticleSummary(id)]).then(async ([loaded, summary]) => {
       if (cancelled) return;
-      const summary = summaries.find(item => item.id === id);
       if (summary?.readability === 'missing-original') {
         needsOriginal = true;
         loading = false;
@@ -2944,13 +2980,13 @@
       mobileDrawer = openChatFromRoute && isNarrow ? 'chat' : 'none';
       article = loaded;
       loading = false;
+      if (loaded.kind === 'sample') iceCue('start_01');
       void updateArticleMeta(id, { lastOpenedAt: Date.now() }).catch(() => {});
       if (needsLinkedLookup) {
         // Adopt an existing aligned copy's pages onto the original so the inline
         // translation toggle works without opening the copy.
-        const linked = summaries.find(
-          (item) => item.sourceArticleId === id && (item.alignedPages?.length ?? 0) > 0
-        );
+        const linked = await findLinkedAlignedArticle(id).catch(() => undefined);
+        if (cancelled) return;
         if (linked?.alignedPages?.length) {
           const records = linked.alignedPages.map((record) => ({ ...record }));
           loaded.alignedPages = records;
@@ -3673,6 +3709,7 @@
     if (!text) return;
     const range = toolbarRange ?? cloneCurrentSelectionRange();
     pinMaterialSelection(text, toolbarContext, selectionPage, selectionBlockIndex);
+    iceCue('read_02', 'start_08');
     markQuoteRange(range);
     if (isNarrow) mobileDrawer = 'chat';
     else setRightOpen(true);
@@ -3693,6 +3730,7 @@
       const res = await translateText(text, context, controller.signal);
       if (translateAbort === controller) {
         translationResult = res;
+        iceCue('read_07');
       }
     } catch (err) {
       if (err instanceof AiError && err.code === 'aborted') return;
@@ -7126,6 +7164,7 @@
     blockIndex={selectionBlockIndex ?? undefined}
     {knowledgePoints}
     onCaptured={() => {
+      iceCue('read_06');
       closeToolbar();
       window.getSelection()?.removeAllRanges();
     }}

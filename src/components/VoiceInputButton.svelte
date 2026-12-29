@@ -2,6 +2,7 @@
   import { onDestroy, onMount } from 'svelte';
   import Icon from './Icon.svelte';
   import { voiceProofreadEnabled } from './dictation';
+  import { quietIce } from '../iceVoiceEvents';
   import { VOICE_SHORTCUT_ARIA, VOICE_SHORTCUT_LABEL } from './voiceShortcut';
 
   interface Props {
@@ -150,6 +151,7 @@
 
   async function releaseRecorder() {
     stopTickers();
+    quietIce('recording', false);
     try {
       processorNode?.disconnect();
       sourceNode?.disconnect();
@@ -225,6 +227,7 @@
       recordStartedAt = performance.now();
       elapsedMs = 0;
       phase = 'recording';
+      quietIce('recording', true);
       showNotice('正在录音，点击麦克风结束并转写。', 'info');
       tickTimer = setInterval(() => {
         elapsedMs = performance.now() - recordStartedAt;

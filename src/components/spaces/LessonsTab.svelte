@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { iceCue } from '../../iceVoiceEvents';
   import {
     createLesson,
     getCurrentLesson,
@@ -68,6 +69,7 @@
     error = '';
     try {
       const lesson = await createLesson({ spaceId, status: 'live' });
+      iceCue('course_06');
       onOpenLesson(lesson.id);
     } catch (e) {
       error = e instanceof Error ? e.message : '没能开始这一讲';
@@ -127,7 +129,7 @@
     <ul class="v-list" data-tour="space-lessons-list">
       {#each lessons as lesson (lesson.id)}
         <li>
-          <button type="button" class="v-row" onclick={() => onOpenLesson(lesson.id)}>
+          <button type="button" class="v-row" onclick={() => { iceCue('course_11'); onOpenLesson(lesson.id); }}>
             <span class="index" aria-hidden="true">{lesson.index}</span>
             <span class="v-row-main">
               <span class="v-row-title">{lesson.title}</span>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { revealAtlasEditor } from '../atlasDialog';
   import { onMount, untrack } from 'svelte';
   import {
     deleteArticle,
@@ -738,7 +739,7 @@
   </div>
 
   {#if creatingFolder}
-    <form class="folder-form" onsubmit={submitCreateFolder} aria-label="新建书架文件夹">
+    <form class="folder-form" use:revealAtlasEditor onsubmit={submitCreateFolder} aria-label="新建书架文件夹">
       <label class="sr-only" for="reading-shelf-folder-name">文件夹名称</label>
       <input
         id="reading-shelf-folder-name"

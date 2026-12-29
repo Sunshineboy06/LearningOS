@@ -22,6 +22,7 @@
     stopSpeaking,
     updateEnglishCoachTaskConfig,
     type EnglishCoachDraft,
+    type EnglishCoachDraftGradeOptions,
     type EnglishCoachDraftGradeResult,
     type EnglishCoachLevel,
     type EnglishCoachMode,
@@ -141,6 +142,45 @@
   let expressionError = $state('');
   let expressionNotice = $state('');
 
+  function looksChineseMaterial(mat: EnglishCoachSessionDetail['material'], text: string): boolean {
+    if (!mat) return false;
+    if (mat.language === 'zh') return true;
+    const cjk = (text.match(/[\u4e00-\u9fff]/g) ?? []).length;
+    if (cjk < 4) return false;
+    const latin = (text.match(/[A-Za-z]/g) ?? []).length;
+    return cjk * 2 >= latin;
+  }
+
+  function defaultTargetSource(
+    currentMode: 'translation' | 'writing',
+    mat: EnglishCoachSessionDetail['material'],
+    text: string
+  ): 'prompt' | 'material' {
+    if (currentMode === 'translation' && mat && text.trim() && looksChineseMaterial(mat, text)) {
+      return 'material';
+    }
+    return 'prompt';
+  }
+
+  let hasMaterialText = $derived(Boolean(material && blocks.length > 0 && materialText.trim()));
+  let materialIsChinese = $derived(looksChineseMaterial(material, materialText));
+  let targetSource = $state<'prompt' | 'material'>(
+    untrack(() => defaultTargetSource(mode, detail.material, (detail.material?.blocks ?? []).map((b) => b.text).join('\n\n')))
+  );
+  let activeTarget = $derived<'prompt' | 'material'>(
+    targetSource === 'material' && hasMaterialText ? 'material' : 'prompt'
+  );
+  let activeTargetSummary = $derived.by(() => {
+    if (activeTarget === 'material' && material) {
+      return material.title?.trim() || '当前素材';
+    }
+    if (prompt) {
+      return prompt.title?.trim() || (mode === 'translation' ? '当前翻译题' : '当前题目');
+    }
+    return '';
+  });
+  let lastTargetKey = untrack(() => `${mode}:${detail.material?.id ?? ''}`);
+
   let topIssues = $derived.by(() => {
     if (!errorProfile) return [];
     return (Object.entries(errorProfile.byKind) as [WritingIssueKind, number][])
@@ -176,6 +216,13 @@
     if (currentTask === lastSyncedTask) return;
     lastSyncedTask = currentTask;
     latestAttemptId = detail.activeTask?.lastWritingAttemptId;
+  });
+
+  $effect(() => {
+    const key = `${mode}:${materialId ?? ''}`;
+    if (key === lastTargetKey) return;
+    lastTargetKey = key;
+    targetSource = defaultTargetSource(mode, material, materialText);
   });
 
   $effect(() => {
@@ -239,8 +286,21 @@
     }
   }
 
+  function usePromptTarget() {
+    targetSource = 'prompt';
+    if (!prompt && !promptLoading) {
+      void loadPrompt(promptKind, currentPromptLevel());
+    }
+  }
+
+  function useMaterialTarget() {
+    if (!hasMaterialText) return;
+    targetSource = 'material';
+  }
+
   async function nextPrompt() {
     if (promptLoading) return;
+    targetSource = 'prompt';
     const kind = promptKind;
     const levelForApi = currentPromptLevel();
     const seq = ++promptSeq;
@@ -259,6 +319,7 @@
 
   async function promptFromArticle() {
     if (promptLoading || !promptArticles[0]) return;
+    targetSource = 'prompt';
     const kind = promptKind;
     const levelForApi = currentPromptLevel();
     const seq = ++promptSeq;
@@ -277,6 +338,7 @@
 
   async function promptFromAi() {
     if (promptLoading) return;
+    targetSource = 'prompt';
     const kind = promptKind;
     const levelForApi = currentPromptLevel();
     const seq = ++promptSeq;
@@ -746,6 +808,36 @@
     return true;
   }
 
+  function buildGradeTargetOptions(): Pick<EnglishCoachDraftGradeOptions, 'prompt' | 'source' | 'reference'> {
+    if (activeTarget === 'material' && hasMaterialText) {
+      const trimmed = materialText.trim();
+      if (mode === 'translation') {
+        return {
+          prompt: material?.title?.trim() || '翻译练习',
+          source: trimmed
+        };
+      }
+      return {
+        prompt: material?.title?.trim()
+          ? `${material.title.trim()}\n${trimmed.slice(0, 1200)}`
+          : trimmed.slice(0, 1200)
+      };
+    }
+    if (prompt) {
+      if (mode === 'translation') {
+        return {
+          prompt: prompt.title?.trim() || '翻译练习',
+          source: prompt.body.trim(),
+          ...(prompt.reference?.trim() ? { reference: prompt.reference.trim() } : {})
+        };
+      }
+      return {
+        prompt: prompt.title?.trim() ? `${prompt.title.trim()}\n${prompt.body.trim()}` : prompt.body.trim()
+      };
+    }
+    return {};
+  }
+
   async function submitGrade(hintOnly = false) {
     if (grading) return;
     if (!content.trim()) {
@@ -769,7 +861,11 @@
         gradeError = '草稿尚未保存成功，请先处理保存失败再提交批改。';
         return;
       }
-      const result = await gradeEnglishCoachDraft(sessionId, { level, hintOnly });
+      const result = await gradeEnglishCoachDraft(sessionId, {
+        level,
+        hintOnly,
+        ...buildGradeTargetOptions()
+      });
       if (destroyed) return;
       const stillSameCurrent =
         detail.session.id === originSessionId &&
@@ -883,51 +979,65 @@
 
   {#if levelError}<p class="alert alert-error" role="alert">{levelError}</p>{/if}
 
-  <section class="prompt-card" aria-label="当前题目" data-tour="english-draft-prompt">
-    <div class="prompt-head">
-      <span class="prompt-label">{mode === 'writing' ? '当前题目' : '当前翻译题'}</span>
-      {#if prompt}
-        <span class="prompt-source">
-          {prompt.source === 'article'
-            ? `来自读过的文章${prompt.articleTitle ? ` · ${prompt.articleTitle}` : ''}`
-            : prompt.source === 'ai'
-              ? 'AI 出题'
-              : '题库'}
+  {#if activeTarget === 'prompt'}
+    <section class="prompt-card is-active-target" aria-label="当前题目" data-tour="english-draft-prompt">
+      <div class="prompt-head">
+        <span class="prompt-head-main">
+          <span class="prompt-label">{mode === 'writing' ? '当前题目' : '当前翻译题'}</span>
+          <span class="target-badge">本次作答目标</span>
         </span>
+        {#if prompt}
+          <span class="prompt-source">
+            {prompt.source === 'article'
+              ? `来自读过的文章${prompt.articleTitle ? ` · ${prompt.articleTitle}` : ''}`
+              : prompt.source === 'ai'
+                ? 'AI 出题'
+                : '题库'}
+          </span>
+        {/if}
+      </div>
+      {#if promptLoading}
+        <p class="work-hint" role="status">正在准备题目…</p>
+      {:else if promptError}
+        <p class="alert alert-error" role="alert">{promptError}</p>
+      {:else if prompt}
+        {#if prompt.title}<strong class="prompt-title">{prompt.title}</strong>{/if}
+        <p class="prompt-body" lang={mode === 'translation' ? 'zh' : 'en'}>{prompt.body}</p>
+        {#if prompt.targetWords && prompt.targetWords.length > 0}
+          <div class="prompt-words">
+            <span class="v-hint">试着用上</span>
+            {#each prompt.targetWords as word (word)}<span class="prompt-word" lang="en">{word}</span>{/each}
+          </div>
+        {/if}
+      {:else}
+        <p class="work-hint">还没有题目，点「换一题」从题库取一题。</p>
       {/if}
-    </div>
-    {#if promptLoading}
-      <p class="work-hint" role="status">正在准备题目…</p>
-    {:else if promptError}
-      <p class="alert alert-error" role="alert">{promptError}</p>
-    {:else if prompt}
-      {#if prompt.title}<strong class="prompt-title">{prompt.title}</strong>{/if}
-      <p class="prompt-body" lang={mode === 'translation' ? 'zh' : 'en'}>{prompt.body}</p>
-      {#if prompt.targetWords && prompt.targetWords.length > 0}
-        <div class="prompt-words">
-          <span class="v-hint">试着用上</span>
-          {#each prompt.targetWords as word (word)}<span class="prompt-word" lang="en">{word}</span>{/each}
-        </div>
-      {/if}
-    {:else}
-      <p class="work-hint">还没有题目，点「换一题」从题库取一题。</p>
-    {/if}
-    <div class="prompt-actions">
-      <button type="button" class="btn btn-sm" disabled={promptLoading} onclick={() => void nextPrompt()}>
-        <Icon name="rotate" size={14} />换一题
-      </button>
-      {#if promptArticles.length > 0}
-        <button type="button" class="btn btn-sm" disabled={promptLoading} onclick={() => void promptFromArticle()}>
-          <Icon name="library" size={14} />按读过的文章出题
+      <div class="prompt-actions">
+        <button type="button" class="btn btn-sm" disabled={promptLoading} onclick={() => void nextPrompt()}>
+          <Icon name="rotate" size={14} />换一题
         </button>
-      {/if}
-      {#if aiReady()}
-        <button type="button" class="btn btn-sm" disabled={promptLoading} onclick={() => void promptFromAi()}>
-          <Icon name="sparkles" size={14} />AI 出题
+        {#if promptArticles.length > 0}
+          <button type="button" class="btn btn-sm" disabled={promptLoading} onclick={() => void promptFromArticle()}>
+            <Icon name="library" size={14} />按读过的文章出题
+          </button>
+        {/if}
+        {#if aiReady()}
+          <button type="button" class="btn btn-sm" disabled={promptLoading} onclick={() => void promptFromAi()}>
+            <Icon name="sparkles" size={14} />AI 出题
+          </button>
+        {/if}
+      </div>
+    </section>
+  {:else}
+    <section class="prompt-card is-standby" aria-label="作答方式切换" data-tour="english-draft-prompt">
+      <div class="prompt-standby-row">
+        <span class="work-hint">当前按素材作答，未使用题库题。提交批改时会直接对照下方素材。</span>
+        <button type="button" class="btn btn-sm" onclick={usePromptTarget}>
+          <Icon name="rotate" size={14} />改用题库出题
         </button>
-      {/if}
-    </div>
-  </section>
+      </div>
+    </section>
+  {/if}
 
   {#if errorProfile}
     <section class="error-profile" aria-label="错因画像" data-tour="english-draft-profile">
@@ -967,14 +1077,32 @@
   {/if}
 
   {#if material && blocks.length > 0}
-    <div class="material-passage" aria-label="当前素材文本">
-      <span class="passage-label">当前素材</span>
+    <div
+      class="material-passage"
+      class:is-active-target={activeTarget === 'material'}
+      aria-label={activeTarget === 'material' ? '当前素材（本次作答目标）' : '参考素材文本'}
+    >
+      <div class="passage-head">
+        <span class="passage-head-main">
+          <span class="passage-label">{activeTarget === 'material' ? '当前素材' : '参考素材'}</span>
+          {#if activeTarget === 'material'}
+            <span class="target-badge">本次作答目标</span>
+          {:else}
+            <span class="passage-role-hint">仅作参考 / 朗读，本次按上方题目作答</span>
+          {/if}
+        </span>
+        {#if activeTarget === 'prompt'}
+          <button type="button" class="btn btn-sm" onclick={useMaterialTarget}>
+            {mode === 'translation' ? '改按此素材翻译' : '改按此素材写作'}
+          </button>
+        {/if}
+      </div>
       {#each blocks as block, index (index)}
         {#if block.text.trim()}
           <p
             class="passage-block"
             class:is-heading={block.type === 'h1' || block.type === 'h2' || block.type === 'h3'}
-            lang="en"
+            lang={materialIsChinese ? 'zh' : 'en'}
           >{block.text}</p>
         {/if}
       {/each}
@@ -1000,7 +1128,12 @@
 
   <div class="draft-area">
     <div class="draft-meta">
-      <label for={`coach-draft-${mode}`}>{mode === 'writing' ? '我的作文' : '我的译文'}</label>
+      <span class="draft-meta-main">
+        <label for={`coach-draft-${mode}`}>{mode === 'writing' ? '我的作文' : '我的译文'}</label>
+        {#if activeTargetSummary}
+          <span class="draft-target-note">当前按：{activeTargetSummary}</span>
+        {/if}
+      </span>
       <span class="draft-status">
         <span class="word-count">{wordCount} 词</span>
         <span class="save-status" role="status" aria-live="polite">{saveLabel}</span>
@@ -1282,6 +1415,58 @@
     border-radius: 12px;
     max-height: 240px;
     overflow-y: auto;
+  }
+
+  .material-passage.is-active-target,
+  .prompt-card.is-active-target {
+    border-color: color-mix(in srgb, var(--green-700) 36%, var(--rule));
+  }
+
+  .passage-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .passage-head-main,
+  .prompt-head-main,
+  .draft-meta-main {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .target-badge {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 1px 8px;
+    border-radius: 99px;
+    background: var(--green-wash);
+    color: var(--green-800);
+    white-space: nowrap;
+  }
+
+  .passage-role-hint,
+  .draft-target-note {
+    font-size: 12px;
+    color: var(--ink-3);
+    overflow-wrap: anywhere;
+  }
+
+  .prompt-card.is-standby {
+    padding: 10px 14px;
+  }
+
+  .prompt-standby-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
   }
 
   .passage-label {

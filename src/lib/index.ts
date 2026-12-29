@@ -307,7 +307,7 @@ export { listExamPlansForSpace, previewSpaceExamMigration, migrateSpaceExamDates
 export { classifyMaterial } from './material-role';
 export { listDictionaryWords } from './words';
 export { classifyInquiryKind, isUtilityPrompt } from './inquiry-kind';
-export { getArticleReadability } from './articles';
+export { getArticleReadability, getArticleSummary, findLinkedAlignedArticle } from './articles';
 
 // Articles: the library ("书架") & paginated material assets.
 export {

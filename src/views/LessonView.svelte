@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { iceCue } from '../iceVoiceEvents';
   import MissingOriginal from '../components/MissingOriginal.svelte';
   import Guide from '../components/Guide.svelte';
   import type { Feature } from '../components/tour/tours';
@@ -495,12 +496,14 @@
     if (!lesson) return;
     const text = markText.trim() || MARK_KINDS.find((k) => k.id === markKind)!.label;
     await createLessonMark({ lessonId: lesson.id, kind: markKind, text });
+    if (markKind === 'confused') iceCue('course_12');
     markText = '';
   }
 
   async function endLive() {
     if (!lesson) return;
     await updateLesson(lesson.id, { status: 'pending' });
+    iceCue('course_07');
     pane = 'assets';
   }
 
@@ -517,6 +520,8 @@
     error = '';
     try {
       const result = await addLessonAssets(lesson.id, files);
+      if (result.added.length) iceCue('course_01');
+      else if (result.duplicates.length) iceCue('course_13');
       const parts = [];
       if (result.added.length) parts.push(`收下 ${result.added.length} 份`);
       if (result.duplicates.length) parts.push(`${result.duplicates.length} 份之前已经传过，没有重复保存`);
@@ -543,7 +548,9 @@
     processing = { ...processing, [asset.id]: true };
     error = '';
     try {
+      iceCue('course_02');
       await processLessonAsset(asset.id);
+      iceCue('course_03');
     } catch (e) {
       error = e instanceof Error ? e.message : '识别失败';
     } finally {
@@ -607,6 +614,7 @@
           if (!controller.signal.aborted) transcribing = { ...transcribing, [audio.id]: p };
         }
       });
+      if (!controller.signal.aborted) iceCue('course_08');
     } catch (e) {
       if (!controller.signal.aborted) error = e instanceof Error ? e.message : '转写失败，请重试。';
     } finally {
@@ -686,6 +694,7 @@
         signal: controller.signal,
         onDelta: (_d, full) => (draft = full)
       });
+      if (draft && !controller.signal.aborted) iceCue('course_04','course_10');
     } catch (e) {
       if (!controller.signal.aborted) error = e instanceof Error ? e.message : '整理失败';
     } finally {
@@ -703,6 +712,7 @@
   async function saveNotes() {
     if (!lesson) return;
     await confirmLessonNotes(lesson.id, notesText);
+    iceCue('course_09');
     editingNotes = false;
     flash('笔记已保存');
   }

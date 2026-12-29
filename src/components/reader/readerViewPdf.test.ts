@@ -349,4 +349,92 @@ describe('ReaderView PDF integration', () => {
     flushSync();
     expect(document.querySelector('.pdf-exercises-sheet')).toBeNull();
   });
+
+  it('opens a PDF without scanning other library articles via db.articles.bulkGet', async () => {
+    const others = await Promise.all(
+      Array.from({ length: 4 }, (_, i) =>
+        createArticle({
+          title: `其他资料 ${i + 1}`,
+          kind: 'text',
+          blocks: [{ type: 'p', text: `Unrelated article body ${i + 1}` }]
+        })
+      )
+    );
+    const target = await makePdfArticle();
+    const bulkGetSpy = vi.spyOn(db.articles, 'bulkGet');
+    try {
+      app = mount(ReaderView, {
+        target: document.body,
+        props: {
+          articleId: target.id,
+          onBack: vi.fn(),
+          onGoSettings: vi.fn()
+        }
+      });
+      flushSync();
+      await vi.waitFor(() => expect(document.querySelector('.pdf-page-slot')).not.toBeNull(), {
+        timeout: 8000
+      });
+
+      const fetchedIds = bulkGetSpy.mock.calls.flatMap((call) => (call[0] as string[]) ?? []);
+      for (const other of others) {
+        expect(fetchedIds).not.toContain(other.id);
+      }
+    } finally {
+      bulkGetSpy.mockRestore();
+    }
+  });
+
+  it('short-circuits dormant chrome scroll checks on continued downward PDF scrolling and still wakes at top', async () => {
+    const article = await makePdfArticle();
+    app = mount(ReaderView, {
+      target: document.body,
+      props: {
+        articleId: article.id,
+        onBack: vi.fn(),
+        onGoSettings: vi.fn()
+      }
+    });
+    flushSync();
+    await vi.waitFor(() => expect(document.querySelector('.pdf-page-slot')).not.toBeNull(), {
+      timeout: 8000
+    });
+    await vi.waitFor(() => expect(localStorage.getItem('lo.lastLearningLocation')).not.toBeNull(), {
+      timeout: 4000
+    });
+    // Wait for any programmatic scroll guard window (260ms) to expire.
+    await new Promise((r) => setTimeout(r, 320));
+
+    const viewport = document.querySelector<HTMLElement>('.pdf-viewport')!;
+    viewport.scrollTop = 200;
+    viewport.dispatchEvent(new Event('scroll', { bubbles: true }));
+    flushSync();
+    await vi.waitFor(() => expect(document.querySelector('.reader-page.chrome-dormant')).not.toBeNull(), {
+      timeout: 2000
+    });
+
+    // Put focus on a non-chrome element; continued downward scrolling while already dormant must not
+    // re-run the multi-selector focus protection queries.
+    const probe = document.createElement('button');
+    document.body.appendChild(probe);
+    probe.focus();
+    const closestSpy = vi.spyOn(probe, 'closest');
+    try {
+      viewport.scrollTop = 450;
+      viewport.dispatchEvent(new Event('scroll', { bubbles: true }));
+      viewport.scrollTop = 700;
+      viewport.dispatchEvent(new Event('scroll', { bubbles: true }));
+      flushSync();
+      expect(closestSpy).not.toHaveBeenCalled();
+
+      // Scrolling back to the top still wakes the chrome.
+      viewport.scrollTop = 0;
+      viewport.dispatchEvent(new Event('scroll', { bubbles: true }));
+      flushSync();
+      expect(document.querySelector('.reader-page.chrome-dormant')).toBeNull();
+    } finally {
+      closestSpy.mockRestore();
+      probe.remove();
+    }
+  });
 });

@@ -164,9 +164,8 @@
         var photo = 'images/air-sky-day.jpg';
         var useAtlas = false;
         try {
-          var isDevPort = location.port === '5373';
           var atlasPref = localStorage.getItem('learningos.dev.atlas');
-          if (isDevPort && atlasPref !== 'off') {
+          if (atlasPref !== 'off') {
             useAtlas = true;
             el.dataset.atlasSplash = '1';
             photo = 'images/atlas-today.webp';

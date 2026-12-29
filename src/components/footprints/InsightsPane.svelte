@@ -15,6 +15,7 @@
     type StudySpace
   } from '../../lib';
   import { aiReady } from '../aiReady';
+  import { iceCue } from '../../iceVoiceEvents';
   import Icon from '../Icon.svelte';
   import { GAP_LABELS, shortDate } from './labels';
 
@@ -52,6 +53,7 @@
   $effect(() => {
     void spaceFilter;
     void refresh();
+    iceCue('trace_05');
     const a = onInsightsChanged(() => void refresh());
     const b = onInquiriesChanged(() => void refresh());
     return () => {

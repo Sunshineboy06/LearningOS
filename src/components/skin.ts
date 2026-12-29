@@ -40,7 +40,7 @@ export const UI_SKIN_OPTIONS: UiSkinOption[] = [
 ];
 
 export function isAtlasSkinAvailable(): boolean {
-  return import.meta.env.DEV;
+  return true;
 }
 
 /**

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { revealAtlasEditor } from '../atlasDialog';
   import { tick } from 'svelte';
   import Icon from '../Icon.svelte';
   import TextShimmer from '../motion/TextShimmer.svelte';
@@ -1495,7 +1496,7 @@
 
     {#if adding}
       <form
-        class="add-card"
+        class="add-card" use:revealAtlasEditor
         onsubmit={(event) => {
           event.preventDefault();
           void submitCreate();

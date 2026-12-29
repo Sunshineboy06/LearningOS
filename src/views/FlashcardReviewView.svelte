@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { iceCue } from '../iceVoiceEvents';
   import { onDestroy } from 'svelte';
   import StudyArt from '../components/StudyArt.svelte';
   import Icon from '../components/Icon.svelte';
@@ -61,6 +62,12 @@
 
   let current = $derived(queue[0] ?? null);
   let intervals = $derived(current ? previewFlashcardIntervals(current) : null);
+
+  function revealCard() {
+    if (revealed) return;
+    revealed = true;
+    if (current && (current.srs.lapses > 0 || current.srs.reps > 2)) iceCue('review_06');
+  }
 
   $effect(() => {
     void spaceId;
@@ -158,7 +165,12 @@
       revealed = false;
       cardKey += 1;
       onReviewed();
-      if (queue.length === 0) await refreshAfterFinish();
+      if (queue.length === 0) {
+        await refreshAfterFinish();
+        iceCue('review_07');
+      } else if (rating === 1) iceCue('review_04');
+      else if (rating >= 3) iceCue('review_05');
+      else iceCue('review_02');
     } catch (err) {
       error = err instanceof Error ? err.message : '记录复习结果失败，请重试。';
     } finally {
@@ -175,7 +187,7 @@
     }
     if (e.code === 'Space' && !revealed) {
       e.preventDefault();
-      revealed = true;
+      revealCard();
       return;
     }
     if (revealed && (e.key === '1' || e.key === '2' || e.key === '3' || e.key === '4')) {
@@ -282,7 +294,7 @@
             <button
               type="button"
               class="btn btn-primary reveal-btn"
-              onclick={() => (revealed = true)}
+              onclick={revealCard}
             >
               <Icon name="eye" size={16} />
               翻到背面 <span class="key-hint">Space</span>

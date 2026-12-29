@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { revealAtlasEditor } from '../atlasDialog';
   import { nearest } from './examDates';
   import { listExamPlansForSpace, onExamPlansChanged } from '../../lib';
   import {
@@ -495,7 +496,7 @@
 
   <!-- 手动新建任务表单 -->
   {#if showCreateForm}
-    <form class="create-card tile-card" onsubmit={handleCreateTask}>
+    <form class="create-card tile-card" use:revealAtlasEditor onsubmit={handleCreateTask}>
       <h3 class="card-subtitle">新建学习任务</h3>
       <div class="form-grid">
         <div class="form-field is-wide">

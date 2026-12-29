@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { iceCue } from '../iceVoiceEvents';
   import { onMount } from 'svelte';
   import { perform } from '../components/ice/desk/wardrobeMotion';
   import { isDesktopShell } from '../lib';
@@ -47,6 +48,7 @@
   let skinSaveFailed = $state(false);
 
   onMount(() => {
+    iceCue('intro_06');
     const stopWatching = watchSkin(() => {
       prefs = preferences();
     });
@@ -149,12 +151,20 @@
 
   let performanceSkin = $state<Choice | null>(null);
 
+  import { isIceVoiceMuted, setIceVoiceMuted, speakIceClip } from '../components/ice/iceVoice';
+  let muted = $state(isIceVoiceMuted());
+  const looks: Record<Choice, string> = {
+    cloud: 'look_01', bear: 'look_02', penguin: 'look_03', sakura: 'look_04', space: 'look_05'
+  };
   function handleSelectSkin(id: Choice) {
+    const unchanged = id === prefs.choice;
     if (id !== prefs.choice) {
       performanceSkin = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ? null : id;
     }
     skinSaveFailed = !chooseSkin(id);
     if (skinSaveFailed) performanceSkin = null;
+    else if (unchanged) iceCue('look_06', 'intro_08');
+    else iceCue(looks[id], 'look_07', 'intro_07');
   }
 </script>
 
@@ -164,6 +174,12 @@
       <div class="topline-copy">
         <h1><span class="ice-cube" aria-hidden="true"></span>Ice 形象 <Guide id="iceAppearance" /></h1>
         <p class="topline-sub">挑选陪你学习的桌面装扮，支持无级缩放与随手收放</p>
+      </div>
+      <div class="voice-controls">
+        <button class="btn btn-sm" type="button" disabled={muted} onclick={() => speakIceClip('look_08')}>试听</button>
+        <GlassSwitch size="sm" label="Ice 语音" checked={!muted}
+          onchange={(next) => { muted = setIceVoiceMuted(!next); if (next) iceCue('intro_03'); }} />
+        <span>Ice 语音</span>
       </div>
       <div class="desk-state" class:is-live={desktopApp && visible} data-ice-visibility-toggle data-tour="ice-visibility">
         <span class="desk-dot" aria-hidden="true"></span>
@@ -285,6 +301,7 @@
   .topline { margin-bottom: 20px; }
   .topline-copy { display: flex; flex-direction: column; gap: 4px; }
   .topline-sub { font-size: 13.5px; color: var(--ink-2); }
+  .voice-controls { display: flex; align-items: center; gap: 8px; font-size: 13px; }
   h1, .desk-state { display: flex; align-items: center; gap: 13px; }
   .desk-dot {
     width: 7px;

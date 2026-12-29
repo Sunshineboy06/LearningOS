@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { atlasDialog } from '../atlasDialog';
   import { onDestroy, untrack } from 'svelte';
   import {
     AiError,
@@ -281,7 +282,7 @@
     ></button>
 
     <div
-      class="acm-dialog"
+      class="acm-dialog" use:atlasDialog={handleSafeClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="aligned-copy-modal-title"

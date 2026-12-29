@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { aiConfigured, onProvidersChanged } from '../../lib';
+  import { iceCue } from '../../iceVoiceEvents';
   import AiSetup from '../settings/AiSetup.svelte';
 
   let { onClose }: { onClose: () => void } = $props();
@@ -8,6 +9,7 @@
   let ready = $state(aiConfigured());
   onMount(() => {
     dialog.showModal();
+    if (!ready) iceCue('start_09');
     const unsubscribe = onProvidersChanged(() => { ready = aiConfigured(); });
     return () => {
       unsubscribe();
@@ -21,7 +23,7 @@
   <p>{ready ? '返回原页后就可以试着提问了。' : '连接后可以提问和出题。暂时跳过也能继续学习。'}</p>
   <AiSetup onSaved={() => { ready = aiConfigured(); }} />
   <footer>
-    <button type="button" class="btn" class:btn-primary={ready} onclick={() => dialog.close()}>
+    <button type="button" class="btn" class:btn-primary={ready} onclick={() => { if (!ready) iceCue('start_10'); dialog.close(); }}>
       {ready ? '继续学习' : '暂时不用'}
     </button>
   </footer>

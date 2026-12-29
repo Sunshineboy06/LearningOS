@@ -3,7 +3,6 @@
 // All primitives respect prefers-reduced-motion and use design tokens only.
 
 export { default as TextShimmer } from './TextShimmer.svelte';
-export { default as ShinyText } from './ShinyText.svelte';
 export { default as BlurText } from './BlurText.svelte';
 export { default as CountUp } from './CountUp.svelte';
 export { default as SlidingNumber } from './SlidingNumber.svelte';
@@ -15,7 +14,6 @@ export {
   scrollToProgress
 } from './ScrollProgress.svelte';
 export { default as AnimatedList } from './AnimatedList.svelte';
-export { default as BorderTrail } from './BorderTrail.svelte';
 export { default as TransitionPanel } from './TransitionPanel.svelte';
 export { default as AnimatedBackground } from './AnimatedBackground.svelte';
 export { default as Tilt } from './Tilt.svelte';

@@ -73,6 +73,28 @@ export async function getArticleReadability(id: string): Promise<import('./types
   return (await (await import('./article-facts')).describe([summary]))[0].readability;
 }
 
+export async function getArticleSummary(id: string): Promise<ArticleSummary | undefined> {
+  const summary = await db.articleSummaries.get(id);
+  if (!summary || summary.deletedAt !== undefined) return undefined;
+  return (await (await import('./article-facts')).describe([summary]))[0];
+}
+
+export async function findLinkedAlignedArticle(sourceArticleId: string): Promise<ArticleSummary | undefined> {
+  if (!sourceArticleId) return undefined;
+  let found: ArticleSummary | undefined;
+  await db.articleSummaries.each((row) => {
+    if (
+      !found &&
+      row.deletedAt === undefined &&
+      row.sourceArticleId === sourceArticleId &&
+      (row.alignedPages?.length ?? 0) > 0
+    ) {
+      found = row;
+    }
+  });
+  return found;
+}
+
 export async function getArticle(id: string): Promise<Article | undefined> {
   // Sequential reads avoid keeping overlapping Dexie read transactions open during parallel tool calls.
   const content = await db.articles.get(id);

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { iceCue } from '../iceVoiceEvents';
   import { untrack } from 'svelte';
   import {
     AiError,
@@ -427,6 +428,7 @@
           }
         );
         onSavedChange(true);
+        iceCue('read_04');
         savePulse = true;
         setTimeout(() => (savePulse = false), 260);
       }

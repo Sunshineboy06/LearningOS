@@ -1,3 +1,5 @@
+import { greetTurn, replyCue, toolCue } from './ice/voiceCue';
+import { iceCue } from '../iceVoiceEvents';
 import { resolveTierProvider } from './model-tiers';
 import { contextCompressThreshold, modelContextWindow } from './model-context';
 export { contextCompressThreshold, modelContextWindow } from './model-context';
@@ -1580,12 +1582,15 @@ async function runChatTurn(
     else if (reusedUserChanged) await db.chatMessages.put(userMessage);
     if (params.recordInquiry !== false) {
       const existingInquiry = await db.inquiries.where('messageId').equals(userMessage.id).first();
-      if (!existingInquiry) await createInquiry({
-        text: content, source: lessonId ? 'lesson' : articleId ? 'reader' : 'chat',
-        articleId, spaceId, page, lessonId, examPlanId, sessionId: userMessage.sessionId,
-        messageId: userMessage.id, thinkingMode,
-        ...(excerpt ? { excerpt } : {})
-      });
+      if (!existingInquiry) {
+        await createInquiry({
+          text: content, source: lessonId ? 'lesson' : articleId ? 'reader' : 'chat',
+          articleId, spaceId, page, lessonId, examPlanId, sessionId: userMessage.sessionId,
+          messageId: userMessage.id, thinkingMode,
+          ...(excerpt ? { excerpt } : {})
+        });
+        iceCue('trace_08');
+      }
     }
     await db.chatSessions.put(updatedSession);
   }));
@@ -1894,6 +1899,8 @@ async function runChatTurn(
     const scope = params.ice.allowedSpaceIds;
     const outlineCourses = pool && plan && !plan.deletedAt ? await db.spaces.bulkGet(plan.spaceIds) : [];
     let streamed = '';
+    greetTurn(content);
+    const voiceStarted = Date.now();
     const out = await runBoundIceTurn({
       content, sessionId: session.id, signal: params.signal, ui: params.ice.ui, webExcerpt: params.ice.webExcerpt,
       context: pageContext, allowedSpaceIds: scope,
@@ -1905,6 +1912,8 @@ async function runChatTurn(
           streamed = event.text;
           trackDelta('', streamed);
         } else if (event.type === 'step') {
+          const { name, status, result, args } = event.step;
+          if (status !== 'running' || Date.now() - voiceStarted > 2500) iceCue(...toolCue(name, status, result, args));
           iceStepMap.set(event.step.id, event.step);
           if (event.step.status === 'running') schedulePartialSave();
           else flushIceProgress();
@@ -1917,6 +1926,7 @@ async function runChatTurn(
             });
           }
         } else if (event.type === 'thinking') {
+          if (!iceThinkingCount && Date.now() - voiceStarted > 2500) iceCue('chat_05','chat_06');
           iceThinkingCount += 1;
           schedulePartialSave();
         }
@@ -1933,6 +1943,11 @@ async function runChatTurn(
         signal: params.signal, turnKey, onTaskProgress: params.onTaskProgress
       } : undefined
     });
+    if (params.signal?.aborted) iceCue('chat_14');
+    else if (out.ok) replyCue(out.content);
+    else if (out.error?.code === 'timeout') iceCue('safe_11');
+    else if (out.error?.code === 'network' || out.error?.code === 'network_error') iceCue('safe_07');
+    else iceCue(out.error?.recoverable ? 'safe_06' : 'safe_05');
     if (!out.ok || params.signal?.aborted) {
       try {
         const resume = iceResumeApi ?? await import('./ice/resume');

@@ -13,6 +13,7 @@
     type PdfExportResult
   } from '../../lib';
   import Icon from '../Icon.svelte';
+  import { iceCue } from '../../iceVoiceEvents';
   import SafeMarkdown from '../SafeMarkdown.svelte';
   import HtmlReader from '../reader/HtmlReader.svelte';
   import { localSaveNotice, mimeForFileName, saveWorkspaceFileAs } from './save-local';
@@ -95,6 +96,7 @@
   }
 
   onMount(() => {
+    iceCue('file_04');
     void load(true);
     if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
       void getDataBackendStatus()

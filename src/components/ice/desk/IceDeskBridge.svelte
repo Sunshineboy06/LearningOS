@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { iceCue, approvalCue } from '../../../iceVoiceEvents';
   // Main-window owner of Ice desk conversations. Pet and panel windows only receive snapshots
   // and send intents; every chat turn, approval and abort stays inside the main window.
   import { onMount } from 'svelte';
@@ -483,6 +484,8 @@
         approvalResolver = null;
         previous({ approved: false, message: '已被新的确认请求替换' });
       }
+      if (panelOpen) approvalCue(approval.capability);
+      else iceCue('task_03');
       pendingApproval = approval;
       approvalIdentity = {
         approvalId,
@@ -525,6 +528,7 @@
         case 'toast':
           return { ok: true };
         case 'open_panel':
+        if (!panelOpen && !notice) iceCue(...(sessionId ? ['pet_05','pet_06'] : ['pet_08','pet_09','pet_10','pet_01','pet_02','pet_03','pet_04']));
           if (!panelOpen) {
             panelOpen = true;
             surface = 'float';
@@ -810,6 +814,7 @@
             ? { turnMetrics: activeTurn.turnMetrics }
             : {})
       };
+      if (!failedResult && !panelOpen) iceCue('chat_12');
       motion = failedResult ? 'idle' : 'done';
       notice = panelOpen ? undefined : (failedResult ? 'error' : 'done');
       const stored = await getChatSession(sid).catch(() => undefined);
@@ -917,6 +922,7 @@
         await publishFull();
         break;
       case 'close_panel':
+        if (sending) iceCue('chat_11');
         panelOpen = false;
         surface = 'page';
         notice = undefined;
@@ -938,6 +944,7 @@
           return;
         }
         await loadSessionView(intent.sessionId);
+        if (sessionId === intent.sessionId) iceCue('pet_06');
         break;
       }
       case 'send': {
@@ -976,6 +983,7 @@
         if (sending) return;
         if (!isCurrentTurn(intent.sessionId, intent.turnId) || !activeTurn) return;
         if (activeTurn.phase !== 'stopped' && activeTurn.phase !== 'error') return;
+        iceCue('chat_22');
         const text = activeTurn.userText;
         void runTurn(text, intent.sessionId, intent.turnId, lastAttachments.slice(), messages);
         break;
@@ -996,6 +1004,7 @@
         motion = 'tool';
         if (panelOpen) notice = undefined;
         void publishFull();
+        if (!intent.decision.approved) approvalCue(approval.capability, true);
         finish(intent.decision);
         break;
       }

@@ -28,7 +28,7 @@ it('measures the digest with 50 articles and 20 courses', async () => {
   const articles = await Promise.all(Array.from({length:50}, (_,i) => createArticle({
     title:'文章' + i,kind:'pdf',spaceId:courses[i%20].id,blocks:[{type:'p',text:'正文'}]
   })));
-  saveLastLearningLocation({ route:'#/reader/' + articles[0].id,articleId:articles[0].id,label:'阅读' });
+  saveLastLearningLocation({ route:'#/read/' + articles[0].id,articleId:articles[0].id,label:'阅读' });
   const times = [];
   for (let i = 0; i < 30; i++) {
     const start = performance.now();

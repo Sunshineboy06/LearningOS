@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { iceCue } from '../iceVoiceEvents';
+  import { atlasDialog } from '../components/atlasDialog';
   import { scheduledCourses } from '../components/spaces/examDates';
   import {
     archiveSpace,
@@ -148,7 +150,7 @@
   $effect(() => {
     if (!showModal) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !e.isComposing && !e.defaultPrevented) {
         e.preventDefault();
         showModal = false;
       }
@@ -352,6 +354,7 @@
           8000
         );
         showModal = false;
+        iceCue('course_05');
         onOpenSpace(created.id);
         return;
       }
@@ -719,7 +722,7 @@
       onclick={() => (showModal = false)}
     ></button>
     <div
-      class="modal-panel tile-card"
+      class="modal-panel tile-card" use:atlasDialog={() => { if (!saving) showModal = false; }}
       role="dialog"
       aria-modal="true"
       aria-labelledby="space-modal-title"

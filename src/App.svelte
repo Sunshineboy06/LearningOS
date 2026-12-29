@@ -1,4 +1,12 @@
 <script lang="ts">
+  $effect(() => {
+    let disposed = false;
+    let stop: (() => void) | undefined;
+    void import('./components/ice/sceneVoice').then(m => {
+      if (!disposed) stop = m.listenForScenes();
+    }).catch(() => {});
+    return () => { disposed = true; stop?.(); };
+  });
   import { flushSync, untrack } from 'svelte';
   import {
     dueCount,
@@ -71,6 +79,7 @@
   import DesktopTitlebar from './components/DesktopTitlebar.svelte';
   import HydrationBanner from './components/HydrationBanner.svelte';
   import { readOnboarding, resolveOnboardingOffer } from './components/onboarding/onboarding';
+  import { publishScene, sceneForPage } from './components/ice/desk/sceneSkin';
   import { getUiSkin, isAtlasSkinAvailable, onUiSkinChanged } from './components/skin';
   import { waitForAirIntroDone } from './components/airIntro';
   import { COMPANION_SHORTCUT_LABEL, isCompanionShortcut, openCompanion, toggleCompanion } from './components/companionHotkey';
@@ -530,6 +539,11 @@
     /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
   const cmdShortcutLabel = isMac ? '⌘K' : 'Ctrl K';
 
+  let petScene = $derived(sceneForPage(route));
+  $effect(() => {
+    if (desktopShell) return publishScene(petScene);
+  });
+
   let currentSection = $derived(appRouteSection(route, readerOrigin.hash));
   let isAirHome = $derived(route.name === 'today');
   // Top-level pages keep the brand mark instead of repeating a back button after the user
@@ -755,7 +769,9 @@
             LoadedPrivacy = (await import('./views/PrivacyView.svelte')).default;
             break;
           case 'glass-lab':
-            LoadedGlassLab = (await import('./views/GlassLabView.svelte')).default;
+            if (import.meta.env.DEV) {
+              LoadedGlassLab = (await import('./views/GlassLabView.svelte')).default;
+            }
             break;
           case 'import':
             LoadedImport = (await import('./views/ImportView.svelte')).default;
@@ -1445,6 +1461,7 @@
   if (isAtlasSkinAvailable()) {
     void import('./styles/atlas-preview.css');
     void import('./styles/study-pages.css');
+    void import('./styles/atlas-dialogs.css');
   }
   $effect(() => {
     if (!isAtlasSkinAvailable()) return;
@@ -2003,6 +2020,7 @@
       />
     {:else if (route.name === 'reading' || route.name === 'library') && LoadedReadingHome}
       <LoadedReadingHome
+        atlas={atlas && !compact}
         initialTab={route.name === 'reading' ? route.tab : undefined}
         initialFolder={route.name === 'reading' ? route.folder : undefined}
         onOpenArticle={openArticle}
@@ -2044,6 +2062,7 @@
       />
     {:else if route.name === 'space-detail' && LoadedSpaceDetail}
       <LoadedSpaceDetail
+        atlas={atlas && !compact}
         spaceId={activeSpaceId}
         initialTab={activeSpaceTab}
         initialMode={activeSpaceMode}
@@ -2138,14 +2157,15 @@
     {:else if route.name === 'english' && LoadedEnglish}
       {#if englishViewMounted}
         <LoadedEnglish
+          atlas={atlas && !compact}
           tab={route.tab}
-          onTabChange={(tab: string) => navigate(`/english?tab=${tab}`)}
           onOpenArticle={openArticle}
           onGoSettings={goToSettings}
         />
       {/if}
     {:else if route.name === 'exam' && LoadedExam}
       <LoadedExam
+        atlas={atlas && !compact}
         planId={route.id}
         create={route.create}
         chatSessionId={route.chatSessionId}
@@ -2158,6 +2178,7 @@
       />
     {:else if route.name === 'footprints' && LoadedFootprints}
       <LoadedFootprints
+        atlas={atlas && !compact}
         tab={route.tab ?? 'questions'}
         noteId={route.noteId}
         inquiryId={route.inquiryId}

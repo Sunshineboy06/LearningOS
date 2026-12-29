@@ -136,10 +136,24 @@
         </ul>
       </div>
       <div>
-        <h4>基础组件摘要</h4>
+        <h4>内置开源字体（SIL OFL-1.1，可免费商用）</h4>
+        <ul>
+          <li><strong>Nunito</strong>：Copyright 2014 The Nunito Project Authors（SIL OFL-1.1）。</li>
+          <li><strong>Noto Sans SC（思源黑体）</strong>：Copyright Google Inc.（SIL OFL-1.1）。</li>
+          <li><strong>Literata</strong>：Copyright 2017 The Literata Project Authors（SIL OFL-1.1）。</li>
+          <li>
+            <strong>霞鹜文楷屏显版（LXGW WenKai Screen）</strong>：基于 FONTWORKS Klee One 衍生（SIL OFL-1.1）；Webfont 封装包遵循 MIT。
+          </li>
+          <li><strong>Liberation Sans</strong>：随 PDF.js 标准字库附带（SIL OFL-1.1）。</li>
+        </ul>
+      </div>
+      <div>
+        <h4>基础组件与完整许可文本</h4>
         <p>
-          ECDICT、PDF.js、ONNX Runtime、eSpeak NG（GPLv3，仅用于本地离线音素化，随源码仓库提供对应说明）
-          与字体（OFL-1.1）。
+          ECDICT（MIT）、PDF.js（Apache 2.0）、ONNX Runtime（MIT）、eSpeak NG（GPLv3，仅用于本地离线音素化，随源码仓库提供对应说明）。
+          <a class="about-link" href="./THIRD_PARTY_LICENSES.txt" target="_blank" rel="noopener noreferrer">
+            <Icon name="external" size={13} /> 查看完整第三方许可与 OFL-1.1 原文
+          </a>
         </p>
       </div>
     </div>

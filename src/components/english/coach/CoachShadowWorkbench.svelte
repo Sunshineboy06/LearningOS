@@ -20,6 +20,7 @@
     type ReadAloudController
   } from '../../../lib';
   import { dismissTtsPackPrompt, shouldShowTtsPackPromptNow } from '../../ttsPrompt';
+  import { iceCue, quietIce } from '../../../iceVoiceEvents';
 
   interface Props {
     material: EnglishCoachMaterial | null;
@@ -350,6 +351,10 @@
       });
       if (request.signal.aborted || scoreAbort !== request) return;
       scoreResult = result;
+      const pct = totalPercent(result);
+      const warnings = (result.warnings ?? []).join(' ');
+      if (/no.?speech|太短|too short|没有听/i.test(warnings)) iceCue('english_10');
+      else iceCue(pct >= 80 ? 'english_07' : 'english_05');
       if (onScoreResult) {
         try {
           const returned = await onScoreResult({ blockIndex, targetText: text, result });
@@ -413,6 +418,7 @@
     }
     stopDemo();
     demoError = '';
+    iceCue('english_02');
     const currentBlock = blocks[index];
     const list = single ? (currentBlock ? [currentBlock] : []) : blocks;
     if (list.length === 0) {
@@ -440,6 +446,7 @@
             demoPlaying = false;
             demoPreparing = false;
             demoPaused = false;
+            if (!recording) iceCue('english_03');
           },
           onError: (message) => {
             controller = null;
@@ -476,6 +483,7 @@
     }
     stopDemo();
     demoError = '';
+    iceCue('english_04');
     demoIndex = blockIndex;
     demoPlaying = true;
     demoPreparing = true;
@@ -571,6 +579,7 @@
       }
     }
     releaseStream();
+    quietIce('recording', false);
     chunks = [];
     recording = false;
     starting = false;
@@ -695,6 +704,7 @@
       rec.onstop = () => {
         if (stream === acquired) releaseStream();
         if (recorder === rec) recorder = null;
+        quietIce('recording', false);
         recording = false;
         starting = false;
         const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
@@ -718,10 +728,12 @@
         recordError = '录音失败，请检查麦克风后重试。';
         if (stream === acquired) releaseStream();
         if (recorder === rec) recorder = null;
+        quietIce('recording', false);
         recording = false;
       };
       rec.start();
       recording = true;
+      quietIce('recording', true);
     } catch (error) {
       releaseStream();
       recorder = null;

@@ -679,10 +679,10 @@
   .md-callout.is-important .md-callout-label { color: var(--green-700); }
 
   .md-callout.is-warning {
-    border-left-color: var(--warn, #b45309);
-    background: color-mix(in srgb, var(--warn, #b45309) 9%, var(--surface-subtle));
+    border-left-color: var(--warning, #90420f);
+    background: color-mix(in srgb, var(--warning, #90420f) 9%, var(--surface-subtle));
   }
-  .md-callout.is-warning .md-callout-label { color: var(--warn, #b45309); }
+  .md-callout.is-warning .md-callout-label { color: var(--warning, #90420f); }
 
   .md-callout.is-caution {
     border-left-color: var(--danger, #c0392b);

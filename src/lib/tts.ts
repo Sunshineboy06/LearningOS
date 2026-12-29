@@ -4,6 +4,7 @@ import { isBetaBuild } from './beta-env';
 import { piperUsable, resetPiper, synthesizePiper, type PiperVoice } from './piper';
 import { synthesizeKokoro, type KokoroVoice } from './kokoro';
 import { clearSpeechCache, getMemorySpeech, getStoredSpeech, putMemorySpeech, putStoredSpeech } from './speech-cache';
+import { quietIce } from '../iceVoiceEvents';
 
 const VOICE_KEY = 'lo.voice';
 /** Saved in `lo.voice` to select the standard female Piper voice (LJSpeech, bundled). */
@@ -787,8 +788,44 @@ function startBrowserReadAloud(
 }
 
 export function readAloud(blocks: Block[], startIndex: number, cb: ReadAloudCallbacks, rate = 1): ReadAloudController {
-  if (canUsePiper()) return startPiperReadAloud(blocks, startIndex, cb, rate);
-  return startBrowserReadAloud(blocks, startIndex, cb, rate);
+  let quiet = false;
+  const release = () => {
+    if (!quiet) return;
+    quiet = false;
+    quietIce('tts', false);
+  };
+  const callbacks: ReadAloudCallbacks = {
+    ...cb,
+    onStart: () => {
+      if (!quiet) {
+        quiet = true;
+        quietIce('tts', true);
+      }
+      cb.onStart?.();
+    },
+    onEnd: () => {
+      release();
+      cb.onEnd?.();
+    },
+    onError: (message) => {
+      release();
+      cb.onError?.(message);
+    }
+  };
+  const controller = canUsePiper()
+    ? startPiperReadAloud(blocks, startIndex, callbacks, rate)
+    : startBrowserReadAloud(blocks, startIndex, callbacks, rate);
+  return {
+    pause: () => controller.pause(),
+    resume: () => controller.resume(),
+    stop: () => {
+      release();
+      controller.stop();
+    },
+    get playing() {
+      return controller.playing;
+    }
+  };
 }
 
 // Local voice models are loaded on demand (first speak/read action), not on app startup or on

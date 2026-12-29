@@ -70,6 +70,7 @@
   import SafeMarkdown from '../components/SafeMarkdown.svelte';
 
   interface Props {
+    atlas?: boolean;
     planId?: string;
     create?: boolean;
     chatSessionId?: string;
@@ -82,6 +83,7 @@
   }
 
   let {
+    atlas = false,
     planId,
     create = false,
     chatSessionId,
@@ -1408,7 +1410,7 @@
       <div class="v-head-row">
         <div>
           <h1 class="v-title">备考 <Guide id={subviewGuideId}/></h1>
-          <p class="v-sub">小测、期中、期末都在这里。填好名称、日期和课程，把范围里的课堂、提问和错题串成一条备考路线。</p>
+          <p class="v-sub">{#if atlas && upcoming.length}最近一场 · {upcoming[0].date}　{upcoming[0].title}{:else}小测、期中、期末都在这里。填好名称、日期和课程，把范围里的课堂、提问和错题串成一条备考路线。{/if}</p>
         </div>
         {#if !formOpen && plans.length > 0}
           <button type="button" class="btn btn-primary exam-add-btn" data-tour="exam-add" bind:this={addTriggerButton} onclick={openCreate}>
@@ -1418,7 +1420,7 @@
       </div>
     </header>
 
-    {#if migrationCandidates.length > 0}
+    {#if migrationCandidates.length > 0 && !(atlas && formOpen)}
       <section class="migration-card" aria-label="迁移课程考试日期">
         <div>
           <strong>将以下课程的旧日期转为期末考试？</strong>
@@ -1550,6 +1552,7 @@
                       <button type="button" class="btn btn-primary btn-sm" onclick={() => void enterPlanStage(p, p.stage)}>
                         <Icon name={primaryStageIcon(p.stage)} size={14} />{primaryStageLabel(p.stage)}
                       </button>
+                      {#snippet stages()}
                       <div class="plan-stage-shortcuts" role="group" aria-label="备考阶段快捷入口">
                         {#each HOME_STAGE_ACTIONS.filter((action) => action.id !== p.stage) as action (action.id)}
                           <button
@@ -1561,6 +1564,15 @@
                           </button>
                         {/each}
                       </div>
+                      {/snippet}
+                      {#if atlas}
+                        <details class="plan-more">
+                          <summary>其他阶段</summary>
+                          {@render stages()}
+                        </details>
+                      {:else}
+                        {@render stages()}
+                      {/if}
                       <div class="plan-manage">
                         <button type="button" class="btn btn-sm btn-ghost" data-plan-edit={p.id} onclick={() => startHomeEdit(p)}>
                           <Icon name="pen" size={13} />编辑

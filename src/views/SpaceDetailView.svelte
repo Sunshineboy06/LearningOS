@@ -40,6 +40,7 @@
   import CourseStatus from '../components/spaces/CourseStatus.svelte';
 
   interface Props {
+    atlas?: boolean;
     spaceId: string;
     initialTab?: string;
     initialMode?: 'sprint';
@@ -57,6 +58,7 @@
   }
 
   let {
+    atlas = false,
     spaceId,
     initialTab,
     initialWrongId,
@@ -578,18 +580,20 @@
         {/if}
       </section>
     {:else}
-    <!-- 顶部课程状态条：掌握度 + 考试卡 + 本周任务入口 -->
-    <CourseStatus
-      {spaceId}
-      spaceName={space.name}
-      mastery={overallMastery}
-      {stats}
-      {plans}
-      {selected}
-      choose={(id) => (selectedId = id)}
-      onOpenPlanner={openPlanner}
-      onOpenTab={(tab) => switchTab(tab)}
-    />
+    {#snippet overview(courseName: string)}
+      <CourseStatus
+        {spaceId}
+        spaceName={courseName}
+        mastery={overallMastery}
+        {stats}
+        {plans}
+        {selected}
+        choose={(id) => (selectedId = id)}
+        onOpenPlanner={openPlanner}
+        onOpenTab={(tab) => switchTab(tab)}
+      />
+    {/snippet}
+    {#if !atlas}{@render overview(space.name)}{/if}
 
     <!-- 四个分页导航：课堂 / 资料 / 知识 / 练习 -->
     <div class="tab-nav v-tabs" role="tablist" aria-label="课程模块导航" data-tour="space-detail-tabs">
@@ -618,6 +622,18 @@
     </div>
 
     <!-- 分页内容 / 学习规划编辑页 -->
+    {#if atlas}
+      <details class="course-overview" open={!plannerOpen && activeTab === 'lessons'}>
+        <summary>
+          课程概览
+          {#if stats && stats.knowledgeCount >= 3}<span>掌握度 {Math.round(overallMastery)}%</span>{/if}
+          {#if selected}<span>{selected.date} · {selected.title}</span>{/if}
+          <span>本周任务</span>
+        </summary>
+        {@render overview(space.name)}
+      </details>
+    {/if}
+
     <section class="tab-body" role="tabpanel" data-tour="space-detail-body">
       {#if plannerOpen}
         <div class="planner-shell tile-card" aria-label="学习规划编辑页" data-tour="space-detail-planner">

@@ -573,4 +573,42 @@ describe('English Coach workflows C05/C06 & J01–J04', () => {
     await lib.recordEnglishCoachPronunciation(session.session.id, payload);
     expect((await lib.getWordSkills('fresh')).speak).toMatchObject({ evidence: 1, correct: 1 });
   });
+
+  it('EN-01: grades translation drafts against the explicit prompt/source instead of unrelated English material', async () => {
+    setupTestAi();
+    const requestBodies: string[] = [];
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      requestBodies.push(String(init?.body ?? ''));
+      return jsonAiResponse(JSON.stringify({
+        score: 12,
+        issues: [],
+        improved: 'Every morning, the breakfast shop at the alley entrance opens earlier than nearby stores.',
+        expressions: ['at the alley entrance']
+      }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const session = await lib.createEnglishCoachSession({
+      mode: 'translation',
+      material: {
+        title: '粘贴文本',
+        text: 'Time matters. We need to learn more about how people read books.'
+      }
+    });
+    await lib.saveEnglishCoachDraft(session.session.id, 'translation', {
+      content: 'Every morning, the breakfast shop opens earlier than nearby stores.'
+    });
+
+    const graded = await lib.gradeEnglishCoachDraft(session.session.id, {
+      level: 'cet4',
+      prompt: '巷口的早餐铺',
+      source: '每天清晨，巷口的早餐铺总比附近的商店开门早。',
+      reference: 'Every early morning, the breakfast shop at the alley entrance opens earlier than nearby stores.'
+    });
+
+    expect(graded.attempt?.prompt).toBe('巷口的早餐铺');
+    expect(graded.attempt?.source).toBe('每天清晨，巷口的早餐铺总比附近的商店开门早。');
+    expect(requestBodies[0]).toContain('每天清晨，巷口的早餐铺总比附近的商店开门早。');
+    expect(requestBodies[0]).not.toContain('Time matters. We need to learn more about how people read books.');
+  });
 });

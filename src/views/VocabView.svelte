@@ -135,6 +135,7 @@
   let bookError = $state('');
   let actionNotice = $state('');
   let catalogGoal = $state<VocabGoal | 'all'>('all');
+  const MAX_DAILY_NEW = 200;
   let dailyNew = $state(10);
   let dailyNewDirty = $state(false);
   let dailySaving = $state(false);
@@ -404,12 +405,12 @@
     if (dailySaving || loading) return;
     const raw = Number(dailyNew);
     if (!Number.isFinite(raw)) {
-      dailyNewError = '每日新词数量需为 1–200 之间的整数。';
+      dailyNewError = `每日新词数量需为 1–${MAX_DAILY_NEW} 之间的整数。`;
       return;
     }
     const count = Math.round(raw);
-    if (count < 1 || count > 200) {
-      dailyNewError = '每日新词数量需为 1–200 之间的整数。';
+    if (count < 1 || count > MAX_DAILY_NEW) {
+      dailyNewError = `每日新词数量需为 1–${MAX_DAILY_NEW} 之间的整数。`;
       return;
     }
     dailyNewError = '';
@@ -775,7 +776,7 @@
             id="vocab-daily-new"
             type="number"
             min="1"
-            max="200"
+            max={MAX_DAILY_NEW}
             step="1"
             inputmode="numeric"
             bind:value={dailyNew}
@@ -788,7 +789,7 @@
           <button type="submit" class="btn btn-sm" disabled={dailySaving || ratingBusy}>
             {dailySaving ? '保存中…' : '保存'}
           </button>
-          <span id="vocab-daily-hint" class="daily-hint">1–200</span>
+          <span id="vocab-daily-hint" class="daily-hint">1–{MAX_DAILY_NEW}</span>
         </form>
       </div>
       {#if dailyNewError}<p class="alert alert-error" role="alert">{dailyNewError}</p>{/if}
@@ -967,7 +968,11 @@
         <div class="done-card tile-card">
           <p class="done-title">今天的新词已学完</p>
           <p class="done-desc">
-            今天没有剩余新词：今日已学 {today.learnedToday} 词 · 每日新词 {today.dailyNew} 词。可以调高每日新词数量，或先去复习到期单词。
+            {#if today.dailyNew >= MAX_DAILY_NEW}
+              今天没有剩余新词：今日已学 {today.learnedToday} 词 · 已达每日新词上限（{MAX_DAILY_NEW} 词）。可以先去复习到期单词，或明天再继续。
+            {:else}
+              今天没有剩余新词：今日已学 {today.learnedToday} 词 · 每日新词 {today.dailyNew} 词。可以调高每日新词数量，或先去复习到期单词。
+            {/if}
           </p>
           <div class="done-actions">
             <button type="button" class="btn btn-primary" onclick={() => selectTab('review')}>

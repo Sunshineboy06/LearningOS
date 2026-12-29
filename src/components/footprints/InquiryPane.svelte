@@ -26,12 +26,13 @@
   import { GAP_LABELS, shortDate, STATUS_LABELS } from './labels';
 
   interface Props {
+    atlas?: boolean;
     focusId?: string;
     onOpenArticle: (id: string, page?: number) => void;
     onNavigate: (hash: string) => void;
   }
 
-  let { focusId, onOpenArticle, onNavigate }: Props = $props();
+  let { atlas = false, focusId, onOpenArticle, onNavigate }: Props = $props();
 
   let items = $state<Inquiry[]>([]);
   let spaces = $state<StudySpace[]>([]);
@@ -81,15 +82,28 @@
 
   let spaceName = $derived(Object.fromEntries(spaces.map((s) => [s.id, s.name])) as Record<string, string>);
 
-  let filtered = $derived.by(() => {
+  let matches = $derived.by(() => {
     const q = query.trim().toLowerCase();
     return items.filter((i) =>
       (!spaceFilter || i.spaceId === spaceFilter) &&
-      (!statusFilter || (statusFilter === 'general' ? i.kind === 'general' :
-        i.kind !== 'general' && (statusFilter === 'knowledge' || i.status === statusFilter))) &&
       (!gapFilter || (i.kind !== 'general' && i.gapKind === gapFilter)) &&
       (!q || i.text.toLowerCase().includes(q) || (i.excerpt ?? '').toLowerCase().includes(q))
     );
+  });
+
+  let filtered = $derived(matches.filter(i => !statusFilter || (statusFilter === 'general'
+    ? i.kind === 'general'
+    : i.kind !== 'general' && (statusFilter === 'knowledge' || i.status === statusFilter))));
+  let totals = $derived.by(() => {
+    const counts: Record<string, number> = { knowledge: 0, general: 0 };
+    for (const i of matches) {
+      if (i.kind === 'general') counts.general++;
+      else {
+        counts.knowledge++;
+        counts[i.status] = (counts[i.status] ?? 0) + 1;
+      }
+    }
+    return counts;
   });
 
   let knowledgeCount = $derived(items.filter((i) => i.kind !== 'general').length);
@@ -174,11 +188,11 @@
     {#each spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
   </select>
   <div class="chips" role="group" aria-label="按状态筛选">
-    <button type="button" class="v-chip" aria-pressed={statusFilter === ''} onclick={() => (statusFilter = '')}>全部</button>
-    <button type="button" class="v-chip" aria-pressed={statusFilter === 'knowledge'} onclick={() => statusFilter = 'knowledge'}>知识卡点</button>
-    <button type="button" class="v-chip" aria-pressed={statusFilter === 'general'} onclick={() => {statusFilter = 'general'; gapFilter = '';}}>一般提问</button>
+    <button type="button" class="v-chip" aria-pressed={statusFilter === ''} onclick={() => (statusFilter = '')}>全部{#if atlas}<small>{matches.length}</small>{/if}</button>
+    <button type="button" class="v-chip" aria-pressed={statusFilter === 'knowledge'} onclick={() => statusFilter = 'knowledge'}>知识卡点{#if atlas}<small>{totals.knowledge}</small>{/if}</button>
+    <button type="button" class="v-chip" aria-pressed={statusFilter === 'general'} onclick={() => {statusFilter = 'general'; gapFilter = '';}}>一般提问{#if atlas && !gapFilter}<small>{totals.general}</small>{/if}</button>
     {#each Object.entries(STATUS_LABELS) as [id, label] (id)}
-      <button type="button" class="v-chip" aria-pressed={statusFilter === id} onclick={() => (statusFilter = id as InquiryStatus)}>{label}</button>
+      <button type="button" class="v-chip" aria-pressed={statusFilter === id} onclick={() => (statusFilter = id as InquiryStatus)}>{label}{#if atlas}<small>{totals[id] ?? 0}</small>{/if}</button>
     {/each}
   </div>
   <select class="v-input narrow" disabled={statusFilter === 'general'} bind:value={gapFilter} aria-label="按卡点类型筛选">
@@ -303,6 +317,7 @@
 {/if}
 
 <style>
+  .chips small { margin-left: 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
   .filters { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-bottom: 16px; }
   .search { flex: 1 1 220px; max-width: 340px; }
   .narrow { width: auto; min-width: 120px; }

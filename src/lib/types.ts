@@ -2754,6 +2754,12 @@ export interface EnglishCoachDraftGradeOptions {
   level?: EnglishCoachLevel;
   kind?: 'cet_writing' | 'zh_to_en' | 'free_writing';
   hintOnly?: boolean;
+  /** Explicit prompt title/instruction shown as the active target (overrides material title). */
+  prompt?: string;
+  /** Explicit source passage to translate when mode is translation (overrides material text). */
+  source?: string;
+  /** Optional reference translation for grading (e.g. from an article-based prompt). */
+  reference?: string;
   expectedTaskId?: string;
   expectedMaterialId?: string | null;
   expectedMaterialVersion?: number;

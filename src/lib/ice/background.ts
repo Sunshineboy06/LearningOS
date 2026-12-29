@@ -10,6 +10,7 @@ import type {
 import { db } from '../db';
 import { iceTasksChanged, notificationsChanged } from '../events';
 import { internalPrefix } from '../storage/api';
+import { iceCue } from '../../iceVoiceEvents';
 import { fail } from './manifest';
 
 export type {
@@ -36,6 +37,7 @@ const ok = (data: unknown): IceToolResult => ({ ok: true, data });
 const runningControllers = new Map<string, AbortController>();
 const liveProgress = new Map<string, IceBackgroundTaskProgress>();
 let runnerTimer: ReturnType<typeof setInterval> | undefined;
+let recentBackgroundSuccesses: number[] = [];
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
@@ -223,6 +225,7 @@ async function recoverInterruptedTasks(): Promise<void> {
   });
   if (interrupted.length) {
     iceTasksChanged.emit();
+    iceCue('task_08');
     await Promise.all(interrupted.map(task => addTaskNotification(task, false, message)));
   }
 }
@@ -288,8 +291,12 @@ export async function scheduleBackgroundTask(input: ScheduleBackgroundInput): Pr
     ...(recurrence === 'weekly' && weekday !== undefined ? { weekday } : {}),
     runCount: 0
   };
+  const existing = await readTasks();
   await updateTasks((tasks) => [...tasks, task]);
   iceTasksChanged.emit();
+  if (existing.some((item) => item.status === 'running')) iceCue('task_10');
+  const scheduleHour = new Date(runAt).getHours();
+  iceCue(scheduleHour >= 21 || scheduleHour < 6 ? 'task_13' : 'task_05');
   return task;
 }
 
@@ -348,6 +355,7 @@ async function claimAndRunTask(task: IceBackgroundTask, controller: AbortControl
   if (!claimed) return;
   liveProgress.set(task.id, initialProgress);
   iceTasksChanged.emit();
+  iceCue('task_01');
 
   const completedStepIds = new Set<string>();
   let totalStepsSeen = 0;
@@ -509,6 +517,15 @@ async function claimAndRunTask(task: IceBackgroundTask, controller: AbortControl
   });
   iceTasksChanged.emit();
   if (finished) {
+    if (finished.success) {
+      const hour = new Date(finishedAt).getHours();
+      const recent = recentBackgroundSuccesses.filter((at) => finishedAt - at < 10 * 60_000);
+      recent.push(finishedAt);
+      recentBackgroundSuccesses = recent;
+      iceCue(recent.length >= 2 ? 'task_15' : hour >= 5 && hour < 10 ? 'task_14' : 'task_02');
+    } else {
+      iceCue('task_04');
+    }
     await addTaskNotification(finished.task, finished.success, finished.detail);
   }
 }
@@ -518,6 +535,7 @@ export async function tickIceBackgroundTasks(now = Date.now()): Promise<IceBackg
   const due = (await readTasks())
     .filter((task) => task.status === 'scheduled' && task.runAt <= now)
     .sort((a, b) => a.runAt - b.runAt);
+  if (due.length) iceCue('task_06');
   await Promise.all(due.map(runBackgroundTask));
   return listBackgroundTasks();
 }
@@ -538,7 +556,10 @@ export async function cancelBackgroundTask(id: string): Promise<IceBackgroundTas
     updated = { ...current };
     return tasks;
   });
-  if (updated) iceTasksChanged.emit();
+  if (updated) {
+    iceTasksChanged.emit();
+    if (updated.status === 'cancelled') iceCue('task_11');
+  }
   return updated;
 }
 

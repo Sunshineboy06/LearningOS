@@ -186,4 +186,65 @@ describe('IceAppearanceView', () => {
     flushSync();
     expect(localStorage.getItem('lo.ice.pet.skin')).toBe('penguin');
   });
+
+  it('cues each outfit clip, previews voice, and stays silent when muted', () => {
+    const played: string[] = [];
+    class FakeAudio {
+      src: string;
+      paused = true;
+      currentTime = 0;
+      preload = '';
+      onplay: (() => void) | null = null;
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(src: string) {
+        this.src = src;
+        played.push(src);
+      }
+      play() {
+        this.paused = false;
+        this.onplay?.();
+        return Promise.resolve();
+      }
+      pause() {
+        this.paused = true;
+      }
+    }
+    vi.stubGlobal('Audio', FakeAudio);
+    try {
+      const cues: string[] = [];
+      const onCue = (event: Event) => cues.push(...((event as CustomEvent<string[]>).detail ?? []));
+      window.addEventListener('lo:ice-cue', onCue);
+      app = mount(IceAppearanceView, { target: document.body });
+      flushSync();
+      expect(cues).toEqual(['intro_06']);
+
+      const cards = document.querySelectorAll<HTMLButtonElement>('.skin-card');
+      cards[1].click();
+      flushSync();
+      expect(cues).toEqual(expect.arrayContaining(['look_02', 'look_07', 'intro_07']));
+      cues.length = 0;
+      cards[1].click();
+      flushSync();
+      expect(cues).toEqual(expect.arrayContaining(['look_06', 'intro_08']));
+      window.removeEventListener('lo:ice-cue', onCue);
+
+      const preview = document.querySelector<HTMLButtonElement>('.voice-controls .btn');
+      expect(preview?.disabled).toBe(false);
+      preview?.click();
+      expect(played.some((src) => src.includes('/ice/voice/look_08.ogg'))).toBe(true);
+
+      const voiceSwitch = document.querySelector<HTMLButtonElement>('.voice-controls button[role="switch"]')!;
+      voiceSwitch.click();
+      flushSync();
+      expect(localStorage.getItem('lo.ice.voice.muted')).toBe('1');
+      expect(preview?.disabled).toBe(true);
+      voiceSwitch.click();
+      flushSync();
+      expect(localStorage.getItem('lo.ice.voice.muted')).toBe('0');
+      expect(preview?.disabled).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

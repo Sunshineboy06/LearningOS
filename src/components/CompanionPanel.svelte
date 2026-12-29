@@ -91,6 +91,7 @@
     type WelcomeSpec
   } from './ChatWelcome.svelte';
   import Icon from './Icon.svelte';
+  import { iceCue } from '../iceVoiceEvents';
   import SafeMarkdown from './SafeMarkdown.svelte';
   import BookBrowser from './BookBrowser.svelte';
   import SuggestedTask from './SuggestedTask.svelte';
@@ -1177,7 +1178,10 @@
   async function toggleWorkspace() {
     workspaceOpen = !workspaceOpen;
     workspaceNotice = '';
-    if (workspaceOpen) await refreshWorkspaceFiles();
+    if (workspaceOpen) {
+      iceCue('file_10');
+      await refreshWorkspaceFiles();
+    }
   }
 
   async function downloadWorkspaceFile(path: string) {
@@ -2624,7 +2628,7 @@
     border: 1px solid var(--rule); border-radius: 10px; background: var(--paper-2); color: var(--ink-2); font-size: 11.5px; line-height: 1.5; }
   .file-attach > :global(svg) { flex: none; color: var(--green-700); }
   .file-attach-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  .file-attach-tag { flex: none; padding: 0 5px; border-radius: 99px; background: var(--warn-wash, #fff4e5); color: var(--warn, #b45309); font-size: 10px; }
+  .file-attach-tag { flex: none; padding: 0 5px; border-radius: 99px; background: var(--warning-wash, #fff4e5); color: var(--warning, #90420f); font-size: 10px; }
   .file-attach button { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border: 0; border-radius: 50%;
     background: transparent; color: var(--ink-3); cursor: pointer; }
   .file-attach button:hover { background: var(--green-wash); color: var(--ink); }
@@ -2641,7 +2645,7 @@
   .workspace-close { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border: 0; border-radius: 6px;
     background: transparent; color: var(--ink-3); cursor: pointer; }
   .workspace-close:hover { background: var(--green-wash); color: var(--ink); }
-  .workspace-notice { margin: 5px 0 0; font-size: 11px; color: var(--warn, #b45309); line-height: 1.45; }
+  .workspace-notice { margin: 5px 0 0; font-size: 11px; color: var(--warning, #90420f); line-height: 1.45; }
   .workspace-empty { margin: 6px 0 2px; font-size: 11.5px; color: var(--ink-3); line-height: 1.5; }
   .workspace-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
   .workspace-item { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 0; border-top: 1px dashed var(--rule); }
@@ -2673,8 +2677,16 @@
   }
   .empty-hint { margin: 0; padding: 0 2px; font-size: 11.5px; line-height: 1.5; color: var(--ink-3); }
   .ai-setup-banner { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-    padding: 6px 9px; border: 1px solid color-mix(in srgb, var(--warn, #b45309) 26%, var(--rule)); border-radius: 10px;
-    background: var(--warn-wash, #fff4e5); font-size: 11.5px; line-height: 1.5; color: var(--ink-2); }
+    padding: 7px 10px; border: 1px solid color-mix(in srgb, var(--warning, #90420f) 28%, var(--rule)); border-radius: 10px;
+    background: var(--warning-wash, #fdf0e6); font-size: 11.5px; line-height: 1.5; color: var(--ink-2); }
+  .ai-setup-banner .hint-btn {
+    border-color: color-mix(in srgb, var(--warning, #90420f) 34%, var(--rule));
+    background: color-mix(in srgb, var(--card) 78%, var(--warning-wash, #fdf0e6));
+    color: var(--warning, #90420f);
+  }
+  .ai-setup-banner .hint-btn:hover {
+    background: color-mix(in srgb, var(--warning, #90420f) 14%, var(--card));
+  }
   .ai-setup-text { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
   .composer { container-type: inline-size; display: flex; flex-direction: column; gap: 7px; padding: 9px 10px 8px;
     border: 1px solid var(--rule); border-radius: 16px; background: var(--card);

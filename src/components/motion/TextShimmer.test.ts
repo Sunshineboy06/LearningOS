@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanupMounted, installMatchMedia, renderComponent } from './motion.test-helpers';
 import TextShimmer from './TextShimmer.svelte';
-import ShinyText from './ShinyText.svelte';
 
 let restoreMedia: (() => void) | null = null;
 
@@ -42,15 +41,5 @@ describe('TextShimmer', () => {
     expect(root?.getAttribute('data-active')).toBe('true');
     expect(root?.classList.contains('is-animating')).toBe(false);
     expect(root?.textContent).toBe('正在整理回答');
-  });
-
-  it('exports ShinyText as the same primitive', () => {
-    restoreMedia = installMatchMedia(false);
-    const host = renderComponent(ShinyText, { text: '生成中', class: 'extra' });
-    const root = host.querySelector<HTMLElement>('[data-motion="text-shimmer"]');
-    expect(root?.textContent).toBe('生成中');
-    expect(root?.classList.contains('motion-shiny')).toBe(true);
-    expect(root?.classList.contains('extra')).toBe(true);
-    expect(root?.classList.contains('is-animating')).toBe(true);
   });
 });

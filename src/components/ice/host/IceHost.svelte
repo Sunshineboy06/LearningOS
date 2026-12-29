@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { iceCue, approvalCue } from '../../../iceVoiceEvents';
   import { tick, untrack, type Snippet } from 'svelte';
   import {
     closeCompanion,
@@ -705,6 +706,7 @@
     if (panelOpen) {
       setPanelOpen(false, true);
     } else {
+      iceCue('pet_01','pet_02','pet_03','pet_04');
       openPanelManually();
     }
   }
@@ -724,11 +726,13 @@
     }
     activeAuthorization = next;
     authRequest = next.request;
+    approvalCue(next.request.capability ?? '');
     authLabel = next.label;
   }
 
   function settleAuthorization(entry: PendingAuthorization, decision: IceAuthorizationDecision) {
     if (entry.settled) return;
+    if (!decision.approved) approvalCue(entry.request.capability ?? '', true);
     entry.settled = true;
     entry.detachSignal?.();
     entry.detachSignal = undefined;

@@ -35,6 +35,8 @@ const FUNCTIONS = [
   'listDictionaryWords',
   'classifyInquiryKind',
   'getArticleReadability',
+  'getArticleSummary',
+  'findLinkedAlignedArticle',
   'listArticles', 'getArticle', 'createArticle', 'updateProgress', 'deleteArticle', 'ensureSampleArticle', 'onArticlesChanged',
   'importText', 'importHtml', 'importFile', 'listenForBookmarklet', 'bookmarkletSource',
   'lookup', 'lookupLearnerExtension', 'getDictLearnerMeta', 'matchContextSense', 'lookupWithLearnerDetails',

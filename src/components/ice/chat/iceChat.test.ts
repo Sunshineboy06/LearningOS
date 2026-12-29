@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import type { IceToolStep, StudyToolEvent } from '../../../lib';
+import type { IceToolStep } from '../../../lib';
 import IceStepTrail from './IceStepTrail.svelte';
-import IceToolSteps from './IceToolSteps.svelte';
 import IceCopyButton from './IceCopyButton.svelte';
 import {
   formatIceDuration,
@@ -247,56 +246,6 @@ describe('IceStepTrail', () => {
       expect(raw.open).toBe(false);
     }
     expect(document.querySelector('.ice-step-row.is-error .step-detail')?.textContent).toContain('缺少课程信息');
-  });
-});
-
-describe('IceToolSteps', () => {
-  it('wraps the study tool trail in a collapsible summary and stays compact when finished', () => {
-    const running: StudyToolEvent[] = [
-      { callId: 'c1', tool: 'search', state: 'running' },
-      { callId: 'c2', tool: 'save_note', state: 'running' }
-    ];
-    mountInto(IceToolSteps, { events: running, running: true });
-    const details = document.querySelector<HTMLDetailsElement>('[data-ice-tool-steps]')!;
-    expect(details.open).toBe(true);
-    expect(details.textContent).toContain('正在检索课程资料…');
-    expect(details.querySelectorAll('.tool-row')).toHaveLength(2);
-    expect(details.querySelector('.tool-trail')).not.toBeNull();
-
-    if (app) unmount(app);
-    app = null;
-    document.body.innerHTML = '';
-
-    const done: StudyToolEvent[] = [
-      {
-        callId: 'c3',
-        tool: 'save_note',
-        state: 'done',
-        result: { kind: 'note', id: 'note-1', label: '极限定义' }
-      }
-    ];
-    mountInto(IceToolSteps, { events: done, running: false });
-    const collapsed = document.querySelector<HTMLDetailsElement>('[data-ice-tool-steps]')!;
-    expect(collapsed.open).toBe(false);
-    expect(collapsed.textContent).toContain('已完成 1 个工具步骤');
-    expect(collapsed.querySelector('.tool-trail')?.textContent).toContain('极限定义');
-  });
-
-  it('opens for failed tool events and keeps existing failure copy', () => {
-    const events: StudyToolEvent[] = [
-      {
-        callId: 'c4',
-        tool: 'make_card',
-        state: 'failed',
-        message: '卡片正面不能为空'
-      }
-    ];
-    mountInto(IceToolSteps, { events, running: false });
-    const details = document.querySelector<HTMLDetailsElement>('[data-ice-tool-steps]')!;
-    expect(details.open).toBe(true);
-    expect(details.textContent).toContain('未完成');
-    expect(details.querySelector('.tool-row.is-failed .tool-state')?.textContent).toBe('未完成');
-    expect(details.querySelector('.tool-trail')?.textContent).toContain('卡片正面不能为空');
   });
 });
 

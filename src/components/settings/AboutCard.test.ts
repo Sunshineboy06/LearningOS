@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import AboutCard from './AboutCard.svelte';
+import { APP_VERSION, RELEASE_NOTES } from './releaseNotes';
 
 let app: ReturnType<typeof mount> | null = null;
 
@@ -32,22 +33,23 @@ describe('AboutCard', () => {
     app = mount(AboutCard, { target: document.body });
     flushSync();
 
+    const latest = RELEASE_NOTES[0];
+    const previous = RELEASE_NOTES[1];
     const text = document.body.textContent ?? '';
     expect(text).toContain('最新更新说明');
     expect(document.querySelectorAll('.about-card .note')).toHaveLength(1);
-    expect(text).toContain('319.1.4');
-    expect(text).toContain('Ice 桌宠无级缩放、书架文件夹整理、新版 Ice 引导与首屏加载优化');
-    expect(text).toContain('Ice 桌宠与入口');
-    expect(text).toContain('Ice 可靠性与书架工具');
-    expect(text).toContain('阅读书架与课程文件夹');
-    expect(text).toContain('新版 Ice 引导与界面整理');
-    expect(text).toContain('性能与稳定性');
-    expect(document.querySelectorAll('.about-card .note-sections section')).toHaveLength(5);
-    expect(text).not.toContain('319.1.3');
+    expect(latest.version).toBe(APP_VERSION);
+    expect(text).toContain(APP_VERSION);
+    expect(text).toContain(latest.title);
+    for (const section of latest.sections ?? []) {
+      expect(text).toContain(section.title);
+    }
+    expect(document.querySelectorAll('.about-card .note-sections section')).toHaveLength(latest.sections?.length ?? 0);
+    if (previous) expect(text).not.toContain(previous.version);
     expect(text).not.toContain('第一版正式版');
   });
 
-  it('includes the collapsed third-party voice model and open-source credits, with Apache 2.0 attribution', () => {
+  it('includes the collapsed third-party voice model and open-source credits, with Apache 2.0 and OFL-1.1 attribution', () => {
     app = mount(AboutCard, { target: document.body });
     flushSync();
 
@@ -66,11 +68,18 @@ describe('AboutCard', () => {
     expect(text).toContain('en_US-joe-medium');
     expect(text).toContain('CC0');
     expect(text).toContain('Public Domain');
+    expect(text).toContain('Nunito');
+    expect(text).toContain('Noto Sans SC');
+    expect(text).toContain('Literata');
+    expect(text).toContain('霞鹜文楷屏显版');
+    expect(text).toContain('Liberation Sans');
     expect(text).toContain('ECDICT');
     expect(text).toContain('PDF.js');
     expect(text).toContain('ONNX Runtime');
     expect(text).toContain('eSpeak NG');
     expect(text).toContain('GPLv3');
     expect(text).toContain('OFL-1.1');
+    const licLink = details!.querySelector<HTMLAnchorElement>('a[href="./THIRD_PARTY_LICENSES.txt"]');
+    expect(licLink).not.toBeNull();
   });
 });

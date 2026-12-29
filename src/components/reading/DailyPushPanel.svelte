@@ -10,6 +10,7 @@
     type EnglishPushDirection
   } from '../../lib';
   import Icon from '../Icon.svelte';
+  import { iceCue } from '../../iceVoiceEvents';
   import AnimatedList from '../motion/AnimatedList.svelte';
   import DailyPushCard from './DailyPushCard.svelte';
   import { realBookshelfClient, type BookshelfClient } from './bookshelfClient';
@@ -22,6 +23,7 @@
   } from './pushState';
 
   interface Props {
+    atlas?: boolean;
     onOpenArticle: (id: string, page?: number) => void;
     onOpenBrowser?: (item: BookshelfItem) => void | Promise<void>;
     client?: BookshelfClient;
@@ -29,7 +31,7 @@
     autoRefresh?: boolean;
   }
 
-  let { onOpenArticle, onOpenBrowser, client = realBookshelfClient, autoRefresh = true }: Props = $props();
+  let { atlas = false, onOpenArticle, onOpenBrowser, client = realBookshelfClient, autoRefresh = true }: Props = $props();
 
   let daily = $state<Awaited<ReturnType<BookshelfClient['getDaily']>> | null>(null);
   let settings = $state<BookshelfSettings | null>(null);
@@ -246,6 +248,7 @@
       await client.snoozeExpiredCleanup(ids);
       if (disposed) return;
       lastMessage = '已暂缓删除，明天再提醒；最多保留 7 天后自动删除';
+      iceCue('task_12');
       await reloadDaily();
     } catch (err) {
       if (!disposed) actionError = err instanceof Error ? err.message : '暂缓删除失败，请重试';
@@ -403,9 +406,19 @@
           <span class="status-pill" class:is-on={pushEnabled}>{pushEnabled ? '已开启' : '已关闭'}</span>
         {/if}
       </div>
+      {#if atlas}
+        <p class="daily-sub">
+          {#if daily?.date}{daily.date} · {/if}{ENGLISH_PUSH_PRESETS[settings?.englishExam ?? 'cet'].label} · 每日最多 {englishLimit} 篇英文 · 离线可读
+        </p>
+        <details class="push-policy">
+          <summary>更新与保留规则</summary>
+          每天按本地日期检查一次。文章保存在本机，最多保留 7 天。过期推送自动清理，读过的推送会请你确认后再删除。
+        </details>
+      {:else}
       <p class="daily-sub">
         {#if daily?.date}{daily.date} · {/if}每天按本地日期检查一次；英文按所选方向（{ENGLISH_PUSH_PRESETS[settings?.englishExam ?? 'cet'].label}）推送，内容已保存到本机，离线可读。过期推送自动清理，读过的推送请确认后再删除，最多保留 7 天。
       </p>
+      {/if}
     </div>
 
     <div class="daily-actions" data-tour="reading-daily-actions">
@@ -640,7 +653,7 @@
       </div>
     </div>
   {:else if settings}
-    {#if daily?.errors && daily.errors.length > 0}
+    {#if daily?.errors && daily.errors.length > 0 && (!atlas || visibleItems.length > 0 || configuredSourceCount === 0)}
       <div class="push-errors" role="alert">
         <strong>部分来源刷新失败，已如实记录并跳过：</strong>
         <ul>
@@ -664,6 +677,16 @@
         </div>
       {:else if refreshing}
         <p class="empty-hint" role="status">正在从已配置的 {configuredSourceCount} 个来源获取今日内容…</p>
+      {:else if atlas && daily?.errors?.length}
+        <div class="push-empty tile-card" role="status">
+          <p class="empty-title">这次没能获取文章</p>
+          <p class="empty-desc">已配置 {configuredSourceCount} 个来源。可以稍后点上方的「立即刷新」，或换个来源。</p>
+          <details class="push-failure">
+            <summary>查看失败详情（{daily.errors.length}）</summary>
+            <ul>{#each daily.errors as reason}<li>{reason}</li>{/each}</ul>
+          </details>
+          <button type="button" class="btn" onclick={openSettings}>调整来源</button>
+        </div>
       {:else}
         <div class="push-empty tile-card">
           <p class="empty-title">今天还没有推送</p>
@@ -671,7 +694,7 @@
             已配置 {configuredSourceCount} 个来源，点击「立即刷新」获取今天的文章；每天最多推送 {englishLimit} 篇英文（英文来自所选方向的不同网站）。
           </p>
           <div class="empty-actions">
-            <button type="button" class="btn btn-primary" onclick={manualRefresh}>立即刷新</button>
+            {#if !atlas}<button type="button" class="btn btn-primary" onclick={manualRefresh}>立即刷新</button>{/if}
             <button type="button" class="btn" onclick={openSettings}>调整来源</button>
           </div>
         </div>
@@ -715,6 +738,9 @@
 </section>
 
 <style>
+  .push-policy, .push-failure { font-size: 13px; color: var(--ink-2); max-width: 60ch; overflow-wrap: anywhere; }
+  .push-policy summary, .push-failure summary { cursor: pointer; font-weight: 500; }
+  .push-failure ul { text-align: left; margin: 10px 0; }
   .daily-panel {
     display: flex;
     flex-direction: column;

@@ -5,9 +5,11 @@ const pdfMocks = vi.hoisted(() => {
   const state: {
     pageSize: ((page: number) => { width: number; height: number }) | null;
     cleanedUpPages: number[];
+    textLayerConnectedDuringRender: boolean[];
   } = {
     pageSize: null,
-    cleanedUpPages: []
+    cleanedUpPages: [],
+    textLayerConnectedDuringRender: []
   };
   const doc = {
     numPages: 30,
@@ -36,11 +38,21 @@ vi.mock('pdfjs-dist', () => ({
   GlobalWorkerOptions: { workerSrc: '' },
   getDocument: pdfMocks.getDocument,
   TextLayer: class {
-    opts: unknown;
-    constructor(opts: unknown) {
+    opts: { container?: HTMLElement };
+    constructor(opts: { container?: HTMLElement }) {
       this.opts = opts;
     }
-    async render() {}
+    async render() {
+      const container = this.opts?.container;
+      if (container) {
+        pdfMocks.state.textLayerConnectedDuringRender.push(container.isConnected);
+        container.style.setProperty('--min-font-size', '1');
+        container.setAttribute('data-main-rotation', '0');
+        const span = document.createElement('span');
+        span.textContent = 'mock-pdf-text';
+        container.append(span);
+      }
+    }
     cancel() {}
   }
 }));
@@ -55,6 +67,7 @@ let app: ReturnType<typeof mount> | null = null;
 beforeEach(() => {
   pdfMocks.state.pageSize = null;
   pdfMocks.state.cleanedUpPages = [];
+  pdfMocks.state.textLayerConnectedDuringRender = [];
   pdfMocks.doc.getPage.mockClear();
   pdfMocks.getDocument.mockClear();
   if (typeof HTMLCanvasElement !== 'undefined') {
@@ -482,7 +495,8 @@ describe('PdfCanvasReader recent-document LRU cache (C-02)', () => {
   it('keeps at most three cached PDF documents and destroys the least recently used one', async () => {
     const original = pdfMocks.getDocument.getMockImplementation();
     const docs = [makeDoc(5), makeDoc(5), makeDoc(5), makeDoc(5)];
-    const queue = docs.map((doc) => ({ promise: Promise.resolve(doc), destroy: vi.fn(async () => {}) }));
+    const tasks = docs.map((doc) => ({ promise: Promise.resolve(doc), destroy: vi.fn(async () => {}) }));
+    const queue = [...tasks];
     pdfMocks.getDocument.mockImplementation(() => queue.shift()!);
     const keys = ['lru-evict-a', 'lru-evict-b', 'lru-evict-c', 'lru-evict-d'];
     const buffers = keys.map((_, index) => new Uint8Array([index + 1, index + 2]).buffer);
@@ -501,10 +515,10 @@ describe('PdfCanvasReader recent-document LRU cache (C-02)', () => {
     try {
       for (let index = 0; index < 4; index += 1) await load(index);
       expect(pdfMocks.getDocument).toHaveBeenCalledTimes(4);
-      expect(docs[0].destroy).toHaveBeenCalledTimes(1);
-      expect(docs[1].destroy).not.toHaveBeenCalled();
-      expect(docs[2].destroy).not.toHaveBeenCalled();
-      expect(docs[3].destroy).not.toHaveBeenCalled();
+      expect(tasks[0].destroy).toHaveBeenCalledTimes(1);
+      expect(tasks[1].destroy).not.toHaveBeenCalled();
+      expect(tasks[2].destroy).not.toHaveBeenCalled();
+      expect(tasks[3].destroy).not.toHaveBeenCalled();
 
       mountPdf({ data: buffers[1], cacheKey: keys[1], page: 1 });
       await vi.waitFor(() => expect(document.querySelector('.pdf-page-slot')).not.toBeNull(), { timeout: 4000 });
@@ -512,5 +526,111 @@ describe('PdfCanvasReader recent-document LRU cache (C-02)', () => {
     } finally {
       if (original) pdfMocks.getDocument.mockImplementation(original);
     }
+  });
+
+  it('defers rendering intermediate pages while dragging the scrollbar thumb and renders on release', async () => {
+    mountPdf({ page: 1 });
+    await vi.waitFor(() => expect(document.querySelector('.pdf-page-slot')).not.toBeNull(), { timeout: 4000 });
+
+    const viewport = document.querySelector<HTMLElement>('.pdf-viewport')!;
+    Object.defineProperty(viewport, 'clientHeight', { configurable: true, value: 600 });
+    Object.defineProperty(viewport, 'scrollHeight', { configurable: true, value: 24000 });
+    viewport.dispatchEvent(new Event('scroll'));
+    await vi.waitFor(() => expect(document.querySelector('.pdf-scroll-thumb.is-v')).not.toBeNull(), { timeout: 4000 });
+
+    const track = document.querySelector<HTMLElement>('.pdf-scrollbar-v')!;
+    Object.defineProperty(track, 'clientHeight', { configurable: true, value: 500 });
+    const thumb = document.querySelector<HTMLElement>('.pdf-scroll-thumb.is-v')!;
+    const callsBeforeDrag = pdfMocks.doc.getPage.mock.calls.length;
+
+    thumb.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientY: 10, pointerId: 1 }));
+    flushSync();
+    expect(document.querySelector('.pdf-scrub-badge')).not.toBeNull();
+
+    // Scrub quickly across many pages.
+    thumb.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientY: 220, pointerId: 1 }));
+    await new Promise((r) => setTimeout(r, 30));
+    viewport.dispatchEvent(new Event('scroll'));
+    await new Promise((r) => setTimeout(r, 30));
+    flushSync();
+
+    // While scrubbing, intermediate pages should not trigger new pdfPage renders or metadata prefetches.
+    expect(pdfMocks.doc.getPage.mock.calls.length).toBe(callsBeforeDrag);
+
+    // Releasing the thumb immediately renders the landed page and hides the scrub badge.
+    thumb.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientY: 220, pointerId: 1 }));
+    flushSync();
+    expect(document.querySelector('.pdf-scrub-badge')).toBeNull();
+    await vi.waitFor(() => expect(pdfMocks.doc.getPage.mock.calls.length).toBeGreaterThan(callsBeforeDrag), {
+      timeout: 4000
+    });
+  });
+
+  it('builds TextLayer in a detached container before committing spans to the live DOM', async () => {
+    mountPdf({ page: 1 });
+    await vi.waitFor(
+      () => expect(document.querySelector('.pdf-text-layer span')?.textContent).toBe('mock-pdf-text'),
+      { timeout: 4000 }
+    );
+
+    expect(pdfMocks.state.textLayerConnectedDuringRender.length).toBeGreaterThan(0);
+    expect(pdfMocks.state.textLayerConnectedDuringRender.every((connected) => !connected)).toBe(true);
+    const liveLayer = document.querySelector<HTMLElement>('.pdf-text-layer')!;
+    expect(liveLayer.getAttribute('data-main-rotation')).toBe('0');
+  });
+
+  it('skips layout re-anchoring when lazily fetched pages share the default dimensions', async () => {
+    const onProgrammaticScroll = vi.fn();
+    mountPdf({ page: 1, initialProgress: 0, onProgrammaticScroll });
+    await vi.waitFor(() => expect(document.querySelector('.pdf-page-slot[data-pdf-page="1"]')).not.toBeNull(), {
+      timeout: 4000
+    });
+    // Wait for initial restore and first-window dim checks to settle.
+    await new Promise((r) => setTimeout(r, 80));
+    onProgrammaticScroll.mockClear();
+
+    const viewport = document.querySelector<HTMLElement>('.pdf-viewport')!;
+    viewport.scrollTop = 4200;
+    viewport.dispatchEvent(new Event('scroll'));
+    await new Promise((r) => setTimeout(r, 120));
+
+    // Uniform-size pages match defaultDims so fetchDims must not trigger anchor rewrites.
+    expect(onProgrammaticScroll).not.toHaveBeenCalled();
+  });
+
+  it('keeps 1 overscan neighbor mounted during normal reading and drops to 0 while scrubbing', async () => {
+    mountPdf({ page: 8, initialProgress: 0 });
+    await vi.waitFor(() => expect(document.querySelector('.pdf-page-slot[data-pdf-page="8"]')).not.toBeNull(), {
+      timeout: 4000
+    });
+    const viewport = document.querySelector<HTMLElement>('.pdf-viewport')!;
+    Object.defineProperty(viewport, 'clientHeight', { configurable: true, value: 600 });
+    Object.defineProperty(viewport, 'scrollHeight', { configurable: true, value: 24000 });
+    viewport.dispatchEvent(new Event('scroll'));
+
+    // Normal reading keeps the preceding and following pages mounted to avoid flicker on small scrolls.
+    await vi.waitFor(() => {
+      const mounted = Array.from(document.querySelectorAll<HTMLElement>('.pdf-page-slot')).map((el) =>
+        Number(el.dataset.pdfPage)
+      );
+      expect(mounted).toContain(6);
+      expect(mounted).toContain(8);
+      expect(mounted).toContain(9);
+    }, { timeout: 4000 });
+
+    await vi.waitFor(() => expect(document.querySelector('.pdf-scroll-thumb.is-v')).not.toBeNull(), { timeout: 4000 });
+    const thumb = document.querySelector<HTMLElement>('.pdf-scroll-thumb.is-v')!;
+    thumb.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientY: 100, pointerId: 2 }));
+    flushSync();
+
+    // While scrubbing, overscan drops to 0 so intermediate neighbor pages unmount immediately.
+    const duringScrub = Array.from(document.querySelectorAll<HTMLElement>('.pdf-page-slot')).map((el) =>
+      Number(el.dataset.pdfPage)
+    );
+    expect(duringScrub).not.toContain(6);
+    expect(duringScrub).not.toContain(9);
+
+    thumb.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientY: 100, pointerId: 2 }));
+    flushSync();
   });
 });

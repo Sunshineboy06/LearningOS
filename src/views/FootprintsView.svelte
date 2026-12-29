@@ -9,6 +9,7 @@
   import NotesPane from '../components/footprints/NotesPane.svelte';
 
   interface Props {
+    atlas?: boolean;
     tab: 'questions' | 'insights' | 'notes' | 'memory' | 'timeline' | 'stats';
     spaceId?: string;
     noteId?: string;
@@ -22,7 +23,7 @@
     onGoSettings: (focus?: 'ai') => void;
   }
 
-  let { tab, spaceId, noteId, inquiryId, memoryId, returnTo, onNavigate, onOpenArticle, onGoSettings }: Props = $props();
+  let { atlas = false, tab, spaceId, noteId, inquiryId, memoryId, returnTo, onNavigate, onOpenArticle, onGoSettings }: Props = $props();
 
   const COPY = {
     questions: {
@@ -132,9 +133,9 @@
   {/if}
 
   {#if tab === 'questions'}
-    <InquiryPane focusId={inquiryId} {onOpenArticle} {onNavigate} />
+    <InquiryPane {atlas} focusId={inquiryId} {onOpenArticle} {onNavigate} />
   {:else if tab === 'notes'}
-    <NotesPane {noteId} {onNavigate} {returnTo} />
+    <NotesPane {atlas} {noteId} {onNavigate} {returnTo} />
   {:else if tab === 'memory'}
     <MemoriesPane {spaceId} focusId={memoryId} />
   {:else if tab === 'timeline'}

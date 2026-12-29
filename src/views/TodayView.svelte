@@ -44,6 +44,7 @@
 </script>
 
 <script lang="ts">
+  import { iceCue } from '../iceVoiceEvents';
   import { onMount, untrack } from 'svelte';
   import { nickname, initialGreeting, greetingPeriod, greetingEnabled } from '../components/greeting';
   import { scheduledCourses } from '../components/spaces/examDates';
@@ -201,6 +202,9 @@
   let greeting = $state('今天想学点什么？');
   let starting = $state(true);
   let greetingStarted = false;
+  let voiceGreeted = false;
+  let voiceAllDone = false;
+  let voiceReviewDue = false;
 
   let loading = $state(true);
   let errorMsg = $state('');
@@ -383,6 +387,34 @@
         readingPage:
           readingArticle && lastLocation?.articleId === readingArticle.id ? lastLocation.page ?? readingArticle.lastPage : readingArticle?.lastPage,
       };
+      const hour = new Date().getHours();
+      if (!voiceGreeted) {
+        voiceGreeted = true;
+        if (hasActivity) {
+          iceCue(
+            hour >= 5 && hour < 11 ? 'today_01' : hour >= 11 && hour < 18 ? 'today_02' : hour >= 18 && hour < 22 ? 'today_03' : 'intro_12',
+            'intro_02',
+            'intro_10'
+          );
+        } else if (starting) {
+          iceCue('today_05', 'intro_09', 'intro_11');
+        } else {
+          iceCue('intro_01');
+        }
+      }
+      if (firstRead && home.savedCount === 1 && greeting === '第一个单词已经收好了，继续读下去吧。') {
+        iceCue('start_11');
+      }
+      if (!voiceReviewDue && hasActivity && home.dueCount + flashcardsDue > 0) {
+        voiceReviewDue = true;
+        iceCue('task_07');
+      }
+      const openTasks = tasks.filter(t => t.deletedAt === undefined && (t.status === 'todo' || t.status === 'doing'));
+      if (!voiceAllDone && hasActivity && tasks.some(t => t.status === 'done')
+          && openTasks.length === 0 && home.dueCount === 0 && flashcardsDue === 0) {
+        voiceAllDone = true;
+        iceCue('today_07');
+      }
       errorMsg = '';
     } catch (err) {
       if (seq === loadSeq) {
@@ -494,6 +526,7 @@
       open: () => {
         const resumeReadId = resumeReadingId(resume);
         if (resume?.sessionId && resumeReadId === book.id) {
+          iceCue('read_01','today_04','intro_10');
           onNavigate(readingResumeRoute(book.id, readingPage, resume.sessionId));
         } else {
           onOpenArticle(book.id, readingPage);
@@ -531,7 +564,7 @@
         label: '继续上次课堂',
         icon: 'lesson',
         rank: RANK.course,
-        open: () => onNavigate(lessonResumeRoute(resume))
+        open: () => { iceCue('today_04'); onNavigate(lessonResumeRoute(resume)); }
       });
     }
 
@@ -763,10 +796,14 @@
     <section class="next tile-card" data-tour="today-next">
       <h2>{starting ? '从这里开始' : '接着来'}</h2>
       {#each actions as action, i}
+        {#if atlas && i === 1}
+          <h3 class="queue-heading">后续安排 <small>{allActions.length - 1} 项</small></h3>
+        {/if}
         <div class="action" class:lead={i === 0} class:is-sprint={action.sprint}>
+          {#if atlas && i > 0}<i class="queue-icon" aria-hidden="true"><Icon name={action.icon} size={17} /></i>{/if}
           <span>{action.title}</span>
           <button class="btn" class:btn-primary={i === 0} class:btn-ghost={i !== 0}
-            onmouseenter={action.warm} onfocus={action.warm} onclick={action.open}><Icon name={action.icon} size={16} />{action.label}</button>
+            onmouseenter={action.warm} onfocus={action.warm} onclick={action.open}>{#if !atlas || i === 0}<Icon name={action.icon} size={16} />{/if}{action.label}</button>
         </div>
       {/each}
     {#if allActions.length > ACTION_LIMIT}

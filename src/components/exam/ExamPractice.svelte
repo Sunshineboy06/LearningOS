@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { iceCue } from '../../iceVoiceEvents';
   import { untrack } from 'svelte';
   import {
     assembleExamMock,
@@ -266,6 +267,11 @@
   }
 
   // ---------------- diagnose ----------------
+  function sayGrade(g: QuestionAttemptResult) {
+    if (g.correct) iceCue('exam_04','exam_05');
+    else iceCue(g.scoreRatio > 0 ? 'exam_06' : 'exam_07');
+  }
+
   function resetAnswer() {
     answer = '';
     graded = null;
@@ -319,6 +325,7 @@
       });
       diagSession = out.session;
       graded = out.graded;
+      sayGrade(graded);
       diagNext = out.nextQuestion;
       diagDone = out.completed;
       diagResult = out.result ?? null;
@@ -356,6 +363,7 @@
     error = '';
     try {
       graded = await submitQuestionAttempt(drillItem.question.id, answer, { useAiGrading: aiReady() });
+      sayGrade(graded);
       if (graded.correct) drillRight++;
     } catch (err) {
       fail(err, '提交失败');
@@ -366,6 +374,7 @@
 
   function nextDrill() {
     if (drillIndex + 1 >= drillItems.length) { drillFinished = true; graded = null; return; }
+    iceCue('exam_08');
     drillIndex++;
     resetAnswer();
   }
@@ -396,6 +405,7 @@
         ...opts(), questionCount: effectiveMockCount, durationMinutes: mockMinutes, examType: 'mock'
       });
       await openMock(assembled);
+      iceCue('exam_20');
     } catch (err) {
       fail(err, '组卷失败');
     } finally {
@@ -449,6 +459,7 @@
     error = '';
     try {
       mockReport = await submitMockExam(exam.id, { ...mockAnswers }, { useAiGrading: aiReady() });
+      iceCue('exam_18','exam_09','exam_19');
     } catch (err) {
       fail(err, '交卷失败');
     } finally {
@@ -542,6 +553,7 @@
     try {
       const result = await submitQuestionAttempt(setCurrent.id, setAnswer, { useAiGrading: aiReady() });
       setGraded = result;
+      sayGrade(result);
       if (result.correct) setRight++;
     } catch (err) {
       fail(err, '提交失败');
@@ -556,11 +568,13 @@
       setGraded = null;
       return;
     }
+    iceCue('exam_08');
     setIndex++;
     resetSetAnswer();
   }
 
   function restartSet() {
+    iceCue('exam_15','exam_02');
     setIndex = 0;
     setRight = 0;
     setFinished = false;

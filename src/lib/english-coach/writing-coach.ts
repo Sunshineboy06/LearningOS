@@ -102,6 +102,8 @@ export async function evaluateCoachDraft(
           level: effectiveLevel,
           style,
           materialTitle: detail.material?.title ?? null,
+          activePrompt: opts.prompt?.trim() || null,
+          translationSource: opts.source?.trim() ? opts.source.trim().slice(0, 2000) : null,
           draftParagraphs: paras.map((text, i) => ({ paragraph: i + 1, text })),
           userRequest: userInstruction.slice(0, 300)
         })
@@ -140,13 +142,19 @@ export async function evaluateCoachDraft(
   }
 
   const materialText = (detail.material?.blocks ?? []).map((b) => b.text).join('\n\n');
+  const effectivePrompt = opts.prompt?.trim() || detail.material?.title || 'Coach 练习写作';
+  const effectiveSource = style === 'zh_to_en'
+    ? (opts.source?.trim() || materialText).slice(0, 2000)
+    : '';
+  const effectiveReference = style === 'zh_to_en' ? (opts.reference?.trim() ?? '') : '';
   const attempt = await gradeWriting({
     kind: style === 'zh_to_en' ? 'zh_to_en' : 'cet_writing',
     level: toLegacyLevel(effectiveLevel),
     band: effectiveLevel,
     taskStyle: style,
-    prompt: detail.material?.title ?? 'Coach 练习写作',
-    ...(style === 'zh_to_en' && materialText ? { source: materialText.slice(0, 2000) } : {}),
+    prompt: effectivePrompt,
+    ...(effectiveSource ? { source: effectiveSource } : {}),
+    ...(effectiveReference ? { reference: effectiveReference } : {}),
     text: draft.content.trim()
   }, opts.signal);
 

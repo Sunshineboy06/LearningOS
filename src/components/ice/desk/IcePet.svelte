@@ -414,7 +414,20 @@
     }
   }
 
+  const gazeTarget: { point?: { x:number; y:number } } = {};
+  function trackPointer(event: PointerEvent) {
+    if (event.buttons || !petButtonEl) return;
+    const rect=petButtonEl.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const clamp=(v:number) => Math.max(-1,Math.min(1,v));
+    gazeTarget.point = {
+      x:clamp(((event.clientX-rect.left)/rect.width-.5)*2.4),
+      y:clamp(((event.clientY-rect.top)/rect.height-.44)*2.3)
+    };
+  }
+
   function onPointerMove(event: PointerEvent) {
+    if (hintHovered) trackPointer(event);
     if (moving && dragPointer === null && event.buttons === 0) moving = false;
     if (dragPointer !== event.pointerId || moving) return;
     if (Math.hypot(event.clientX - startX, event.clientY - startY) < 6) return;
@@ -482,7 +495,8 @@
     }
   }
 
-  function startHint() {
+  function startHint(event?: PointerEvent) {
+    if (event) trackPointer(event);
     petHovered = true;
     if (hintHovered || dragPointer !== null || moving || walkFrame !== null) return;
     hintIndex = hintCursor;
@@ -491,6 +505,7 @@
   }
 
   function stopHint() {
+    gazeTarget.point = undefined;
     petHovered = false;
     hintHovered = false;
   }
@@ -694,7 +709,7 @@
         oncontextmenu={onMainWindowContextMenu}
       >
         <span class="pet-aura" aria-hidden="true"></span>
-        <IceSprite motion={visual} {walkFrame} {leftward} width={76} height={152} class="pet-sprite" active={spriteActive} />
+        <IceSprite {gazeTarget} motion={visual} {walkFrame} {leftward} width={76} height={152} class="pet-sprite" active={spriteActive} />
         {#if approval}
           <span class="pet-approval-dot" aria-hidden="true">!</span>
         {:else if snapshot?.notice === 'done'}

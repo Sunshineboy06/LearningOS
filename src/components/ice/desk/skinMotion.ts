@@ -21,7 +21,7 @@ export async function loadRig(): Promise<SkinRig> {
   return { bear, penguin, sakura, space, books, bearPoses, heads, suits, profile };
 }
 
-function smooth(x: number) {
+export function smooth(x: number) {
   const t = Math.min(1,Math.max(0,x));
   return t*t*(3-2*t);
 }
@@ -149,7 +149,7 @@ export function pose(motion: string, frame: number, reduced: boolean) {
     dip: 7*nod+6*sleepy+(read ? 4+sin(2*a) : 0)+1.45*sin(a) };
 }
 
-function face(c: Brush, p: ReturnType<typeof pose>) {
+export function face(c: Brush, p: ReturnType<typeof pose>) {
   const ink = '#24233d';
   c.lineCap = 'round';
   for (const sign of [-1,1]) {
@@ -339,9 +339,14 @@ export function paintPortrait(c: Brush, img: HTMLImageElement, skin: Skin, motio
     piece(c,img,flower,141,257,0);
   } else c.drawImage(img,0,0);
 
+  blinkEyes(c, model.eyes, frame, hello, reduced);
+  c.restore();
+}
+
+function blinkEyes(c: Brush, eyes: number[][], frame: number, hello: boolean, reduced: boolean) {
   const blink = reduced ? 0 : Math.max(0,1-Math.abs(frame-(hello ? 38 : 22))/2);
   if (blink > .4) {
-    for (const [x,y] of model.eyes) {
+    for (const [x,y] of eyes) {
       c.save();
       const skinTone = c.createLinearGradient(x,y-16,x,y+16);
       skinTone.addColorStop(0,'#f3cbbd');
@@ -355,7 +360,6 @@ export function paintPortrait(c: Brush, img: HTMLImageElement, skin: Skin, motio
       c.restore();
     }
   }
-  c.restore();
 }
 
 // Books use different page widths and grips. Keep the timing in the same
@@ -382,7 +386,7 @@ export function readingBeat(frame: number, reduced: boolean, slot = 0) {
 
 // Project strips of a curling leaf from its binding. The free edge lags the
 // spine, and the far corner starts across before the near one.
-function page(c: Brush, half: number, height: number, turn: number) {
+export function page(c: Brush, half: number, height: number, turn: number) {
   if (turn <= 0 || turn >= 1) return;
   const roll = sin(PI*turn);
   const steps = 20;

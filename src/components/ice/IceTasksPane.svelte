@@ -9,6 +9,7 @@
     type IceTask
   } from '../../lib';
   import { openCompanion } from '../companionHotkey';
+  import { iceCue } from '../../iceVoiceEvents';
   import { writeEnglishCoachHandoff } from '../english/coach/handoff';
   import { formatRelativeTime } from '../format';
   import Icon from '../Icon.svelte';
@@ -203,6 +204,7 @@
         await loadTasks();
         return;
       }
+      iceCue('task_09');
       if (res.coachResume) {
         writeEnglishCoachHandoff({
           articleId: `coach:${res.coachResume.sessionId}`,

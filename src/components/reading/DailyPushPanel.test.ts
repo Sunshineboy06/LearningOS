@@ -92,6 +92,13 @@ afterEach(() => {
 });
 
 describe('DailyPushPanel', () => {
+  it('offers one refresh action and keeps failure details available in an empty Atlas feed', async () => {
+    mountPanel({ atlas: true, client: makeClient(makeDaily([], { errors: ['来源不可用'] }), defaultSettings) });
+    await wait(() => expect(body()).toContain('来源不可用'));
+    expect(document.querySelector('.push-empty details')).toBeTruthy();
+    expect([...document.querySelectorAll('button')].filter(b => b.textContent?.includes('立即刷新'))).toHaveLength(1);
+    expect(body()).not.toContain('今天还没有推送');
+  });
   it('renders pushed cards with source, summary and minutes, and wires 浏览器打开 / 精读 / 保存 / 不感兴趣', async () => {
     const itemA = makeItem('a', { title: '晨读文章 A', summary: '摘要 A', minutes: 5 });
     const itemB = makeItem('b', { title: '夜间文章 B', source: 'example.org' });

@@ -442,7 +442,9 @@
             </button>
           </div>
         </footer>
-        <p class="tour-keys" aria-hidden="true">← → 切换步骤 · Esc 跳过 · 高亮区域就是现在要看的入口</p>
+        {#if !current.tip?.includes('← →')}
+          <p class="tour-keys" aria-hidden="true">← → 切换步骤 · Esc 跳过 · 高亮区域就是现在要看的入口</p>
+        {/if}
       </section>
     </div>
   {/if}

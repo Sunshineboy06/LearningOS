@@ -48,6 +48,36 @@ async function mountCourse(initialTab?: string, extra: Record<string, unknown> =
 }
 
 describe('SpaceDetailView B2 layout', () => {
+  it('focuses the Atlas knowledge editor and returns to the trigger on Escape', async () => {
+    document.body.dataset.studyPage = 'space-detail';
+    try {
+      await mountCourse('knowledge', { atlas: true });
+      const trigger = () => Array.from(document.querySelectorAll('button'))
+        .find(b => b.textContent?.includes('新建知识点'))!;
+      await vi.waitFor(() => expect(trigger()).toBeTruthy());
+      const opener = trigger();
+      opener.focus();
+      opener.click();
+      flushSync();
+      await vi.waitFor(() => expect(document.activeElement?.id).toBe('kp-name'));
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      flushSync();
+      await vi.waitFor(() => expect(document.querySelector('#kp-name')).toBeNull());
+      expect(document.activeElement).toBe(opener);
+    } finally {
+      delete document.body.dataset.studyPage;
+    }
+  });
+  it('keeps module tabs above the collapsible course overview on Atlas material pages', async () => {
+    await mountCourse('materials', { atlas: true });
+    const summary = document.querySelector<HTMLDetailsElement>('details.course-overview')!;
+    expect(summary).toBeTruthy();
+    expect(summary.open).toBe(false);
+    expect(document.querySelector('.tab-nav')!.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    summary.querySelector('summary')!.click();
+    expect(summary.open).toBe(true);
+    expect(summary.querySelector('.week-entry')).toBeTruthy();
+  });
   it('shows four tabs, the course status bar and defaults to 课堂', async () => {
     const { p } = await mountCourse();
     const tabs = Array.from(document.querySelectorAll('.tab-nav .tab-btn')).map((b) =>

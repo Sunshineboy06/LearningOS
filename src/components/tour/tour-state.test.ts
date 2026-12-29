@@ -72,8 +72,13 @@ describe('manual-only tours', () => {
 
   it('keeps the settings AI advanced section collapsed by default', () => {
     const source = readFileSync(resolve(process.cwd(), 'src/views/SettingsView.svelte'), 'utf8');
-    expect(source).not.toMatch(/advancedOpen\s*=\s*true/);
+    expect(source).toContain('let advancedOpen = $state(false);');
     expect(source).toContain('bind:open={advancedOpen}');
+    // Only deep links into advanced AI sections may expand it; ordinary visits keep it folded.
+    expect(source.match(/advancedOpen\s*=\s*true/g)).toHaveLength(1);
+    expect(source).toMatch(
+      /if \(ADVANCED_AI_SECTIONS\.has\(group\) \|\| \(focusSection && ADVANCED_AI_SECTIONS\.has\(focusSection\)\)\) \{\s*advancedOpen = true;\s*\}/
+    );
   });
 });
 

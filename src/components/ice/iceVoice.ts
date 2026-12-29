@@ -84,6 +84,7 @@ export function pickLocalChineseVoice(voices: SpeechSynthesisVoice[]): SpeechSyn
 }
 
 let speechToken = 0;
+export function iceSpeechActive() { return activeAudio !== null; }
 let activeAudio: HTMLAudioElement | null = null;
 
 function stopActiveAudio(): void {
@@ -116,6 +117,7 @@ export interface SpeakIceOptions {
   onStart?: () => void;
   onEnd?: () => void;
   force?: boolean;
+  clipOnly?: boolean;
 }
 
 function speakWithLocalVoice(text: string, opts: SpeakIceOptions = {}): boolean {
@@ -211,7 +213,7 @@ function playClip(clip: IceVoiceClip, opts: SpeakIceOptions = {}): boolean {
       audio.onerror = null;
     }
     if (token !== speechToken) return;
-    if (fallbackToSystem) {
+    if (fallbackToSystem && !opts.clipOnly) {
       speakWithLocalVoice(clip.text, opts);
       return;
     }
@@ -275,5 +277,5 @@ export function speakIceClip(id: string, opts: SpeakIceOptions = {}): boolean {
     return false;
   }
   if (playClip(clip, opts)) return true;
-  return speakWithLocalVoice(clip.text, opts);
+  return !opts.clipOnly && speakWithLocalVoice(clip.text, opts);
 }

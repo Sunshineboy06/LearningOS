@@ -2,6 +2,7 @@
   import Icon from './Icon.svelte';
   import AnimatedList from './motion/AnimatedList.svelte';
   import VocabMetaBadges from './VocabMetaBadges.svelte';
+  import { iceCue } from '../iceVoiceEvents';
   import {
     lookupLearnerExtension,
     speakWord,
@@ -122,6 +123,7 @@
     stopSpeaking();
     try {
       await onRate(key, rating);
+      if (words.length <= 1) iceCue('english_18');
       const next = new Set(revealed);
       next.delete(key);
       revealed = next;

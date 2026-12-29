@@ -1,6 +1,6 @@
 // In-app release notes and contact details. Keep this file in sync with package.json and
 // src-tauri/tauri.conf.json when a new version is released.
-export const APP_VERSION = '319.1.4';
+export const APP_VERSION = '319.1.5';
 export const FEEDBACK_EMAIL = 'tianhu060830@gmail.com';
 export const FEEDBACK_GITHUB = 'https://github.com/Sunshineboy06/LearningOS/issues';
 export const OFFICIAL_SITE = 'https://learningos2026.xyz';
@@ -25,6 +25,37 @@ export interface ReleaseNote {
 }
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: '319.1.5',
+    date: '2026-12-29',
+    title: '画境书房弹窗与空间打磨、桌宠场景换装与工程善后',
+    summary: '本次更新完善画境书房全空间弹窗与焦点交互，新增桌宠随阅读与英语场景自动换装动作，修复文章上下文返回错链并收敛生产包冗余与开源字体许可声明。',
+    sections: [
+      {
+        title: '画境书房与空间交互',
+        items: [
+          '画境书房各空间弹窗（书架、课程资料、知识点、计划、记忆中心、英语 Coach 与双语导出）统一接入键盘焦点管理与 Esc 关闭，样式保持一致。',
+          '画境书房下的英语 Coach 首页将专项练习入口前置并精简文案，同步打磨课程详情、备考计划、今日推送与足迹问答/笔记的视觉细节及暗色警示配色。',
+          '功能导览卡片去除重复的快捷键提示。'
+        ]
+      },
+      {
+        title: '桌宠场景联动',
+        items: [
+          'Ice 桌宠新增阅读与英语场景化装扮及专属动作：进入阅读或精读空间自动换上阅读装、进入英语空间换上英语伴练装，离开后自动恢复自选装扮，不覆盖个人偏好。'
+        ]
+      },
+      {
+        title: '稳定性与工程清理',
+        items: [
+          '修复学习上下文返回阅读页时误拼为旧路径导致回退首页的问题。',
+          '清理不再使用的前端旧组件与冗余依赖，将组件实验室路由限定仅开发环境可见，不再进入正式安装包。',
+          '补齐随应用分发的开源字体（SIL OFL-1.1）与第三方组件完整许可声明。'
+        ]
+      }
+    ],
+    items: []
+  },
   {
     version: '319.1.4',
     date: '2026-12-28',

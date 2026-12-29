@@ -22,6 +22,7 @@
     type ReadAloudController
   } from '../../../lib';
   import { dismissTtsPackPrompt, shouldShowTtsPackPromptNow } from '../../ttsPrompt';
+  import { iceCue } from '../../../iceVoiceEvents';
 
   interface BlockRange {
     startBlock: number;
@@ -375,6 +376,7 @@
     dictationText = '';
     dictationResult = null;
     error = '';
+    iceCue('english_11');
   }
 
   function closeDictation() {
@@ -428,6 +430,7 @@
     }
     stopPlayback();
     error = '';
+    iceCue(options.single ? 'english_04' : 'english_01');
     const previousRange = listenedRange;
     if (playbackRange) {
       resetPostListen();
@@ -476,7 +479,10 @@
             activeRange = null;
             if (!destroyed && finishedRange) {
               completedRange = { ...finishedRange };
-              if (wasFull) finishedFull = true;
+              if (wasFull) {
+                finishedFull = true;
+                iceCue('english_09');
+              }
             }
             if (!destroyed && shadowNextBlock !== undefined) {
               const blockText = material?.blocks[finishedRange?.startBlock ?? lastBlockIndex]?.text ?? '';
@@ -758,6 +764,7 @@
           onchange={(event) => {
             const next = Number((event.currentTarget as HTMLSelectElement).value);
             if (Number.isFinite(next) && next > 0) rate = next;
+            if (next > 0 && next < 1) iceCue('english_06');
           }}
         >
           {#each [0.75, 0.9, 1, 1.15, 1.25] as value (value)}

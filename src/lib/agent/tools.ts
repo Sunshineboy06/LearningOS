@@ -475,7 +475,7 @@ function buildReturnContext(ctx: StudyToolHostContext): StudyReturnContext {
     : ctx.lessonId && ctx.spaceId
       ? `#/spaces/${ctx.spaceId}?lesson=${ctx.lessonId}`
       : ctx.articleId
-        ? `#/reader/${ctx.articleId}`
+        ? `#/read/${ctx.articleId}`
         : ctx.spaceId
           ? `#/spaces/${ctx.spaceId}`
           : undefined;

@@ -85,6 +85,7 @@
     type EnglishCoachHandoffEventDetail
   } from '../components/navigation';
   import { shouldSuppressInvalidAction } from '../components/english/coach/pendingGrade';
+  import { iceCue } from '../iceVoiceEvents';
 
   interface GradeRetryBinding {
     quizId?: string;
@@ -92,13 +93,13 @@
   }
 
   interface Props {
+    atlas?: boolean;
     tab?: LegacyEnglishTab;
-    onTabChange?: (tab: LegacyEnglishTab) => void;
     onOpenArticle: (id: string) => void;
     onGoSettings: (focus?: 'ai' | 'local') => void;
   }
 
-  let { tab: legacyTab, onOpenArticle, onGoSettings }: Props = $props();
+  let { atlas = false, tab: legacyTab, onOpenArticle, onGoSettings }: Props = $props();
 
   type View = 'home' | 'workspace';
 
@@ -946,6 +947,7 @@
     }
     await tick();
     coachNotice = '已到口语跟读：点击右侧「开始录音」就可以录音并回放。';
+    iceCue('english_02');
   }
 
   function buildTurnContext(controller: AbortController, entry: 'home' | 'workspace'): EnglishCoachTurnContext | undefined {
@@ -1981,6 +1983,7 @@
 {:else if view === 'home' || !detail}
   <div class="v-page english-coach-page english-home">
     <CoachHome
+      {atlas}
       bind:input={homeInput}
       {homeState}
       loading={homeLoading}
@@ -2560,7 +2563,7 @@
                 disabled={pickerBusyId !== null}
                 onclick={() => void selectPickerArticle(article)}
               >
-                <span class="picker-title">{article.title || '未命名文章'}</span>
+                <span class="picker-title">{#if atlas}<Icon name="library" size={16} />{/if}{article.title || '未命名文章'}</span>
                 <span class="picker-meta">{article.wordCount ? `${article.wordCount} 词` : '英语阅读'}</span>
                 <span class="picker-action">{pickerBusyId === article.id ? '正在添加…' : '用作素材'}</span>
               </button>

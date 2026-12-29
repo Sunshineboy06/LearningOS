@@ -181,6 +181,8 @@ interface StoreOptions {
   activeId?: string | null;
   todayWords?: VocabBookWord[];
   memorizedCounts?: Record<string, number>;
+  dailyNew?: number;
+  learnedToday?: number;
 }
 
 function createStore(options: StoreOptions = {}) {
@@ -188,8 +190,8 @@ function createStore(options: StoreOptions = {}) {
   let goals = [...(options.goals ?? [])];
   const myIds = new Set(options.myIds ?? []);
   let activeId: string | null = options.activeId ?? null;
-  let dailyNew = 10;
-  let learnedToday = 2;
+  let dailyNew = options.dailyNew ?? 10;
+  let learnedToday = options.learnedToday ?? 2;
   const learnedByBook: Record<string, number> = {};
   const catalog = baseBooks();
   const memorizedOverrides = options.memorizedCounts ?? {};
@@ -755,5 +757,37 @@ describe('VocabView', () => {
     await vi.waitFor(() => expect(document.querySelector('.study-launcher')).not.toBeNull());
     click(button(document, '卡片背诵'));
     await vi.waitFor(() => expect(document.querySelector('.word-title')?.textContent).toBe('abandon'));
+  });
+
+  it('does not suggest raising dailyNew when the 200-word cap is already reached (EN-02)', async () => {
+    createStore({
+      onboarded: true,
+      goals: ['cet4'],
+      myIds: ['cet4-frequency'],
+      activeId: 'cet4-frequency',
+      todayWords: [],
+      dailyNew: 200,
+      learnedToday: 200
+    });
+    mountView();
+
+    await vi.waitFor(() => expect(text()).toContain('今天的新词已学完'));
+    expect(text()).toContain('已达每日新词上限（200 词）');
+    expect(text()).not.toContain('可以调高每日新词数量');
+
+    // Below the cap, the suggestion to raise dailyNew stays available.
+    createStore({
+      onboarded: true,
+      goals: ['cet4'],
+      myIds: ['cet4-frequency'],
+      activeId: 'cet4-frequency',
+      todayWords: [],
+      dailyNew: 50,
+      learnedToday: 50
+    });
+    mountView();
+
+    await vi.waitFor(() => expect(text()).toContain('今天的新词已学完'));
+    expect(text()).toContain('可以调高每日新词数量');
   });
 });

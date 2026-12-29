@@ -23,6 +23,7 @@
     type StudySpace
   } from '../../lib';
   import { aiReady } from '../aiReady';
+  import { iceCue } from '../../iceVoiceEvents';
   import Icon from '../Icon.svelte';
   import Guide from '../Guide.svelte';
   import SafeMarkdown from '../SafeMarkdown.svelte';
@@ -32,13 +33,14 @@
   import { shortDate } from './labels';
 
   interface Props {
+    atlas?: boolean;
     noteId?: string;
     onNavigate: (hash: string) => void;
     /** Optional in-app path the note was opened from (e.g. /exam/<id>). */
     returnTo?: string;
   }
 
-  let { noteId, onNavigate, returnTo }: Props = $props();
+  let { atlas = false, noteId, onNavigate, returnTo }: Props = $props();
 
   const LAYER_LABEL: Record<NoteLayer, string> = { raw: '待整理', digest: '小结', knowledge: '知识' };
 
@@ -128,6 +130,7 @@
   async function save() {
     if (!current) return;
     await saveNote(current.id, { title: draftTitle.trim() || current.title, markdown: draftBody });
+    iceCue('trace_08');
     editing = false;
   }
 
@@ -207,8 +210,10 @@
     <button type="button" class="back" onclick={() => onNavigate(backTarget)}><Icon name="back" size={14} />{backLabel}</button>
     {#if editing}
       <input class="v-input title-input" bind:value={draftTitle} aria-label="标题" />
-      <div class="v-split">
+      <div class="v-split" class:note-columns={atlas}>
+        {#if atlas}<span class="column-heading">正文 · Markdown / LaTeX</span>{/if}
         <textarea bind:this={bodyEl} onkeydown={(e) => triggerVoiceShortcut(e, bodyEl)} class="v-input body-input" bind:value={draftBody} aria-label="正文（Markdown + LaTeX）" placeholder="支持 Markdown 和 $LaTeX$ 公式"></textarea>
+        {#if atlas}<span class="column-heading">排版预览</span>{/if}
         <div class="preview"><SafeMarkdown source={draftBody} diagrams={true} /></div>
       </div>
       <div class="v-actions">
@@ -294,11 +299,19 @@
   {#if noteId && loaded}
     <p class="alert alert-error" role="status">要打开的笔记已经不存在了（可能已删除或移进回收站）。</p>
   {/if}
+  {#if !atlas}
   <p class="v-hint lead">
     只收沉淀下来的东西：原始对话自动留存；「小结」由你按需生成；正式的「知识」要经你确认，AI 只能在后面追加，不会改你写的内容。
     全部是开放的 Markdown + LaTeX，可以导出到 Obsidian。
   </p>
   <details class="v-hint promote-hint"><summary>怎么整理问答笔记？</summary>从问答存进知识库的内容先放在「待整理」；确认有用后再整理为知识。</details>
+  {/if}
+  {#if atlas}
+    <details class="v-hint promote-hint notes-help">
+      <summary>怎么整理问答笔记？</summary>
+      <p>问答笔记先放在「待整理」。你可以生成小结，确认后再整理为知识。AI 只能追加内容，不会改写你的原文。笔记支持 Markdown 和 LaTeX，可导出到 Obsidian。</p>
+    </details>
+  {/if}
   <div class="toolbar" data-tour="notes-toolbar">
     <input class="v-input search" type="search" bind:value={query} placeholder="搜笔记" aria-label="搜索笔记" />
     <select class="v-input narrow" bind:value={spaceFilter} aria-label="按课程筛选">

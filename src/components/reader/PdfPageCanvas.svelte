@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { sentenceAt, wordAtPoint } from '../../lib';
 
   export interface PdfRectBox {
@@ -23,6 +24,8 @@
     rotation: number;
     width: number;
     height: number;
+    /** When true (e.g. fast scrollbar thumb scrubbing), skip starting new heavy renders until released. */
+    deferRender?: boolean;
     onWordClick?: (word: string, sentence: string, rect: PdfRectBox) => void;
     onTextSelect?: (text: string, rect: PdfRectBox) => void;
     onError?: (message: string) => void;
@@ -36,6 +39,7 @@
     rotation,
     width,
     height,
+    deferRender = false,
     onWordClick,
     onTextSelect,
     onError
@@ -48,7 +52,21 @@
 
   let activeRenderTask: PdfRenderTask | null = null;
   let activeTextLayer: PdfTextLayerInstance | null = null;
+  let activePage: { cleanup?: () => void } | null = null;
   let renderSeq = 0;
+  let renderedKey = '';
+  let currentSpec: {
+    key: string;
+    doc: PdfDocumentProxy;
+    pdfjs: PdfJsModule;
+    pageNumber: number;
+    scale: number;
+    rotation: number;
+    width: number;
+    height: number;
+    canvas: HTMLCanvasElement;
+    textLayer: HTMLElement;
+  } | null = null;
 
   function toRectBox(r: DOMRect): PdfRectBox {
     return {
@@ -114,6 +132,102 @@
     onWordClick(hit.word, sentence, toRectBox(rect));
   }
 
+  function cancelActiveRender(clearCanvas: boolean) {
+    renderSeq += 1;
+    activeRenderTask?.cancel();
+    activeRenderTask = null;
+    activeTextLayer?.cancel();
+    activeTextLayer = null;
+    if (clearCanvas && canvasEl) {
+      canvasEl.width = 0;
+      canvasEl.height = 0;
+    }
+    activePage?.cleanup?.();
+    activePage = null;
+  }
+
+  function startRender(spec: NonNullable<typeof currentSpec>) {
+    cancelActiveRender(false);
+    const seq = renderSeq;
+    rendering = true;
+    renderError = '';
+
+    void (async () => {
+      try {
+        const pdfPage = await spec.doc.getPage(spec.pageNumber);
+        if (seq !== renderSeq) {
+          (pdfPage as { cleanup?: () => void }).cleanup?.();
+          return;
+        }
+        activePage = pdfPage as { cleanup?: () => void };
+        const viewport = pdfPage.getViewport({ scale: spec.scale, rotation: spec.rotation });
+        // Match physical pixels without oversampling: large scanned pages stay smooth and bounded.
+        const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
+        const pixelWidth = Math.max(1, Math.floor(viewport.width * dpr));
+        const pixelHeight = Math.max(1, Math.floor(viewport.height * dpr));
+
+        spec.canvas.width = pixelWidth;
+        spec.canvas.height = pixelHeight;
+        spec.canvas.style.width = `${spec.width}px`;
+        spec.canvas.style.height = `${spec.height}px`;
+        const renderTask = pdfPage.render({
+          canvas: spec.canvas,
+          viewport,
+          transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined
+        });
+        activeRenderTask = renderTask;
+        await renderTask.promise;
+        if (seq !== renderSeq) return;
+        renderedKey = spec.key;
+        rendering = false;
+
+        // Yield one frame after canvas paint so scrolling stays responsive before building TextLayer DOM.
+        await new Promise<void>((resolve) => {
+          if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => resolve());
+          else setTimeout(resolve, 0);
+        });
+        if (seq !== renderSeq) return;
+
+        const textContent = await pdfPage.getTextContent();
+        if (seq !== renderSeq) return;
+        // Build TextLayer off-DOM: pdf.js interleaves append(span) with ctx.measureText() on a
+        // body-attached canvas, which triggers O(N^2) Blink style recalculations when container is live.
+        const scratch = document.createElement('div');
+        const layer = new spec.pdfjs.TextLayer({
+          textContentSource: textContent,
+          container: scratch,
+          viewport
+        });
+        activeTextLayer = layer;
+        await layer.render();
+        if (seq !== renderSeq) return;
+
+        const minFontSize = scratch.style.getPropertyValue('--min-font-size');
+        if (minFontSize) {
+          spec.textLayer.style.setProperty('--min-font-size', minFontSize);
+        }
+        const mainRotation = scratch.getAttribute('data-main-rotation');
+        if (mainRotation !== null) {
+          spec.textLayer.setAttribute('data-main-rotation', mainRotation);
+        }
+        spec.textLayer.style.setProperty('--scale-factor', String(spec.scale));
+        spec.textLayer.style.setProperty('--total-scale-factor', String(spec.scale));
+        spec.textLayer.style.width = `${spec.width}px`;
+        spec.textLayer.style.height = `${spec.height}px`;
+        spec.textLayer.replaceChildren(...scratch.childNodes);
+      } catch (err) {
+        if (seq !== renderSeq) return;
+        const name = (err as { name?: string } | null)?.name;
+        if (name === 'RenderingCancelledException' || name === 'AbortException') return;
+        const message = err instanceof Error ? err.message : `渲染第 ${spec.pageNumber} 页失败`;
+        renderError = message;
+        onError?.(message);
+      } finally {
+        if (seq === renderSeq) rendering = false;
+      }
+    })();
+  }
+
   $effect(() => {
     const currentDoc = doc;
     const mod = pdfjs;
@@ -126,83 +240,40 @@
     const targetTextLayer = textLayerEl;
     if (!currentDoc || !mod || !targetCanvas || !targetTextLayer) return;
 
-    const seq = ++renderSeq;
-    let cancelled = false;
-    let activePage: { cleanup?: () => void } | null = null;
-    rendering = true;
-    renderError = '';
+    const key = `${currentPage}:${currentScale}:${currentRotation}:${cssWidth}x${cssHeight}`;
+    const spec = {
+      key,
+      doc: currentDoc,
+      pdfjs: mod,
+      pageNumber: currentPage,
+      scale: currentScale,
+      rotation: currentRotation,
+      width: cssWidth,
+      height: cssHeight,
+      canvas: targetCanvas,
+      textLayer: targetTextLayer
+    };
+    currentSpec = spec;
 
-    activeRenderTask?.cancel();
-    activeRenderTask = null;
-    activeTextLayer?.cancel();
-    activeTextLayer = null;
-
-    void (async () => {
-      try {
-        const pdfPage = await currentDoc.getPage(currentPage);
-        if (cancelled || seq !== renderSeq) {
-          (pdfPage as { cleanup?: () => void }).cleanup?.();
-          return;
-        }
-        activePage = pdfPage as { cleanup?: () => void };
-        const viewport = pdfPage.getViewport({ scale: currentScale, rotation: currentRotation });
-        // Match physical pixels without oversampling: large scanned pages stay smooth and bounded.
-        const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
-        const pixelWidth = Math.max(1, Math.floor(viewport.width * dpr));
-        const pixelHeight = Math.max(1, Math.floor(viewport.height * dpr));
-
-        targetCanvas.width = pixelWidth;
-        targetCanvas.height = pixelHeight;
-        targetCanvas.style.width = `${cssWidth}px`;
-        targetCanvas.style.height = `${cssHeight}px`;
-        const renderTask = pdfPage.render({
-          canvas: targetCanvas,
-          viewport,
-          transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined
-        });
-        activeRenderTask = renderTask;
-        await renderTask.promise;
-        if (cancelled || seq !== renderSeq) return;
-
-        targetTextLayer.replaceChildren();
-        targetTextLayer.style.setProperty('--scale-factor', String(currentScale));
-        targetTextLayer.style.setProperty('--total-scale-factor', String(currentScale));
-        targetTextLayer.style.width = `${cssWidth}px`;
-        targetTextLayer.style.height = `${cssHeight}px`;
-
-        const textContent = await pdfPage.getTextContent();
-        if (cancelled || seq !== renderSeq) return;
-        const layer = new mod.TextLayer({
-          textContentSource: textContent,
-          container: targetTextLayer,
-          viewport
-        });
-        activeTextLayer = layer;
-        await layer.render();
-        if (cancelled || seq !== renderSeq) return;
-      } catch (err) {
-        if (cancelled || seq !== renderSeq) return;
-        const name = (err as { name?: string } | null)?.name;
-        if (name === 'RenderingCancelledException' || name === 'AbortException') return;
-        const message = err instanceof Error ? err.message : `渲染第 ${currentPage} 页失败`;
-        renderError = message;
-        onError?.(message);
-      } finally {
-        if (!cancelled && seq === renderSeq) rendering = false;
-      }
-    })();
+    if (!untrack(() => deferRender)) {
+      startRender(spec);
+    } else {
+      rendering = renderedKey !== key;
+    }
 
     return () => {
-      cancelled = true;
-      activeRenderTask?.cancel();
-      activeRenderTask = null;
-      activeTextLayer?.cancel();
-      activeTextLayer = null;
-      targetCanvas.width = 0;
-      targetCanvas.height = 0;
-      activePage?.cleanup?.();
-      activePage = null;
+      if (currentSpec === spec) currentSpec = null;
+      renderedKey = '';
+      cancelActiveRender(true);
     };
+  });
+
+  // When thumb scrubbing settles or ends, render any mounted page that was deferred.
+  $effect(() => {
+    if (deferRender) return;
+    const spec = currentSpec;
+    if (!spec || renderedKey === spec.key) return;
+    untrack(() => startRender(spec));
   });
 </script>
 
@@ -218,10 +289,12 @@
     onclick={handleTextLayerClick}
   ></div>
 
-  {#if rendering}
+  {#if rendering && !deferRender}
     <div class="pdf-page-loading" role="status" aria-label="正在渲染页面">
       <span class="pdf-spinner" aria-hidden="true"></span>
     </div>
+  {:else if rendering && deferRender}
+    <div class="pdf-page-placeholder" aria-hidden="true">第 {pageNumber} 页</div>
   {/if}
   {#if renderError}
     <div class="pdf-page-error" role="alert">{renderError}</div>
@@ -236,6 +309,19 @@
     box-shadow: 0 12px 34px -16px rgba(15, 20, 30, 0.35), 0 0 0 1px rgba(0, 0, 0, 0.08);
     flex-shrink: 0;
     overflow: hidden;
+    contain: layout style paint;
+  }
+
+  .pdf-page-placeholder {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--ink-3, #6a7a90);
+    pointer-events: none;
+    user-select: none;
   }
 
   .pdf-canvas {

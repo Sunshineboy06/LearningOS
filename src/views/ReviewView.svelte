@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { iceCue } from '../iceVoiceEvents';
   import { onDestroy } from 'svelte';
   import StudyArt from '../components/StudyArt.svelte';
   import Guide from '../components/Guide.svelte';
@@ -198,6 +199,9 @@
       onReviewed();
       if (wordQueue.length === 0) {
         await refreshCounts();
+        if (!wordQueue.length) iceCue('review_03', 'english_18');
+      } else {
+        iceCue(...(rating === 1 ? ['english_16'] : ['english_17','english_08','english_15']));
       }
     } catch (err) {
       reviewError = err instanceof Error ? err.message : '记录复习结果失败，请重试。';
@@ -223,6 +227,7 @@
   }
 
   function enterImmersive(next: 'card' | 'list') {
+    iceCue('today_14');
     if (!currentWord) return;
     stopSpeaking();
     view = next;
@@ -232,6 +237,7 @@
   }
 
   function exitImmersive() {
+    iceCue('today_15');
     stopSpeaking();
     immersive = false;
     revealed = false;

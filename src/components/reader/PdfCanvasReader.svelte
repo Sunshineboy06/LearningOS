@@ -1,6 +1,7 @@
 <script module lang="ts">
   type PdfJsModule = typeof import('pdfjs-dist');
   type PdfDocumentProxy = import('pdfjs-dist').PDFDocumentProxy;
+  type PdfLoadingTask = import('pdfjs-dist').PDFDocumentLoadingTask;
   type PdfBaseSize = { width: number; height: number };
   type PdfFitMode = 'fit-width' | 'fit-page' | 'manual';
 
@@ -9,14 +10,34 @@
     bytesLength: number;
     pdfjsMod: PdfJsModule;
     doc: PdfDocumentProxy;
+    loadingTask?: PdfLoadingTask;
     numPages: number;
     baseDims: Record<number, PdfBaseSize>;
+    checkedDimPages: Set<number>;
     defaultDims: PdfBaseSize | null;
     fitMode: PdfFitMode;
     manualScale: number;
     rotation: number;
     scrollTop: number;
     visiblePage: number;
+  }
+
+  function destroyPdfDocument(
+    doc: PdfDocumentProxy | null | undefined,
+    loadingTask?: PdfLoadingTask | null
+  ): Promise<void> {
+    if (loadingTask && typeof loadingTask.destroy === 'function') {
+      return loadingTask.destroy().catch(() => {});
+    }
+    const task = doc?.loadingTask;
+    if (task && typeof task.destroy === 'function') {
+      return task.destroy().catch(() => {});
+    }
+    const legacy = (doc as { destroy?: () => Promise<void> } | null | undefined)?.destroy;
+    if (typeof legacy === 'function') {
+      return legacy.call(doc).catch(() => {});
+    }
+    return Promise.resolve();
   }
 
   /** Recently opened PDF documents kept alive across reader tab switches (LRU). */
@@ -29,7 +50,7 @@
     if (!hit) return null;
     if (hit.bytesLength !== data.byteLength) {
       pdfDocumentCache.delete(key);
-      void hit.doc.destroy().catch(() => {});
+      void destroyPdfDocument(hit.doc, hit.loadingTask);
       return null;
     }
     // Refresh LRU order.
@@ -48,7 +69,7 @@
     const existing = pdfDocumentCache.get(entry.key);
     if (existing) {
       pdfDocumentCache.delete(entry.key);
-      if (existing.doc !== entry.doc) void existing.doc.destroy().catch(() => {});
+      if (existing.doc !== entry.doc) void destroyPdfDocument(existing.doc, existing.loadingTask);
     }
     pdfDocumentCache.set(entry.key, entry);
     while (pdfDocumentCache.size > PDF_DOCUMENT_CACHE_LIMIT) {
@@ -56,7 +77,7 @@
       if (oldestKey === undefined) break;
       const oldest = pdfDocumentCache.get(oldestKey);
       pdfDocumentCache.delete(oldestKey);
-      void oldest?.doc.destroy().catch(() => {});
+      void destroyPdfDocument(oldest?.doc, oldest?.loadingTask);
     }
   }
 </script>
@@ -159,10 +180,14 @@
   let hScrollable = $state(false);
   let hDragging = $state(false);
   let hVisible = $state(false);
+  let scrubbing = $state(false);
+  let scrubSettleTimer: ReturnType<typeof setTimeout> | undefined;
   let scrollHideTimer: ReturnType<typeof setTimeout> | undefined;
   let scrollRaf = 0;
   let pointerRaf = 0;
   let metricsRaf = 0;
+  let dragScrollRaf = 0;
+  let pendingDragScroll: { axis: 'v' | 'h'; value: number } | null = null;
   let scrollMetrics = { scrollHeight: 0, clientHeight: 0, scrollWidth: 0, clientWidth: 0, maxY: 0, maxX: 0 };
   let dragState = { axis: 'v' as 'v' | 'h', startPos: 0, startScroll: 0, range: 1, max: 0 };
 
@@ -187,6 +212,7 @@
   let defaultDims = $state<PdfBaseSize | null>(null);
   let dimToken = 0;
   const dimInFlight = new Set<number>();
+  let checkedDimPages = new Set<number>();
 
   let viewportScrollTop = $state(0);
   let visiblePage = $state(1);
@@ -201,6 +227,7 @@
 
   function snapshotIntoEntry(entry: CachedPdfDocument): void {
     entry.baseDims = baseDims;
+    entry.checkedDimPages = new Set(checkedDimPages);
     entry.defaultDims = defaultDims;
     entry.fitMode = fitMode;
     entry.manualScale = manualScale;
@@ -226,7 +253,7 @@
   const MAX_RESTORE_CONVERGENCE = 3;
   let restoreTargetProgress = 0;
   let restoringByProgress = false;
-  let restoreApplied = false;
+  let restoreApplied = $state(false);
   let restoreConvergenceCount = 0;
   let lastRestoreLayoutKey = '';
   let expectedRestoreScrollTop = -1;
@@ -267,7 +294,7 @@
       viewportScrollTop,
       containerHeight || 600,
       layoutPadding.top,
-      0
+      scrubbing || !restoreApplied ? 0 : 1
     )
   );
 
@@ -425,10 +452,7 @@
 
   function handleViewportScroll() {
     const current = viewportEl;
-    if (current) {
-      viewportScrollTop = current.scrollTop;
-      if (boundEntry) boundEntry.scrollTop = current.scrollTop;
-    }
+    if (current && boundEntry) boundEntry.scrollTop = current.scrollTop;
     if (restoringByProgress) {
       const el = viewportEl;
       if (el && expectedRestoreScrollTop >= 0 && Math.abs(el.scrollTop - expectedRestoreScrollTop) > 2) {
@@ -447,11 +471,13 @@
     const el = viewportEl;
     if (!el) return;
     viewportScrollTop = el.scrollTop;
-    updateScrollMetrics();
-    if (vScrollable || hScrollable) {
-      if (vScrollable) vVisible = true;
-      if (hScrollable) hVisible = true;
-      scheduleScrollHide();
+    if (!vDragging && !hDragging) {
+      updateScrollMetrics();
+      if (vScrollable || hScrollable) {
+        if (vScrollable) vVisible = true;
+        if (hScrollable) hVisible = true;
+        scheduleScrollHide();
+      }
     }
 
     const entries = layout.entries;
@@ -502,6 +528,7 @@
     if (!viewportEl) return;
     e.preventDefault();
     e.stopPropagation();
+    stopRestoringByProgress();
     const target = e.currentTarget as HTMLElement;
     try {
       target.setPointerCapture(e.pointerId);
@@ -510,6 +537,11 @@
     }
     if (axis === 'v') {
       vDragging = true;
+      scrubbing = true;
+      if (scrubSettleTimer) {
+        clearTimeout(scrubSettleTimer);
+        scrubSettleTimer = undefined;
+      }
       const trackH = vTrackEl?.clientHeight || 500;
       dragState = {
         axis,
@@ -529,7 +561,20 @@
         max: Math.max(0, viewportEl.scrollWidth - viewportEl.clientWidth)
       };
     }
-    revealScrollbar();
+    if (scrollHideTimer) {
+      clearTimeout(scrollHideTimer);
+      scrollHideTimer = undefined;
+    }
+    if (axis === 'v') vVisible = true;
+    else hVisible = true;
+  }
+
+  function flushPendingDragScroll() {
+    const pending = pendingDragScroll;
+    pendingDragScroll = null;
+    if (!pending || !viewportEl) return;
+    if (pending.axis === 'v') viewportEl.scrollTop = pending.value;
+    else viewportEl.scrollLeft = pending.value;
   }
 
   function moveThumbDrag(axis: 'v' | 'h', e: PointerEvent) {
@@ -538,26 +583,50 @@
     const delta = (axis === 'v' ? e.clientY : e.clientX) - dragState.startPos;
     const next = dragState.startScroll + (delta / dragState.range) * dragState.max;
     const clamped = Math.max(0, Math.min(dragState.max, next));
-    if (axis === 'v') viewportEl.scrollTop = clamped;
-    else viewportEl.scrollLeft = clamped;
-    if (!metricsRaf) {
-      metricsRaf = requestAnimationFrame(() => {
-        metricsRaf = 0;
-        updateScrollMetrics();
+    // Update the thumb directly from drag math (zero DOM layout reads during pointermove).
+    if (axis === 'v') {
+      thumbTop = dragState.max > 0 ? Math.round((clamped / dragState.max) * dragState.range) : 0;
+      scrubbing = true;
+      if (scrubSettleTimer) clearTimeout(scrubSettleTimer);
+      scrubSettleTimer = setTimeout(() => {
+        scrubSettleTimer = undefined;
+        scrubbing = false;
+      }, 120);
+    } else {
+      hThumbLeft = dragState.max > 0 ? Math.round((clamped / dragState.max) * dragState.range) : 0;
+    }
+    pendingDragScroll = { axis, value: clamped };
+    if (!dragScrollRaf) {
+      dragScrollRaf = requestAnimationFrame(() => {
+        dragScrollRaf = 0;
+        flushPendingDragScroll();
       });
     }
   }
 
   function endThumbDrag(axis: 'v' | 'h', e: PointerEvent) {
     if (axis === 'v' ? !vDragging : !hDragging) return;
-    if (axis === 'v') vDragging = false;
-    else hDragging = false;
+    if (dragScrollRaf) {
+      cancelAnimationFrame(dragScrollRaf);
+      dragScrollRaf = 0;
+    }
+    flushPendingDragScroll();
+    if (axis === 'v') {
+      vDragging = false;
+      if (scrubSettleTimer) {
+        clearTimeout(scrubSettleTimer);
+        scrubSettleTimer = undefined;
+      }
+      scrubbing = false;
+    } else {
+      hDragging = false;
+    }
     try {
       (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
     } catch {
       // Already released.
     }
-    revealScrollbar();
+    syncFromScroll();
   }
 
   function showReadingHint() {
@@ -638,7 +707,7 @@
       typeof ResizeObserver !== 'undefined'
         ? new ResizeObserver(() => {
             if (timer) clearTimeout(timer);
-            timer = setTimeout(updateSize, 80);
+            timer = setTimeout(updateSize, 160);
           })
         : null;
     ro?.observe(el);
@@ -660,6 +729,7 @@
     let loadedIntoCache = false;
     const token = ++dimToken;
     dimInFlight.clear();
+    checkedDimPages = new Set();
 
     errorMsg = '';
     restored = false;
@@ -686,6 +756,7 @@
       pdfDoc = cached.doc;
       numPages = cached.numPages;
       baseDims = cached.baseDims;
+      checkedDimPages = new Set(cached.checkedDimPages);
       defaultDims = cached.defaultDims;
       fitMode = cached.fitMode;
       manualScale = cached.manualScale;
@@ -747,7 +818,7 @@
 
         const doc = await loadingTask.promise;
         if (cancelled) {
-          await doc.destroy().catch(() => {});
+          await destroyPdfDocument(doc, loadingTask);
           return;
         }
         loadedDoc = doc;
@@ -766,6 +837,7 @@
         if (cancelled) return;
         defaultDims = firstSize;
         baseDims = { 1: firstSize };
+        checkedDimPages = new Set([1]);
         pdfDoc = doc;
         numPages = doc.numPages;
         onNumPages?.(doc.numPages);
@@ -775,8 +847,10 @@
             bytesLength: rawBuffer.byteLength,
             pdfjsMod: mod,
             doc,
+            loadingTask,
             numPages: doc.numPages,
             baseDims,
+            checkedDimPages: new Set(checkedDimPages),
             defaultDims,
             fitMode,
             manualScale,
@@ -809,10 +883,8 @@
         boundEntry = null;
       }
       if (loadedIntoCache) return;
-      if (loadedDoc) {
-        void loadedDoc.destroy().catch(() => {});
-      } else if (loadingTask) {
-        void loadingTask.destroy().catch(() => {});
+      if (loadedDoc || loadingTask) {
+        void destroyPdfDocument(loadedDoc, loadingTask);
       }
     };
   });
@@ -835,17 +907,21 @@
       );
       if (token !== dimToken) return;
       if (untrack(() => pdfDoc) !== doc) return;
+      const fallback = untrack(() => defaultDims) ?? DEFAULT_PAGE_SIZE;
       const next: Record<number, PdfBaseSize> = { ...baseDims };
       let changed = false;
       for (const result of results) {
         if (!result) continue;
-        if (!(result[0] in next)) {
-          next[result[0]] = result[1];
+        const [p, size] = result;
+        checkedDimPages.add(p);
+        const current = next[p] ?? fallback;
+        if (Math.abs(size.width - current.width) >= 0.5 || Math.abs(size.height - current.height) >= 0.5) {
+          next[p] = size;
           changed = true;
         }
       }
       if (changed) {
-        if (restored && !restoringByProgress) captureAnchor();
+        if (restored && !restoringByProgress && !untrack(() => vDragging || scrubbing)) captureAnchor();
         baseDims = next;
       }
     } finally {
@@ -860,14 +936,14 @@
     const doc = pdfDoc;
     const range = visibleRange;
     const entries = layout.entries;
-    if (!doc || !restored) return;
+    if (!doc || !restored || scrubbing) return;
     if (!range || entries.length === 0) return;
     const start = Math.max(0, range.start - 2);
     const end = Math.min(entries.length - 1, range.end + 2);
     const wanted: number[] = [];
     for (let i = start; i <= end; i += 1) {
       const p = entries[i].page;
-      if (!(p in baseDims) && !dimInFlight.has(p)) wanted.push(p);
+      if (!(p in baseDims) && !checkedDimPages.has(p) && !dimInFlight.has(p)) wanted.push(p);
     }
     if (wanted.length > 0) void fetchDims(doc, wanted);
   });
@@ -991,7 +1067,7 @@
         wanted.add(p);
       }
       const missing = Array.from(wanted).filter(
-        (p) => !(p in untrack(() => baseDims)) && !dimInFlight.has(p)
+        (p) => !(p in untrack(() => baseDims)) && !checkedDimPages.has(p) && !dimInFlight.has(p)
       );
       if (missing.length > 0) {
         await waitWithTimeout(fetchDims(doc, missing), RESTORE_PREFETCH_TIMEOUT_MS);
@@ -1101,7 +1177,7 @@
     const entries = layout.entries;
     const el = viewportEl;
     const anchor = pendingAnchor;
-    if (!el || !entries.length || !anchor || loadingDoc || !restored) return;
+    if (!el || !entries.length || !anchor || loadingDoc || !restored || vDragging) return;
     pendingAnchor = null;
     const entry = entries[Math.max(0, Math.min(entries.length - 1, anchor.page - 1))];
     const vh = el.clientHeight || containerHeight || 600;
@@ -1235,11 +1311,13 @@
       cacheTouchPdfDocument(boundEntry);
     }
     if (scrollHideTimer) clearTimeout(scrollHideTimer);
+    if (scrubSettleTimer) clearTimeout(scrubSettleTimer);
     if (hintTimer) clearTimeout(hintTimer);
     if (wheelResetTimer) clearTimeout(wheelResetTimer);
     if (scrollRaf) cancelAnimationFrame(scrollRaf);
     if (pointerRaf) cancelAnimationFrame(pointerRaf);
     if (metricsRaf) cancelAnimationFrame(metricsRaf);
+    if (dragScrollRaf) cancelAnimationFrame(dragScrollRaf);
     if (restoreSettleTimer) clearTimeout(restoreSettleTimer);
     dimToken += 1;
     dimInFlight.clear();
@@ -1386,6 +1464,7 @@
               rotation={rotation}
               width={entry.width}
               height={entry.height}
+              deferRender={scrubbing || !restoreApplied}
               onWordClick={(word, sentence, rect) => {
                 notifyPageFromInteraction(entry.page);
                 onWordClick?.(word, sentence, rect);
@@ -1416,7 +1495,7 @@
       <div
         class="pdf-scroll-thumb is-v"
         class:is-dragging={vDragging}
-        style:top="{thumbTop}px"
+        style:transform={`translate3d(0, ${thumbTop}px, 0)`}
         style:height="{thumbHeight}px"
         use:liquid={THUMB_GLASS}
         onpointerdown={(e) => startThumbDrag('v', e)}
@@ -1424,6 +1503,15 @@
         onpointerup={(e) => endThumbDrag('v', e)}
         onpointercancel={(e) => endThumbDrag('v', e)}
       ></div>
+      {#if vDragging && numPages > 1}
+        <div
+          class="pdf-scrub-badge"
+          style:transform={`translate3d(0, ${thumbTop + Math.round(thumbHeight / 2) - 13}px, 0)`}
+          aria-hidden="true"
+        >
+          {visiblePage} / {numPages}
+        </div>
+      {/if}
     {/if}
   </div>
   <div
@@ -1437,7 +1525,7 @@
       <div
         class="pdf-scroll-thumb is-h"
         class:is-dragging={hDragging}
-        style:left="{hThumbLeft}px"
+        style:transform={`translate3d(${hThumbLeft}px, 0, 0)`}
         style:width="{hThumbWidth}px"
         use:liquid={THUMB_GLASS}
         onpointerdown={(e) => startThumbDrag('h', e)}
@@ -1600,6 +1688,7 @@
     margin-right: auto;
     display: flex;
     justify-content: center;
+    contain: layout style;
   }
 
   .pdf-state-card {
@@ -1675,16 +1764,37 @@
     --lg-tint: color-mix(in srgb, var(--primary) 26%, transparent);
     cursor: grab;
     touch-action: none;
+    will-change: transform;
   }
 
   .pdf-scroll-thumb.is-v {
+    top: 0;
     right: 1px;
     width: 14px;
   }
 
   .pdf-scroll-thumb.is-h {
+    left: 0;
     top: 2px;
     height: 10px;
+  }
+
+  .pdf-scrub-badge {
+    position: absolute;
+    top: 0;
+    right: 22px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--card) 94%, transparent);
+    border: 1px solid var(--rule);
+    box-shadow: var(--shadow);
+    color: var(--ink);
+    font-size: 11.5px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+    will-change: transform;
   }
 
   .pdf-scroll-thumb::after {

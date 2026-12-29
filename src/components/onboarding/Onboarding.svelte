@@ -23,6 +23,7 @@
     stopIceSpeech
   } from '../ice/iceVoice';
   import IceIntroStage from './IceIntroStage.svelte';
+  import { iceCue } from '../../iceVoiceEvents';
   import { finishOnboarding, type OnboardingMode, type OnboardingPath } from './onboarding';
 
   interface Props {
@@ -121,6 +122,8 @@
     step = next;
     if (next === 'style') speakCompanion(STYLE_INTRO_LINE);
     else if (next === 'choose') speakCompanion(CHOOSE_INTRO_LINE);
+    else if (next === 'course') iceCue('start_03');
+    else if (next === 'exam') iceCue('start_05');
     void focusStep();
   }
 
@@ -161,8 +164,10 @@
     try {
       const sample = (await listArticles()).find((a) => a.kind === 'sample');
       target = sample ? `/read/${encodeURIComponent(sample.id)}` : '/reading';
+      iceCue(sample ? 'start_01' : 'start_02');
     } catch {
       target = '/reading';
+      iceCue('start_02');
     }
     finish();
   }
@@ -181,6 +186,7 @@
       const space = pendingCourse?.name === name ? pendingCourse : await createSpace({ name });
       path = 'course';
       target = `/spaces/${encodeURIComponent(space.id)}?tab=materials`;
+      iceCue('start_04');
       finish();
     } catch (err) {
       error = err instanceof Error ? err.message : '创建失败，请稍后再试。';
@@ -199,6 +205,7 @@
     }
     if (!examDate) {
       error = '先选考试日期';
+      iceCue('start_06');
       return;
     }
     busy = true;
@@ -217,6 +224,7 @@
       });
       path = 'exam';
       target = `/exam/${encodeURIComponent(plan.id)}`;
+      iceCue('start_07');
       finish();
     } catch (err) {
       error = err instanceof Error ? err.message : '创建失败，请稍后再试。';
@@ -228,6 +236,7 @@
   function finish() {
     stopIceSpeech();
     iceSpeaking = false;
+    iceCue(isReturning ? 'intro_05' : 'intro_04');
     chooseSkin(selectedIceSkin);
     if (canChooseSkin) setUiSkin(selectedSkin);
     finishOnboarding(path, target ?? undefined);

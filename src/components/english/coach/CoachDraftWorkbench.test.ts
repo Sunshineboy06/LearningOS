@@ -121,17 +121,17 @@ let app: ReturnType<typeof mount> | null = null;
 let detail: EnglishCoachSessionDetail;
 let onDetailUpdate: ReturnType<typeof vi.fn>;
 
-function mountView() {
+function mountView(customDetail?: EnglishCoachSessionDetail, mode: 'translation' | 'writing' = 'translation') {
   if (app) unmount(app);
   app = null;
   document.body.innerHTML = '';
-  detail = makeDetail();
+  detail = customDetail ?? makeDetail();
   onDetailUpdate = vi.fn();
   app = mount(CoachDraftWorkbench, {
     target: document.body,
     props: {
       sessionId: 'session-1',
-      mode: 'translation',
+      mode,
       detail,
       onSwitchMode: vi.fn(),
       onGoSettings: vi.fn(),
@@ -279,7 +279,10 @@ describe('CoachDraftWorkbench', () => {
     } as unknown as EnglishCoachDraftGradeResult));
     click(button('只给提示'));
     await vi.waitFor(() =>
-      expect(mocks.gradeEnglishCoachDraft).toHaveBeenCalledWith('session-1', { level: 'cet4', hintOnly: true })
+      expect(mocks.gradeEnglishCoachDraft).toHaveBeenCalledWith(
+        'session-1',
+        expect.objectContaining({ level: 'cet4', hintOnly: true })
+      )
     );
     await vi.waitFor(() => expect(text()).toContain('修改提示（未评分）'));
     expect(text()).toContain('第二段可以更简洁');
@@ -337,7 +340,10 @@ describe('CoachDraftWorkbench', () => {
       )
     );
     await vi.waitFor(() =>
-      expect(mocks.gradeEnglishCoachDraft).toHaveBeenCalledWith('session-1', { level: 'cet4', hintOnly: false })
+      expect(mocks.gradeEnglishCoachDraft).toHaveBeenCalledWith(
+        'session-1',
+        expect.objectContaining({ level: 'cet4', hintOnly: false })
+      )
     );
     expect(document.querySelector<HTMLTextAreaElement>('#coach-draft-translation')!.value).toBe(
       'Recognized translation.'
@@ -464,5 +470,107 @@ describe('CoachDraftWorkbench', () => {
     await vi.waitFor(() => expect(text()).toContain('保存失败'), { timeout: 2000 });
     expect(text()).toContain('草稿版本已更新');
     expect(textarea.value).toBe('Unsaved important draft');
+  });
+
+  it('distinguishes active translation target from English reference material and passes the real source to grading (EN-01)', async () => {
+    const pastedEn = makeDetail();
+    pastedEn.material = {
+      id: 'material-en',
+      sessionId: 'session-1',
+      title: '粘贴文本',
+      sourceType: 'text',
+      blocks: [{ type: 'p', text: 'Time matters. We need to learn more about how people read books.' }],
+      createdAt: 1
+    };
+    mountView(pastedEn, 'translation');
+
+    // Prompt is the active target; the pasted English text is clearly marked as reference material.
+    await vi.waitFor(() => expect(text()).toContain('把下面这段中文译成英语。'));
+    expect(text()).toContain('本次作答目标');
+    expect(text()).toContain('参考素材');
+    expect(text()).toContain('Time matters. We need to learn more about how people read books.');
+
+    mocks.gradeEnglishCoachDraft.mockResolvedValue({
+      hintOnly: false,
+      summary: '已完成批改。',
+      attempt: makeAttempt(),
+      suggestions: [],
+      detail: pastedEn
+    });
+
+    click(button('提交批改'));
+    await vi.waitFor(() =>
+      expect(mocks.gradeEnglishCoachDraft).toHaveBeenCalledWith(
+        'session-1',
+        expect.objectContaining({
+          level: 'cet4',
+          hintOnly: false,
+          prompt: '第一题',
+          source: '把下面这段中文译成英语。'
+        })
+      )
+    );
+
+    // Switch target to the pasted material: built-in prompt steps aside, material becomes active target.
+    click(button('改按此素材翻译'));
+    await vi.waitFor(() => expect(text()).not.toContain('把下面这段中文译成英语。'));
+    expect(text()).toContain('当前按素材作答');
+    expect(text()).toContain('本次作答目标');
+
+    click(button('提交批改'));
+    await vi.waitFor(() =>
+      expect(mocks.gradeEnglishCoachDraft).toHaveBeenLastCalledWith(
+        'session-1',
+        expect.objectContaining({
+          level: 'cet4',
+          hintOnly: false,
+          prompt: '粘贴文本',
+          source: 'Time matters. We need to learn more about how people read books.'
+        })
+      )
+    );
+
+    // Switch back to question bank prompt.
+    click(button('改用题库出题'));
+    await vi.waitFor(() => expect(text()).toContain('把下面这段中文译成英语。'));
+    expect(text()).toContain('参考素材');
+  });
+
+  it('defaults to the pasted Chinese material as the translation target instead of an unrelated bank prompt (EN-01)', async () => {
+    const pastedZh = makeDetail();
+    pastedZh.material = {
+      id: 'material-zh',
+      sessionId: 'session-1',
+      title: '粘贴文本',
+      sourceType: 'text',
+      language: 'zh',
+      blocks: [{ type: 'p', text: '每天清晨，巷口的早餐铺总比附近的商店开门早。' }],
+      createdAt: 1
+    };
+    mountView(pastedZh, 'translation');
+
+    await vi.waitFor(() => expect(text()).toContain('每天清晨，巷口的早餐铺总比附近的商店开门早。'));
+    expect(text()).toContain('当前按素材作答');
+    expect(text()).not.toContain('把下面这段中文译成英语。');
+
+    mocks.gradeEnglishCoachDraft.mockResolvedValue({
+      hintOnly: false,
+      summary: '已完成批改。',
+      attempt: makeAttempt(),
+      suggestions: [],
+      detail: pastedZh
+    });
+    click(button('提交批改'));
+    await vi.waitFor(() =>
+      expect(mocks.gradeEnglishCoachDraft).toHaveBeenCalledWith(
+        'session-1',
+        expect.objectContaining({
+          level: 'cet4',
+          hintOnly: false,
+          prompt: '粘贴文本',
+          source: '每天清晨，巷口的早餐铺总比附近的商店开门早。'
+        })
+      )
+    );
   });
 });

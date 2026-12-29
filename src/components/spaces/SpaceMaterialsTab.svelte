@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { atlasDialog } from '../atlasDialog';
   import MissingOriginal from '../MissingOriginal.svelte';
   let repairId = $state('');
   import {
@@ -774,7 +775,7 @@
       aria-label="关闭弹窗"
       onclick={() => (showLinkModal = false)}
     ></button>
-    <div class="modal-panel tile-card" role="dialog" aria-modal="true" aria-labelledby="link-modal-title">
+    <div class="modal-panel tile-card" use:atlasDialog={() => { if (!linking) showLinkModal = false; }} role="dialog" aria-modal="true" aria-labelledby="link-modal-title">
       <div class="modal-head">
         <h3 id="link-modal-title">从通用书架关联已有材料</h3>
         <button type="button" class="icon-btn" aria-label="关闭" onclick={() => (showLinkModal = false)}>

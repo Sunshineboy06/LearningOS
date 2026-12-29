@@ -15,6 +15,7 @@
   } from './coachMeta';
 
   interface Props {
+    atlas?: boolean;
     homeState: EnglishCoachHomeState;
     loading: boolean;
     error: string;
@@ -37,6 +38,7 @@
   }
 
   let {
+    atlas = false,
     homeState,
     loading,
     error,
@@ -74,7 +76,7 @@
       <p class="home-eyebrow"><img src="./ice/skins/listen.webp" width="38" height="57" alt="" data-ice-avatar="coach" />英语练 · Coach</p>
       <h1 class="home-title"><BlurText text="今天，想怎么练英语？" /></h1>
       <p class="home-sub">
-        直接告诉 Coach 你想做什么：读一段、听一段、译一句、写一段或复习表达。它会结合当前材料和草稿，把工具带到你身边。
+        {#if atlas}贴一段英文，或告诉 Coach 今天想练什么。{:else}直接告诉 Coach 你想做什么：读一段、听一段、译一句、写一段或复习表达。它会结合当前材料和草稿，把工具带到你身边。{/if}
       </p>
     </div>
     <div class="home-top-actions">
@@ -147,6 +149,40 @@
     </div>
   </section>
 
+  {#snippet modes()}
+    <section class="home-section" aria-labelledby="coach-home-modes">
+      <div class="home-section-head">
+        <h2 id="coach-home-modes">{atlas ? '专项练习' : '或者直接选一种工具'}</h2>
+        <span class="v-hint">{atlas ? '练习中可以随时切换' : '进入工作区后也可以随时切换或直接对 Coach 说'}</span>
+      </div>
+      <div class="mode-grid" data-tour="english-home-modes">
+        {#each COACH_MODES as mode (mode)}
+          <button
+            type="button"
+            class="mode-card"
+            disabled={busy || modeBusy !== null}
+            aria-label={`开始${MODE_LABELS[mode]}练习`}
+            onclick={() => onMode(mode)}
+          >
+            <span class="mode-icon" aria-hidden="true">
+              <Icon name={MODE_ICONS[mode]} size={18} />
+            </span>
+            <span class="mode-name">{MODE_LABELS[mode]}</span>
+            <span class="mode-hint">{MODE_HINTS[mode]}</span>
+            <span class="mode-cta">
+              {#if modeBusy === mode}
+                正在打开…
+              {:else}
+                开始
+              {/if}
+            </span>
+          </button>
+        {/each}
+      </div>
+    </section>
+  {/snippet}
+  {#if atlas}{@render modes()}{/if}
+
   {#if homeState.lastSession}
     {@const last = homeState.lastSession}
     <section class="continue-card tile-card" aria-label="继续上次练习">
@@ -167,12 +203,12 @@
 
   {#if profileLoading && !profile}
     <div class="home-loading v-hint"><TextShimmer text="正在整理你的学习记录…" /></div>
-  {:else if profile}
+  {:else if profile && (!atlas || profile.insufficientEvidence || profile.recommendations.length || profile.evidence.length || profile.recentSavedWords.length || profile.savedExpressionCount || profile.writingAttempts || profile.latestPronunciation)}
     <section class="profile-card tile-card" aria-label="根据学习记录的建议" data-tour="english-home-profile">
       <div class="profile-head">
         <div>
           <p class="profile-eyebrow">根据你的真实学习记录</p>
-          <h2 class="profile-title">接下来可以练这些</h2>
+          <h2 class="profile-title">{atlas && !profile.recommendations.length ? '练习记录' : '接下来可以练这些'}</h2>
         </div>
         <details class="profile-basis">
           <summary>查看依据</summary>
@@ -225,36 +261,7 @@
     </section>
   {/if}
 
-  <section class="home-section" aria-labelledby="coach-home-modes">
-    <div class="home-section-head">
-      <h2 id="coach-home-modes">或者直接选一种工具</h2>
-      <span class="v-hint">进入工作区后也可以随时切换或直接对 Coach 说</span>
-    </div>
-    <div class="mode-grid" data-tour="english-home-modes">
-      {#each COACH_MODES as mode (mode)}
-        <button
-          type="button"
-          class="mode-card"
-          disabled={busy || modeBusy !== null}
-          aria-label={`开始${MODE_LABELS[mode]}练习`}
-          onclick={() => onMode(mode)}
-        >
-          <span class="mode-icon" aria-hidden="true">
-            <Icon name={MODE_ICONS[mode]} size={18} />
-          </span>
-          <span class="mode-name">{MODE_LABELS[mode]}</span>
-          <span class="mode-hint">{MODE_HINTS[mode]}</span>
-          <span class="mode-cta">
-            {#if modeBusy === mode}
-              正在打开…
-            {:else}
-              开始
-            {/if}
-          </span>
-        </button>
-      {/each}
-    </div>
-  </section>
+  {#if !atlas}{@render modes()}{/if}
 
   {#if loading}
     <div class="home-loading v-hint"><TextShimmer text="正在读取练习记录…" /></div>

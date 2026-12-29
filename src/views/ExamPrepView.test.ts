@@ -40,11 +40,12 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-async function mountList() {
+async function mountList(atlas = false) {
   app = mount(ExamPrepView, {
     target: document.body,
     props: {
       planId: undefined,
+      atlas,
       create: false,
       onNavigate: vi.fn(),
       onOpenArticle: vi.fn(),
@@ -55,6 +56,19 @@ async function mountList() {
   flushSync();
   await vi.waitFor(() => expect(body()).toContain('确认迁移'));
 }
+
+it('keeps the current exam action visible and discloses other stages per plan in Atlas', async () => {
+  await lib.createExamPlan({ title: '代数期末', date: '2099-01-01', spaceIds: [] });
+  await mountList(true);
+  const card = document.querySelector('.plan-card')!;
+  const more = card.querySelector<HTMLDetailsElement>('details.plan-more')!;
+  expect(more).toBeTruthy();
+  expect(more.open).toBe(false);
+  expect(card.querySelector('.plan-card-actions > .btn-primary')).toBeTruthy();
+  more.querySelector('summary')!.click();
+  expect(more.open).toBe(true);
+  expect(more.querySelectorAll('.plan-stage-shortcut').length).toBeGreaterThan(0);
+});
 
 describe('ExamPrepView outline flow', () => {
   it('edits an outline from natural chat, opens it and keeps the previous version', async () => {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { atlasDialog } from '../atlasDialog';
   import { tick } from 'svelte';
   import {
     classifyMasteryStatus,
@@ -1022,7 +1023,7 @@
       aria-label="关闭弹窗"
       onclick={() => (showModal = false)}
     ></button>
-    <div class="modal-panel tile-card" role="dialog" aria-modal="true" aria-labelledby="kp-modal-title">
+    <div class="modal-panel tile-card" use:atlasDialog={() => { if (!savingForm) showModal = false; }} role="dialog" aria-modal="true" aria-labelledby="kp-modal-title">
       <div class="modal-head">
         <h3 id="kp-modal-title">{editingPoint ? '编辑知识点' : '新建知识点'}</h3>
         <button type="button" class="icon-btn" aria-label="关闭" onclick={() => (showModal = false)}>

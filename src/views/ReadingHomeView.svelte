@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { atlasDialog } from '../components/atlasDialog';
   import { onMount, untrack } from 'svelte';
   import DailyPushPanel from '../components/reading/DailyPushPanel.svelte';
   import DiscoverPane from '../components/reading/DiscoverPane.svelte';
@@ -15,6 +16,7 @@
   export type ReadingHomeTab = 'daily' | 'shelf' | 'discover' | 'import';
 
   interface Props {
+    atlas?: boolean;
     /** Deep link support: `#/reading?tab=shelf` (Z2 may pass the parsed query). */
     initialTab?: ReadingHomeTab;
     /** Deep link into a shelf folder: `#/reading?tab=shelf&folder=english`. */
@@ -33,6 +35,7 @@
   }
 
   let {
+    atlas = false,
     initialTab,
     initialFolder = null,
     onOpenArticle,
@@ -378,7 +381,7 @@
       data-panel="daily"
       data-tour="reading-daily"
     >
-      <DailyPushPanel onOpenArticle={onOpenArticle} client={bookshelfClient} />
+      <DailyPushPanel {atlas} onOpenArticle={onOpenArticle} client={bookshelfClient} />
     </div>
   {:else if tab === 'discover'}
     <div
@@ -433,7 +436,7 @@
         onclick={closeBrowserDialog}
       ></button>
       <div
-        class="rh-browser-dialog"
+        class="rh-browser-dialog" use:atlasDialog={closeBrowserDialog}
         role="dialog"
         aria-modal="true"
         aria-labelledby="rh-browser-title"
