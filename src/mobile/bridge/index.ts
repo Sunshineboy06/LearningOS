@@ -11,6 +11,7 @@ import type {
   P2pTunnelStatus
 } from './types';
 import { sanitizeCompanionDiscoveryItems } from './companionTransport';
+import { sanitizeExternalLinkUrl } from './externalLink';
 
 export * from './types';
 
@@ -56,6 +57,7 @@ interface RawNativeAndroidBridge {
   resumeClassRecordingAsync?: (requestId: string) => void;
   stopClassRecordingAsync?: (requestId: string) => void;
   captureBoardPhotoAsync?: (requestId: string, sessionId: string) => void;
+  openExternalUrl?: (url: string) => boolean;
 }
 
 declare global {
@@ -327,6 +329,18 @@ export const androidBridge: AndroidBridgeApi = {
       return sanitizeCompanionDiscoveryItems(list);
     } catch {
       return [];
+    }
+  },
+
+  openExternal(url: string): boolean {
+    const safe = sanitizeExternalLinkUrl(url);
+    if (!safe) return false;
+    const raw = getRawBridge();
+    if (!raw?.openExternalUrl) return false;
+    try {
+      return Boolean(raw.openExternalUrl(safe));
+    } catch {
+      return false;
     }
   },
 

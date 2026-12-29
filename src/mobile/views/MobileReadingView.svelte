@@ -12,8 +12,10 @@
     listArticles,
     listLocalArticleIds,
     listSpaces,
+    type AiMessage,
     type Article,
     type Block,
+    type CompanionClientConfig,
     type DictEntry,
     type ArticleSummary,
     type StudySpace
@@ -445,7 +447,7 @@
       callLib('getArticlePages', article.id),
       getMaterialBlob(article.id)
     ]);
-    const detail = detailRes as { blocks?: Block[] } | undefined;
+    const detail = detailRes as { blocks?: Block[]; rawHtml?: string } | undefined;
     let paragraphs: string[] = [];
     if (detail?.blocks?.length) {
       paragraphs = blocksToParagraphs(detail.blocks);
@@ -453,6 +455,8 @@
     if (paragraphs.length === 0) {
       paragraphs = pagesToParagraphs(pagesRes);
     }
+    const rawHtml =
+      typeof detail?.rawHtml === 'string' && detail.rawHtml.trim() ? detail.rawHtml : undefined;
     const kind: MaterialRenderKind =
       material?.kind ??
       classifyMaterialKind({ kind: article.kind, fileName: article.source });
@@ -468,6 +472,7 @@
         ? {
             ...item,
             kind,
+            html: rawHtml,
             pdfBlob: kind === 'pdf' ? material?.blob : undefined,
             imageBlob: kind === 'image' ? material?.blob : undefined,
             paragraphs
@@ -629,6 +634,73 @@
     } catch {
       // ignore speak errors
     }
+  }
+
+  const translationCache = new Map<string, string>();
+
+  function translationErrorMessage(error: unknown): string {
+    const raw = error instanceof Error ? error.message.trim() : '';
+    const code =
+      error && typeof error === 'object' && 'code' in error
+        ? String((error as { code?: unknown }).code ?? '')
+        : '';
+    if (code === 'aborted' || /^aborted$/i.test(error instanceof Error ? error.name : '')) return '';
+    if (code === 'no-key' || /还没有设置 AI|未配置 AI/i.test(raw)) {
+      return '还没有可用的翻译引擎，请先连接电脑伴侣或配置 AI 接口';
+    }
+    if (code === 'network' || code === 'cors') return raw || '网络不可用，暂时无法翻译';
+    return raw || '翻译暂时不可用，请稍后重试';
+  }
+
+  async function translateParagraphText(source: string, context?: string): Promise<string> {
+    const text = source.trim();
+    if (!text) return '';
+    const cached = translationCache.get(text);
+    if (cached) return cached;
+    let primaryError: unknown = null;
+    const api = libApi as unknown as {
+      translateText?: (input: string, ctx?: string) => Promise<{ text?: string }>;
+    };
+    if (typeof api.translateText === 'function') {
+      try {
+        const result = await api.translateText(text, context);
+        const value = typeof result?.text === 'string' ? result.text.trim() : '';
+        if (value) {
+          translationCache.set(text, value);
+          return value;
+        }
+      } catch (error) {
+        primaryError = error;
+      }
+    }
+    let companionError: unknown = null;
+    const companionConfig = (await callLib('getCompanionConfig')) as CompanionClientConfig | null;
+    if (companionConfig) {
+      try {
+        const { streamViaCompanionAiChat } = await import('../components/ice/mobileIceRuntime');
+        const messages: AiMessage[] = [
+          {
+            role: 'system',
+            content:
+              '你是英译中翻译助手。只输出简体中文译文，忠实、自然、准确；不要解释，不要保留原文，也不要添加引号。'
+          },
+          { role: 'user', content: text }
+        ];
+        const reply = await streamViaCompanionAiChat(companionConfig, messages, {
+          maxTokens: 1600,
+          temperature: 0.2
+        });
+        const value = String(reply ?? '').trim();
+        if (value) {
+          translationCache.set(text, value);
+          return value;
+        }
+      } catch (error) {
+        companionError = error;
+      }
+    }
+    const message = translationErrorMessage(companionConfig ? companionError ?? primaryError : primaryError ?? companionError);
+    throw new Error(message || '翻译暂时不可用，请稍后重试');
   }
 
   function handleSelectWord(selection: ReaderWordSelection | null) {
@@ -851,7 +923,7 @@
                 ? '在电脑端导入课件并同步后，会按课程自动归档；也可以从本机导入 PDF / 课件。'
                 : tab === 'english'
                   ? '每日轻量英文推送与英语精读材料会出现在这里。'
-                  : '可直接导入本机 PDF、DOCX、Markdown、网页与图片。'}
+                  : '可直接导入本机 PDF、DOCX、Markdown、HTML 网页与图片。'}
             </p>
             <div class="m-state-actions">
               <button type="button" class="m-ghost-btn is-sky m-pressable" onclick={triggerImport}>
@@ -1004,6 +1076,7 @@
           }}
           onCloseTab={closeReaderTab}
           onSelectWord={handleSelectWord}
+          translateParagraph={translateParagraphText}
         />
       {:else}
         <div class="m-reader-boot" data-reader-boot="true" aria-live="polite">

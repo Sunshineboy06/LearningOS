@@ -3,6 +3,7 @@ package com.learningos.android.v2
 import android.annotation.SuppressLint
 import android.content.res.Configuration
 import android.graphics.Color
+import android.net.Uri
 import android.os.*
 import android.view.View
 import android.webkit.*
@@ -41,6 +42,7 @@ class MainActivity : ComponentActivity() {
     internal val camera = BoardCameraHelper(this)
     internal val permission = RecordingPermission(this)
     internal val imports = SharedImports(this)
+    internal val files = FileChooserHelper(this)
     private val main = Handler(Looper.getMainLooper())
     private lateinit var container: FrameLayout
     private lateinit var strip: View
@@ -197,6 +199,16 @@ class MainActivity : ComponentActivity() {
                     } else restart(updater.trial == null)
                 }
                 return true
+            }
+        }
+        view.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(
+                v: WebView?,
+                callback: ValueCallback<Array<Uri>>?,
+                params: FileChooserParams?
+            ): Boolean {
+                if (callback == null || params == null) return false
+                return files.open(params, callback)
             }
         }
         container.addView(view, -1, -1)

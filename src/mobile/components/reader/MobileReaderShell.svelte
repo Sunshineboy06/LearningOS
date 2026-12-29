@@ -21,45 +21,21 @@
     anchor: { left: number; top: number; width: number; height: number };
   }
 
-  export interface ReaderParagraphToken {
-    text: string;
-    isWord: boolean;
-    before?: boolean;
-    after?: boolean;
-  }
-
-  export function tokenizeReaderParagraph(paragraph: string): ReaderParagraphToken[] {
-    const tokens: ReaderParagraphToken[] = [];
-    const re = /[A-Za-z][A-Za-z'’-]*|\d+(?:\.\d+)?/g;
-    let cursor = 0;
-    let match: RegExpExecArray | null;
-    while ((match = re.exec(paragraph)) !== null) {
-      if (match.index > cursor) {
-        tokens.push({ text: paragraph.slice(cursor, match.index), isWord: false });
-      }
-      tokens.push({
-        text: match[0],
-        isWord: true,
-        before: /\p{Script=Han}/u.test(paragraph[match.index - 1] ?? ''),
-        after: /\p{Script=Han}/u.test(paragraph[re.lastIndex] ?? '')
-      });
-      cursor = match.index + match[0].length;
-    }
-    if (cursor < paragraph.length) {
-      tokens.push({ text: paragraph.slice(cursor), isWord: false });
-    }
-    return tokens;
-  }
+  export type { ReaderParagraphToken } from './readerTokenizer';
+  export { tokenizeReaderParagraph } from './readerTokenizer';
 </script>
 
 <script lang="ts">
-  import type { Component } from 'svelte';
+  import { onDestroy, type Component } from 'svelte';
   import { androidBridge, type MobileFormFactor } from '../../bridge';
   import Icon from '../../../components/Icon.svelte';
   import ParagraphIndex from './ParagraphIndex.svelte';
   import MobileSwitch from '../MobileSwitch.svelte';
   import MobilePdfCanvas from './MobilePdfCanvas.svelte';
   import MobileImageCanvas from './MobileImageCanvas.svelte';
+  import MobileHtmlReader from './MobileHtmlReader.svelte';
+  import { tokenizeReaderParagraph } from './readerTokenizer';
+  import { openExternalLink } from '../../../lib';
   import MobileWordLookupPopover, {
     type IceWordQuestionContext
   } from './MobileWordLookupPopover.svelte';
@@ -72,6 +48,8 @@
   interface Props {
     title: string;
     paragraphs: string[];
+    /** Sanitized HTML source for HTML / web articles; rendered through a whitelist AST. */
+    html?: string;
     subtitle?: string;
     comparing?: boolean;
     formFactor?: MobileFormFactor;
@@ -102,6 +80,28 @@
     onOpenSettings?: () => void;
     onSelectWord?: (selection: ReaderWordSelection | null) => void;
     onFocusParagraphChange?: (index: number) => void;
+    /** Translate one English paragraph into Simplified Chinese. */
+    translateParagraph?: (text: string, context?: string) => Promise<string> | string;
+  }
+
+  const READABLE_PARAGRAPH_RE = /[A-Za-z]{2,}/;
+
+  function splitReadableSentences(text: string): string[] {
+    const clean = text.replace(/\s+/g, ' ').trim();
+    if (!clean) return [];
+    const matches = clean.match(/[^.!?。！？]+(?:[.!?。！？]+["'”’)\]]*|$)/g);
+    const parts = (matches ?? [clean]).map((part) => part.trim()).filter(Boolean);
+    return parts.length > 0 ? parts : [clean];
+  }
+
+  function describeTranslationError(error: unknown): string {
+    const message = error instanceof Error ? error.message.trim() : '';
+    if (!message) return '翻译暂时不可用，请稍后重试';
+    if (/^aborted$/i.test(error instanceof Error ? error.name : '')) return '翻译已取消';
+    if (/no-key|还没有设置 AI|未配置 AI|没有可用的翻译/i.test(message)) {
+      return '还没有可用的翻译引擎，请先连接电脑伴侣或配置 AI 接口';
+    }
+    return message;
   }
 
   const FOCUS_KEY = 'lo.mobile.reader.focus.v1';
@@ -140,6 +140,7 @@
   let {
     title,
     paragraphs,
+    html = '',
     subtitle = '',
     comparing = false,
     formFactor = 'phone',
@@ -163,7 +164,8 @@
     onBack,
     onOpenSettings,
     onSelectWord,
-    onFocusParagraphChange
+    onFocusParagraphChange,
+    translateParagraph
   }: Props = $props();
 
   let chromeVisible = $state(true);
@@ -192,6 +194,34 @@
   let manualToken = 0;
   let iceContext = $state<{ label: string; detail?: string } | null>(null);
   let iceMounted = $state(false);
+
+  // 逐段中文翻译与全文朗读
+  let translateOn = $state(false);
+  let translations = $state<Record<number, string>>({});
+  let translationPending = $state<Record<number, boolean>>({});
+  let translationError = $state('');
+  let translationToken = 0;
+  let speaking = $state(false);
+  let speakingIndex = $state<number | null>(null);
+  let readError = $state('');
+  let readToken = 0;
+
+  const hasHtml = $derived(Boolean(html.trim()));
+  const translatableIndexes = $derived.by(() => {
+    const indexes: number[] = [];
+    paragraphs.forEach((paragraph, index) => {
+      if (READABLE_PARAGRAPH_RE.test(paragraph)) indexes.push(index);
+    });
+    return indexes;
+  });
+  const translatableSet = $derived(new Set(translatableIndexes));
+  const hasTranslatable = $derived(translatableIndexes.length > 0);
+  const canTranslate = $derived(hasTranslatable && Boolean(translateParagraph));
+
+  function showTranslationFor(index: number): boolean {
+    if (!translateOn || !translatableSet.has(index)) return false;
+    return Boolean(translations[index] || translationPending[index]);
+  }
 
   const originalKind = $derived.by<'pdf' | 'image' | null>(() => {
     const raw = String(kind ?? '').toLowerCase();
@@ -421,8 +451,157 @@
     androidBridge.haptic('toggle');
   }
 
+  function revealProse() {
+    if (!canvasActive) return;
+    showCanvas = false;
+    onFocusParagraphChange?.(activeParagraph);
+  }
+
+  async function startTranslations() {
+    if (!translateParagraph || !hasTranslatable) return;
+    const token = ++translationToken;
+    translationError = '';
+    translationPending = {};
+    const queue = translatableIndexes.filter((index) => !translations[index]);
+    if (queue.length === 0) return;
+    const worker = async () => {
+      while (queue.length > 0) {
+        if (token !== translationToken) return;
+        const index = queue.shift()!;
+        translationPending = { ...translationPending, [index]: true };
+        try {
+          const value = await translateParagraph(paragraphs[index] ?? '', title);
+          if (token !== translationToken) return;
+          const cleaned = String(value ?? '').trim();
+          if (!cleaned) {
+            translationError = '这一段的译文为空，可以稍后重试';
+            translationToken += 1;
+            translationPending = {};
+            queue.length = 0;
+            return;
+          }
+          translations = { ...translations, [index]: cleaned };
+        } catch (error) {
+          if (token !== translationToken) return;
+          translationError = describeTranslationError(error);
+          translationToken += 1;
+          translationPending = {};
+          queue.length = 0;
+          return;
+        } finally {
+          if (token === translationToken) {
+            const nextPending = { ...translationPending };
+            delete nextPending[index];
+            translationPending = nextPending;
+          }
+        }
+      }
+    };
+    await Promise.all([worker(), worker()]);
+  }
+
+  function toggleTranslation() {
+    if (!canTranslate) return;
+    androidBridge.haptic('toggle');
+    if (translateOn) {
+      translateOn = false;
+      translationToken += 1;
+      translationPending = {};
+      return;
+    }
+    revealProse();
+    translateOn = true;
+    void startTranslations();
+  }
+
+  function retryTranslation() {
+    if (!canTranslate) return;
+    androidBridge.haptic('tap');
+    if (!translateOn) translateOn = true;
+    void startTranslations();
+  }
+
+  function scrollToParagraphCenter(index: number) {
+    const target = scrollEl?.querySelector<HTMLElement>(`[data-para-index="${index}"]`);
+    target?.scrollIntoView?.({ block: 'center', inline: 'nearest', behavior: 'smooth' });
+  }
+
+  function stopReadAloud(notify = true) {
+    const wasActive = speaking || speakingIndex !== null;
+    readToken += 1;
+    if (wasActive) androidBridge.stopSpeaking();
+    speaking = false;
+    speakingIndex = null;
+    if (notify && wasActive) androidBridge.haptic('toggle');
+  }
+
+  async function toggleReadAloud() {
+    if (!hasTranslatable) return;
+    if (speaking) {
+      stopReadAloud();
+      return;
+    }
+    androidBridge.haptic('toggle');
+    readError = '';
+    revealProse();
+    if (selection) closeLookup();
+    const token = ++readToken;
+    speaking = true;
+    const startAt = translatableIndexes.findIndex((index) => index >= activeParagraph);
+    const order = startAt >= 0 ? translatableIndexes.slice(startAt) : translatableIndexes;
+    for (const index of order) {
+      if (token !== readToken) return;
+      const source = (paragraphs[index] ?? '').trim();
+      if (!source) continue;
+      speakingIndex = index;
+      activeParagraph = index;
+      onFocusParagraphChange?.(index);
+      scrollToParagraphCenter(index);
+      for (const sentence of splitReadableSentences(source)) {
+        if (token !== readToken) return;
+        let result: { ok: boolean; error?: string };
+        try {
+          result = await androidBridge.speakEnglish(sentence, { voiceId: 'ljspeech', rate: 1 });
+        } catch (error) {
+          result = { ok: false, error: error instanceof Error ? error.message : '朗读失败' };
+        }
+        if (token !== readToken) return;
+        if (!result?.ok) {
+          readError = result?.error?.trim() || '当前环境暂不支持朗读';
+          speaking = false;
+          speakingIndex = null;
+          return;
+        }
+      }
+    }
+    if (token !== readToken) return;
+    speaking = false;
+    speakingIndex = null;
+  }
+
   function handleFocusChange(next: boolean) {
     if (next) onFocusParagraphChange?.(activeParagraph);
+  }
+
+  function handleHtmlLink(href: string) {
+    const value = href.trim();
+    if (!value) return;
+    if (value.startsWith('#')) {
+      const id = value.slice(1);
+      const target = id ? scrollEl?.querySelector<HTMLElement>(`[id="${id}"]`) : null;
+      if (target) {
+        target.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+        androidBridge.haptic('selection');
+      }
+      return;
+    }
+    if (androidBridge.openExternal(value)) {
+      androidBridge.haptic('tap');
+      return;
+    }
+    void openExternalLink(value)
+      .then(() => androidBridge.haptic('tap'))
+      .catch(() => {});
   }
 
   function handleWordClick(
@@ -490,6 +669,7 @@
   function handleSpeakWord(wordOverride?: string) {
     const word = wordOverride ?? selection?.word ?? lookup?.word ?? manualWord;
     if (word) {
+      if (speaking) stopReadAloud(false);
       androidBridge.haptic('tap');
       onSpeakWord?.(word);
     }
@@ -647,6 +827,27 @@
     if (selection && selection.paragraphIndex === index) return false;
     return index !== activeParagraph;
   }
+
+  let articleKey = '';
+  $effect(() => {
+    const key = `${articleId}|${title}|${paragraphs.length}`;
+    if (articleKey && key !== articleKey) {
+      translateOn = false;
+      translations = {};
+      translationPending = {};
+      translationError = '';
+      translationToken += 1;
+      readError = '';
+      if (speaking) stopReadAloud(false);
+    }
+    articleKey = key;
+  });
+
+  onDestroy(() => {
+    translationToken += 1;
+    readToken += 1;
+    if (speaking) androidBridge.stopSpeaking();
+  });
 </script>
 
 <div
@@ -686,6 +887,35 @@
           <div class="m-reader-subtitle">{subtitle}</div>
         {/if}
       </div>
+
+      {#if canTranslate}
+        <button
+          type="button"
+          class="m-reader-translate-toggle m-pressable"
+          class:is-on={translateOn}
+          data-action="toggle-translation"
+          aria-pressed={translateOn}
+          aria-label={translateOn ? '隐藏逐段中文翻译' : '显示逐段中文翻译'}
+          onclick={toggleTranslation}
+        >
+          <Icon name="translate" size={14} />
+          <span>翻译</span>
+        </button>
+      {/if}
+      {#if hasTranslatable}
+        <button
+          type="button"
+          class="m-reader-read-toggle m-pressable"
+          class:is-on={speaking}
+          data-action="toggle-read-aloud"
+          aria-pressed={speaking}
+          aria-label={speaking ? '停止朗读' : '朗读全文'}
+          onclick={toggleReadAloud}
+        >
+          <Icon name={speaking ? 'stop' : 'volume'} size={14} />
+          <span>{speaking ? '停止' : '朗读'}</span>
+        </button>
+      {/if}
 
       {#if railAvailable}
         <button
@@ -780,28 +1010,86 @@
           bind:this={scrollEl}
           onscroll={handleScroll}
         >
-          <article class="m-reader-article">
-            {#each paragraphs as paragraph, index (index)}
-              <p
-                class="m-reader-para"
-                class:is-dimmed={isDimmed(index)}
-                data-para-index={index}
-              >
-                {#each tokenizeReaderParagraph(paragraph) as token, tokenIndex (tokenIndex)}
-                  {#if token.isWord}
-                    <button
-                      type="button"
-                      class="m-reader-word"
-                      class:space-before={token.before}
-                      class:space-after={token.after}
-                      class:is-selected={selection?.paragraphIndex === index &&
-                        selection.word.toLowerCase() === token.text.toLowerCase()}
-                      onclick={(e) => handleWordClick(e, token.text, paragraph, index)}
-                    >{token.text}</button>
-                  {:else}{token.text}{/if}
-                {/each}
-              </p>
-            {/each}
+          {#if translateOn && translationError}
+            <div class="m-reader-tool-banner" data-translation-error role="alert">
+              <span>{translationError}</span>
+              <button
+                type="button"
+                class="m-reader-banner-btn m-pressable"
+                data-action="retry-translation"
+                onclick={retryTranslation}
+              >重试</button>
+            </div>
+          {/if}
+          {#if readError}
+            <div class="m-reader-tool-banner is-warn" data-read-error role="status">
+              <span>{readError}</span>
+              <button
+                type="button"
+                class="m-reader-banner-btn m-pressable"
+                data-action="dismiss-read-error"
+                onclick={() => (readError = '')}
+              >知道了</button>
+            </div>
+          {/if}
+          <article class="m-reader-article" class:is-html={hasHtml}>
+            {#if hasHtml}
+              <MobileHtmlReader
+                {html}
+                {title}
+                {activeParagraph}
+                {focusMode}
+                translationOn={translateOn}
+                {translations}
+                {translationPending}
+                readingParagraph={speaking ? speakingIndex : null}
+                selectedParagraphIndex={selection?.paragraphIndex ?? null}
+                selectedWord={selection?.word ?? ''}
+                onWordClick={handleWordClick}
+                onLink={handleHtmlLink}
+              />
+            {:else}
+              {#each paragraphs as paragraph, index (index)}
+                <p
+                  class="m-reader-para"
+                  class:is-dimmed={isDimmed(index)}
+                  class:is-reading={speaking && speakingIndex === index}
+                  class:has-translation={showTranslationFor(index)}
+                  data-para-index={index}
+                >
+                  {#each tokenizeReaderParagraph(paragraph) as token, tokenIndex (tokenIndex)}
+                    {#if token.isWord}
+                      <button
+                        type="button"
+                        class="m-reader-word"
+                        class:space-before={token.before}
+                        class:space-after={token.after}
+                        class:is-selected={selection?.paragraphIndex === index &&
+                          selection.word.toLowerCase() === token.text.toLowerCase()}
+                        onclick={(e) => handleWordClick(e, token.text, paragraph, index)}
+                      >{token.text}</button>
+                    {:else}{token.text}{/if}
+                  {/each}
+                </p>
+                {#if translateOn && translatableSet.has(index)}
+                  {#if translations[index]}
+                    <div
+                      class="m-reader-translation"
+                      class:is-dimmed={isDimmed(index)}
+                      lang="zh-CN"
+                      data-translation-index={index}
+                    >{translations[index]}</div>
+                  {:else if translationPending[index]}
+                    <div
+                      class="m-reader-translation is-pending"
+                      lang="zh-CN"
+                      data-translation-index={index}
+                      role="status"
+                    >正在翻译…</div>
+                  {/if}
+                {/if}
+              {/each}
+            {/if}
           </article>
         </div>
       {/if}
@@ -1191,7 +1479,9 @@
   .m-reader-fit-toggle,
   .m-reader-source-toggle,
   .m-reader-rail-toggle,
-  .m-reader-para-toggle {
+  .m-reader-para-toggle,
+  .m-reader-translate-toggle,
+  .m-reader-read-toggle {
     flex-shrink: 0;
     display: inline-flex;
     align-items: center;
@@ -1216,7 +1506,9 @@
   .m-reader-fit-toggle.is-on,
   .m-reader-source-toggle.is-on,
   .m-reader-rail-toggle.is-on,
-  .m-reader-para-toggle.is-on {
+  .m-reader-para-toggle.is-on,
+  .m-reader-translate-toggle.is-on,
+  .m-reader-read-toggle.is-on {
     background: var(--m-accent-wash);
     border-color: var(--m-accent-soft);
     color: var(--m-primary);
@@ -1327,6 +1619,45 @@
     margin-inline: auto;
   }
 
+  .m-reader-tool-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    max-width: var(--m-measure-prose);
+    margin: 0 auto 16px;
+    padding: 8px 8px 8px 16px;
+    border-radius: 16px;
+    border: 1px solid color-mix(in srgb, var(--m-danger) 35%, var(--m-rule));
+    background: var(--m-danger-wash);
+    color: var(--m-danger);
+    font-family: var(--m-font-sans);
+    font-size: var(--m-type-meta);
+    font-weight: 500;
+    line-height: 1.55;
+  }
+
+  .m-reader-tool-banner.is-warn {
+    border-color: color-mix(in srgb, var(--m-warning) 35%, var(--m-rule));
+    background: var(--m-warning-wash);
+    color: var(--m-ink-2);
+  }
+
+  .m-reader-banner-btn {
+    flex-shrink: 0;
+    min-height: 36px;
+    padding: 0 12px;
+    border-radius: var(--m-radius-pill);
+    border: 1px solid currentColor;
+    background: var(--m-surface);
+    color: inherit;
+    font-family: inherit;
+    font-size: var(--m-type-meta);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
   .m-reader-shell.is-fit-width .m-reader-article {
     max-width: 100%;
   }
@@ -1348,7 +1679,40 @@
     margin-bottom: 0;
   }
 
+  .m-reader-para.has-translation {
+    margin-bottom: 8px;
+  }
+
   .m-reader-para.is-dimmed {
+    opacity: 0.4;
+  }
+
+  .m-reader-para.is-reading {
+    border-radius: 4px;
+    background: var(--m-accent-wash);
+    box-shadow: 0 0 0 8px var(--m-accent-wash);
+  }
+
+  .m-reader-translation {
+    margin: 0 0 24px;
+    padding: 0 0 0 8px;
+    border-left: 2px solid var(--m-accent-soft);
+    color: var(--m-ink-2);
+    font-family: var(--m-font-sans);
+    font-size: var(--m-type-body);
+    font-weight: 400;
+    line-height: 1.7;
+    letter-spacing: 0;
+    overflow-wrap: anywhere;
+    opacity: 1;
+    transition: opacity 320ms var(--m-ease-smooth);
+  }
+
+  .m-reader-translation.is-pending {
+    color: var(--m-ink-3);
+  }
+
+  .m-reader-translation.is-dimmed {
     opacity: 0.4;
   }
 
@@ -1779,8 +2143,30 @@
     .m-reader-topbar,
     .m-reader-bottombar,
     .m-reader-progress-fill,
-    .m-reader-para {
+    .m-reader-para,
+    .m-reader-translation {
       transition-duration: 1ms;
+    }
+  }
+
+  @media (max-width: 599px) {
+    .m-reader-topbar {
+      gap: 8px;
+    }
+
+    .m-reader-translate-toggle,
+    .m-reader-read-toggle,
+    .m-reader-fit-toggle {
+      width: 36px;
+      justify-content: center;
+      gap: 0;
+      padding: 0;
+    }
+
+    .m-reader-translate-toggle span,
+    .m-reader-read-toggle span,
+    .m-reader-fit-toggle span {
+      display: none;
     }
   }
 </style>

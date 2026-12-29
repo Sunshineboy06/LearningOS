@@ -33,6 +33,7 @@ import MobileImageCanvas, {
   clampMobileImageZoom
 } from './MobileImageCanvas.svelte';
 import { computeSafeFloatingPosition } from '../../theme/motion';
+import { androidBridge } from '../../bridge';
 
 const pdfMocks = vi.hoisted(() => {
   const page = {
@@ -214,6 +215,7 @@ afterEach(() => {
   if (originalRevokeObjectURL === undefined) delete urlStatics.revokeObjectURL;
   else urlStatics.revokeObjectURL = originalRevokeObjectURL;
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe('MobileReaderShell', () => {
@@ -1270,5 +1272,415 @@ describe('MobilePdfCanvas 满屏自适应、连续虚拟化、双指缩放与平
     expect(root.dataset.layoutMode).toBe('single');
     expect(target.querySelector('.m-pdf-spread-toggle')).toBeNull();
     await vi.waitFor(() => expect(root.dataset.renderedPages).toBe('3,4,5'));
+  });
+});
+
+describe('Android 文件阅读器 HTML 富文本支持', () => {
+  const richHtml = `
+    <article>
+      <h1 id="top">Chapter 1</h1>
+      <p>Resilient learners keep going.</p>
+      <h2>Details</h2>
+      <ul><li>First item</li><li>Second item</li></ul>
+      <blockquote>Quoted line</blockquote>
+      <pre><code>const x = 1;</code></pre>
+      <table>
+        <thead><tr><th>Name</th><th>Score</th></tr></thead>
+        <tbody><tr><td>Ann</td><td>95</td></tr></tbody>
+      </table>
+      <details open><summary>More</summary><p>Hidden text</p></details>
+      <p><img src="data:image/png;base64,iVBORw0KGgo=" alt="Chart"></p>
+      <p><a href="https://example.com/read">Read more</a></p>
+    </article>
+  `;
+
+  it('renders whitelist HTML AST with blocks, word lookup, tables, code and safe images', () => {
+    const onSelectWord = vi.fn<(selection: ReaderWordSelection | null) => void>();
+    const target = render(MobileReaderShell, {
+      title: 'HTML Article',
+      paragraphs: [
+        'Chapter 1',
+        'Resilient learners keep going.',
+        'Details',
+        'First item',
+        'Second item',
+        'Quoted line',
+        'const x = 1;',
+        'Name | Score',
+        'Ann | 95',
+        'More',
+        'Hidden text'
+      ],
+      html: richHtml,
+      resolveLookup: (word: string) => ({ word, phonetic: '/rɪˈzɪliənt/', definition: '有韧性的' }),
+      onSelectWord
+    });
+
+    expect(target.querySelector('.m-reader-html')?.getAttribute('data-reader-format')).toBe('html');
+    const h1 = target.querySelector<HTMLElement>('h1')!;
+    expect(h1.textContent).toBe('Chapter 1');
+    expect(h1.classList.contains('m-reader-para')).toBe(true);
+    expect(h1.dataset.paraIndex).toBe('0');
+    expect(h1.getAttribute('id')).toBe('top');
+    const para = target.querySelector<HTMLElement>('p.m-html-p')!;
+    expect(para.textContent).toContain('Resilient learners keep going.');
+    expect(para.dataset.paraIndex).toBe('1');
+    expect(target.querySelectorAll('ul li').length).toBe(2);
+    expect(target.querySelector('blockquote')?.textContent).toBe('Quoted line');
+    expect(target.querySelector('pre code')?.textContent).toBe('const x = 1;');
+    expect(target.querySelectorAll('table th').length).toBe(2);
+    expect(target.querySelector('td')?.textContent).toBe('Ann');
+    expect(target.querySelector('details')?.hasAttribute('open')).toBe(true);
+    expect(target.querySelector('summary')?.textContent).toBe('More');
+
+    const img = target.querySelector<HTMLImageElement>('.m-html-img')!;
+    expect(img).not.toBeNull();
+    expect(img.getAttribute('src')).toBe('data:image/png;base64,iVBORw0KGgo=');
+    expect(img.getAttribute('alt')).toBe('Chart');
+    expect(img.getAttribute('loading')).toBe('lazy');
+
+    const link = target.querySelector<HTMLAnchorElement>('a.m-html-link')!;
+    expect(link.getAttribute('href')).toBe('https://example.com/read');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+
+    const wordButton = Array.from(target.querySelectorAll<HTMLButtonElement>('.m-reader-word'))
+      .find((node) => node.textContent === 'Resilient')!;
+    expect(wordButton).toBeTruthy();
+    expect(target.querySelector('pre .m-reader-word')).toBeNull();
+    expect(target.querySelector('a .m-reader-word')).toBeNull();
+    wordButton.click();
+    flushSync();
+    expect(target.querySelector('.m-word-popover')?.textContent).toContain('有韧性的');
+    expect(wordButton.classList.contains('is-selected')).toBe(true);
+    expect(onSelectWord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        word: 'Resilient',
+        paragraphIndex: 1,
+        context: 'Resilient learners keep going.'
+      })
+    );
+  });
+
+  it('strips scripts, event handlers, iframes and remote resources from untrusted HTML', () => {
+    const dirty = `
+      <p onclick="alert(1)">Hello <strong onmouseover="alert(2)">safe</strong></p>
+      <script>alert(3)</script>
+      <iframe title="frame"></iframe>
+      <a href="javascript:alert(4)">bad link</a>
+      <p><img src="https://evil.example/remote.png" alt="Remote"></p>
+      <p><img src="x" onerror="alert(5)" alt="Local"></p>
+    `;
+    const target = render(MobileReaderShell, {
+      title: 'Dirty HTML',
+      paragraphs: ['Hello safe'],
+      html: dirty
+    });
+
+    expect(target.querySelector('script')).toBeNull();
+    expect(target.querySelector('iframe')).toBeNull();
+    expect(target.querySelector('img')).toBeNull();
+    expect(target.textContent).not.toContain('alert(3)');
+    expect(target.querySelector('[onclick]')).toBeNull();
+    expect(target.querySelector('[onmouseover]')).toBeNull();
+    expect(target.querySelector('[onerror]')).toBeNull();
+    expect(target.querySelector('a.m-html-link')).toBeNull();
+    expect(target.textContent).toContain('bad link');
+    const placeholders = Array.from(target.querySelectorAll('.m-html-image-placeholder')).map(
+      (node) => node.textContent
+    );
+    expect(placeholders.join(' ')).toContain('Remote（离线阅读不加载外部图片或本地文件）');
+    expect(placeholders.join(' ')).toContain('Local（离线阅读不加载外部图片或本地文件）');
+  });
+
+  it('routes html links through the native bridge, handles anchors and ignores unsafe hrefs', () => {
+    const opened: string[] = [];
+    window.__LO_ANDROID__ = {
+      openExternalUrl: (url: string) => {
+        opened.push(url);
+        return true;
+      }
+    };
+    const target = render(MobileReaderShell, {
+      title: 'Links',
+      paragraphs: ['section', 'anchor'],
+      html: `<p>section</p><p id="sec">anchor</p><p><a href="https://example.com/doc">External</a></p><p><a href="#sec">Jump</a></p><p><a href="javascript:alert(1)">Unsafe</a></p>`
+    });
+
+    const links = Array.from(target.querySelectorAll<HTMLAnchorElement>('a.m-html-link'));
+    expect(links.length).toBe(2);
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+    links[0].dispatchEvent(event);
+    flushSync();
+    expect(event.defaultPrevented).toBe(true);
+    expect(opened).toEqual(['https://example.com/doc']);
+
+    const jump = new MouseEvent('click', { bubbles: true, cancelable: true });
+    links[1].dispatchEvent(jump);
+    flushSync();
+    expect(jump.defaultPrevented).toBe(true);
+    expect(opened).toEqual(['https://example.com/doc']);
+
+    delete window.__LO_ANDROID__;
+    const fallbackOpen = vi.fn(() => null);
+    const originalOpen = window.open;
+    window.open = fallbackOpen as unknown as typeof window.open;
+    try {
+      links[0].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      flushSync();
+      expect(fallbackOpen).toHaveBeenCalledWith('https://example.com/doc', '_blank', 'noopener,noreferrer');
+    } finally {
+      window.open = originalOpen;
+    }
+  });
+
+  it('falls back to plain paragraphs for empty html and dims non-focused html blocks in focus mode', () => {
+    const plain = render(MobileReaderShell, {
+      title: 'Plain',
+      paragraphs: ['Plain fallback text.'],
+      html: '   '
+    });
+    expect(plain.querySelector('.m-reader-html')).toBeNull();
+    expect(plain.querySelector('.m-reader-para')?.textContent).toBe('Plain fallback text.');
+
+    const target = render(MobileReaderShell, {
+      title: 'Focus HTML',
+      paragraphs: ['First block.', 'Second block.'],
+      html: '<p>First block.</p><p>Second block.</p>'
+    });
+    const blocks = () => Array.from(target.querySelectorAll<HTMLElement>('.m-reader-para'));
+    expect(blocks().every((node) => !node.classList.contains('is-dimmed'))).toBe(true);
+    target.querySelector<HTMLButtonElement>('.m-reader-bottombar [role="switch"]')!.click();
+    flushSync();
+    expect(blocks()[0].classList.contains('is-dimmed')).toBe(false);
+    expect(blocks()[1].classList.contains('is-dimmed')).toBe(true);
+  });
+
+  it('passes html through split panes for single and dual reading', async () => {
+    const target = render(MobileSplitReader, {
+      articles: [
+        {
+          id: 'h1',
+          title: 'HTML One',
+          paragraphs: ['First html paragraph.'],
+          html: '<h1>Heading One</h1><p>First html paragraph.</p>'
+        },
+        {
+          id: 'h2',
+          title: 'HTML Two',
+          paragraphs: ['Second html paragraph.'],
+          html: '<p>Second html paragraph with <strong>bold</strong>.</p>'
+        }
+      ],
+      formFactor: 'tablet-landscape',
+      activeId: 'h1',
+      split: true
+    });
+    await tick();
+    flushSync();
+    expect(target.querySelector('[data-article-id="h1"] .m-reader-html h1')?.textContent).toBe(
+      'Heading One'
+    );
+    expect(target.querySelector('[data-article-id="h2"] .m-reader-html strong')?.textContent).toBe(
+      'bold'
+    );
+  });
+});
+
+describe('安卓阅读器逐段翻译与朗读', () => {
+  it('把中文译文逐段显示在对应英文段落下方，可切换隐藏且跳过中文段落', async () => {
+    const translateParagraph = vi.fn(async (text: string, _title?: string) => {
+      if (text.startsWith('First')) return '第一段中文译文。';
+      return '第二段中文译文。';
+    });
+    const target = render(MobileReaderShell, {
+      title: 'English Article',
+      paragraphs: ['First English paragraph.', '这一句已经是中文。', 'Second English paragraph.'],
+      translateParagraph
+    });
+
+    const toggle = target.querySelector<HTMLButtonElement>('[data-action="toggle-translation"]')!;
+    expect(toggle).not.toBeNull();
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(target.querySelector('.m-reader-translation')).toBeNull();
+
+    toggle.click();
+    flushSync();
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    await vi.waitFor(() => {
+      expect(target.querySelectorAll('.m-reader-translation')).toHaveLength(2);
+      expect(target.querySelector('.m-reader-translation.is-pending')).toBeNull();
+      expect(target.querySelector('[data-translation-index="2"]')?.textContent).toBe(
+        '第二段中文译文。'
+      );
+    });
+
+    expect(translateParagraph).toHaveBeenCalledTimes(2);
+    expect(translateParagraph.mock.calls.map((call) => call[0])).toEqual([
+      'First English paragraph.',
+      'Second English paragraph.'
+    ]);
+    expect(translateParagraph.mock.calls[0][1]).toBe('English Article');
+
+    const paragraphs = target.querySelectorAll<HTMLElement>('p.m-reader-para');
+    expect(paragraphs[0].nextElementSibling?.getAttribute('data-translation-index')).toBe('0');
+    expect(paragraphs[0].nextElementSibling?.textContent).toBe('第一段中文译文。');
+    expect(paragraphs[0].nextElementSibling?.getAttribute('lang')).toBe('zh-CN');
+    expect(paragraphs[0].classList.contains('has-translation')).toBe(true);
+    expect(paragraphs[1].classList.contains('has-translation')).toBe(false);
+    expect(target.querySelector('[data-translation-index="1"]')).toBeNull();
+    expect(paragraphs[1].nextElementSibling).toBe(paragraphs[2]);
+    expect(paragraphs[2].nextElementSibling?.getAttribute('data-translation-index')).toBe('2');
+    expect(paragraphs[2].nextElementSibling?.textContent).toBe('第二段中文译文。');
+
+    toggle.click();
+    flushSync();
+    expect(target.querySelector('.m-reader-translation')).toBeNull();
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('翻译失败时展示可理解的提示并可重试', async () => {
+    const translateParagraph = vi
+      .fn<(text: string) => Promise<string>>()
+      .mockRejectedValueOnce(new Error('还没有设置 AI，暂时无法翻译'))
+      .mockResolvedValueOnce('重试后的中文译文。');
+    const target = render(MobileReaderShell, {
+      title: 'Retry Article',
+      paragraphs: ['Only English paragraph.'],
+      translateParagraph
+    });
+
+    target.querySelector<HTMLButtonElement>('[data-action="toggle-translation"]')!.click();
+    flushSync();
+    await vi.waitFor(() => {
+      expect(target.querySelector('[data-translation-error]')).not.toBeNull();
+    });
+    expect(target.querySelector('[data-translation-error]')?.textContent).toContain(
+      '还没有可用的翻译引擎'
+    );
+    expect(target.querySelectorAll('.m-reader-translation')).toHaveLength(0);
+
+    target.querySelector<HTMLButtonElement>('[data-action="retry-translation"]')!.click();
+    flushSync();
+    await vi.waitFor(() => {
+      expect(target.querySelector('[data-translation-index="0"]')?.textContent).toBe(
+        '重试后的中文译文。'
+      );
+    });
+    expect(target.querySelector('[data-translation-error]')).toBeNull();
+    expect(translateParagraph).toHaveBeenCalledTimes(2);
+  });
+
+  it('在 HTML 富文本块内渲染逐段中文译文', async () => {
+    const target = render(MobileReaderShell, {
+      title: 'HTML Bilingual',
+      paragraphs: ['Chapter Title', 'English body.', 'List item.'],
+      html: '<h1>Chapter Title</h1><p>English body.</p><ul><li>List item.</li></ul>',
+      translateParagraph: async (text: string) => `译文：${text}`
+    });
+
+    target.querySelector<HTMLButtonElement>('[data-action="toggle-translation"]')!.click();
+    flushSync();
+    await vi.waitFor(() => {
+      expect(target.querySelectorAll('.m-reader-translation')).toHaveLength(3);
+    });
+    expect(target.querySelector('h1 .m-reader-translation')?.textContent).toBe('译文：Chapter Title');
+    expect(target.querySelector('p .m-reader-translation')?.textContent).toBe('译文：English body.');
+    expect(target.querySelector('li .m-reader-translation')?.textContent).toBe('译文：List item.');
+  });
+
+  it('从当前段落起顺序朗读英文段落并高亮正在朗读的段落，结束后复位', async () => {
+    const spoken: string[] = [];
+    let releaseFirst!: () => void;
+    const firstDone = new Promise<{ ok: boolean }>((resolve) => {
+      releaseFirst = () => resolve({ ok: true });
+    });
+    const speakSpy = vi.spyOn(androidBridge, 'speakEnglish').mockImplementation((text) => {
+      spoken.push(text);
+      return spoken.length === 1 ? firstDone : Promise.resolve({ ok: true });
+    });
+    const target = render(MobileReaderShell, {
+      title: 'Read Aloud',
+      paragraphs: ['First sentence. Second sentence!', '中文段落不朗读。', 'Last sentence.']
+    });
+
+    const readButton = target.querySelector<HTMLButtonElement>('[data-action="toggle-read-aloud"]')!;
+    readButton.click();
+    flushSync();
+    expect(readButton.getAttribute('aria-pressed')).toBe('true');
+    expect(readButton.textContent).toContain('停止');
+    expect(spoken).toEqual(['First sentence.']);
+    expect(target.querySelector('[data-para-index="0"]')?.classList.contains('is-reading')).toBe(true);
+    expect(target.querySelector('[data-para-index="2"]')?.classList.contains('is-reading')).toBe(false);
+
+    releaseFirst();
+    await vi.waitFor(() => {
+      expect(spoken).toEqual(['First sentence.', 'Second sentence!', 'Last sentence.']);
+    });
+    await vi.waitFor(() => {
+      expect(readButton.getAttribute('aria-pressed')).toBe('false');
+    });
+    expect(speakSpy).toHaveBeenCalledTimes(3);
+    expect(target.querySelector('.m-reader-para.is-reading')).toBeNull();
+    expect(readButton.textContent).toContain('朗读');
+  });
+
+  it('朗读中再次点击会停止语音并清除高亮；失败时给出提示', async () => {
+    let release!: () => void;
+    const pending = new Promise<{ ok: boolean }>((resolve) => {
+      release = () => resolve({ ok: true });
+    });
+    const speakSpy = vi.spyOn(androidBridge, 'speakEnglish').mockImplementation(() => pending);
+    const stopSpy = vi.spyOn(androidBridge, 'stopSpeaking').mockImplementation(() => {});
+    const target = render(MobileReaderShell, {
+      title: 'Stop Reading',
+      paragraphs: ['First English paragraph.', 'Second English paragraph.']
+    });
+    const readButton = target.querySelector<HTMLButtonElement>('[data-action="toggle-read-aloud"]')!;
+    readButton.click();
+    flushSync();
+    expect(readButton.getAttribute('aria-pressed')).toBe('true');
+    readButton.click();
+    flushSync();
+    expect(stopSpy).toHaveBeenCalledTimes(1);
+    expect(readButton.getAttribute('aria-pressed')).toBe('false');
+    expect(target.querySelector('.m-reader-para.is-reading')).toBeNull();
+    release();
+    await Promise.resolve();
+    expect(speakSpy).toHaveBeenCalledTimes(1);
+
+    speakSpy.mockResolvedValueOnce({ ok: false, error: '语音引擎尚未安装' });
+    readButton.click();
+    flushSync();
+    await vi.waitFor(() => {
+      expect(target.querySelector('[data-read-error]')?.textContent).toContain('语音引擎尚未安装');
+    });
+    expect(readButton.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('分屏阅读器把逐段翻译能力透传给每个窗格', async () => {
+    const translateParagraph = vi.fn(async (text: string) => `译：${text}`);
+    const target = render(MobileSplitReader, {
+      articles: [
+        { id: 'p1', title: 'Pane One', paragraphs: ['First pane paragraph.'] },
+        { id: 'p2', title: 'Pane Two', paragraphs: ['Second pane paragraph.'] }
+      ],
+      formFactor: 'tablet-landscape',
+      activeId: 'p1',
+      split: true,
+      translateParagraph
+    });
+    await tick();
+    flushSync();
+    const toggle = target.querySelector<HTMLButtonElement>(
+      '[data-article-id="p2"] [data-action="toggle-translation"]'
+    )!;
+    toggle.click();
+    flushSync();
+    await vi.waitFor(() => {
+      expect(
+        target.querySelector('[data-article-id="p2"] .m-reader-translation')?.textContent
+      ).toBe('译：Second pane paragraph.');
+    });
+    expect(translateParagraph).toHaveBeenCalledWith('Second pane paragraph.', 'Pane Two');
   });
 });

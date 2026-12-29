@@ -15,6 +15,8 @@
     title: string;
     subtitle?: string;
     paragraphs: string[];
+    /** Sanitized HTML source for HTML / web articles; rendered through a whitelist AST. */
+    html?: string;
     /** Original modality. PDF/image render the real original first; text keeps prose. */
     kind?: SplitArticleKind | string;
     articleId?: string;
@@ -118,6 +120,7 @@
     onEvict?: (ids: string[]) => void;
     onCloseTab?: (id: string) => void;
     onSelectWord?: (selection: ReaderWordSelection | null) => void;
+    translateParagraph?: (text: string, context?: string) => Promise<string> | string;
   }
 
   let {
@@ -142,7 +145,8 @@
     onSplitChange,
     onEvict,
     onCloseTab,
-    onSelectWord
+    onSelectWord,
+    translateParagraph
   }: Props = $props();
 
   const canSplit = $derived(formFactor === 'tablet-landscape');
@@ -296,6 +300,7 @@
             title={article.title}
             subtitle={article.subtitle ?? ''}
             paragraphs={article.paragraphs}
+            html={article.html}
             kind={modality.kind}
             articleId={modality.articleId}
             pdfBlob={modality.pdfBlob}
@@ -314,6 +319,7 @@
             {onBack}
             {onOpenSettings}
             {onSelectWord}
+            {translateParagraph}
           />
         </div>
       {/if}

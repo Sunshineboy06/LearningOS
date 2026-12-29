@@ -196,6 +196,9 @@ export interface AndroidBridgeApi {
   // LAN companion discovery (UDP broadcast beacons)
   discoverCompanions(timeoutMs?: number): Promise<CompanionDiscoveryItem[]>;
 
+  // Open a sanitized http/https/mailto link in the system browser (false when unsupported)
+  openExternal(url: string): boolean;
+
   // Dual-slot Ed25519 Hot Updater
   checkBundleUpdate(manifestUrl: string, headers?: Record<string, string>): Promise<HotUpdateCheckResult>;
   applyBundleUpdate(manifestUrl: string, filesBaseUrl: string, headers?: Record<string, string>): Promise<HotUpdateApplyResult>;

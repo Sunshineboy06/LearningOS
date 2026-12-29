@@ -31,6 +31,17 @@ class Stage2Test {
         assertEquals("jpg", sharedExtension(byteArrayOf(-1,-40,-1)))
         assertNull(sharedExtension("<svg onload=alert()>".toByteArray()))
         assertNull(sharedExtension(byteArrayOf()))
+
+        val html = "<!DOCTYPE html><html><body>hi</body></html>".toByteArray()
+        assertEquals("html", sharedDocumentExtension(html, "notes.html", "application/octet-stream"))
+        assertEquals("html", sharedDocumentExtension(html, "page", "text/html"))
+        assertEquals("html", sharedDocumentExtension("<html lang=\"zh\">正文</html>".toByteArray(), "a.htm", null))
+        assertEquals("html", sharedDocumentExtension("\uFEFF  <!-- saved --><html></html>".toByteArray(Charsets.UTF_8), "x.html", null))
+        assertNull(sharedDocumentExtension("plain text content".toByteArray(), "fake.html", "text/html"))
+        assertNull(sharedDocumentExtension(html, "notes.txt", "text/plain"))
+        assertNull(sharedDocumentExtension("<svg onload=alert()>".toByteArray(), "x.html", "text/html"))
+        assertNull(sharedDocumentExtension(byteArrayOf(0, 1, 2), "x.html", "text/html"))
+        assertNull(sharedDocumentExtension(byteArrayOf(), "x.html", "text/html"))
     }
     private fun archive(path: String) = ByteArrayOutputStream().apply {
         ZipOutputStream(this).use {
@@ -53,7 +64,7 @@ class Stage2Test {
         assertEquals("audio/ogg", mediaMime("ogg"))
         assertEquals("audio/mp4", mediaMime("m4a"))
         assertEquals("image/jpeg", mediaMime("jpg"))
-        assertNull(mediaMime("html"))
+        assertEquals("text/html", mediaMime("html"))
         assertNull(mediaMime("part"))
     }
     @Test fun missingModel() {

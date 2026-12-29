@@ -130,7 +130,7 @@ afterEach(() => {
 
 describe('mobileFileImporter · 文件类型与错误描述', () => {
   it('accepts PDF / Word / TXT / Markdown / HTML / images for local import', () => {
-    for (const token of ['.pdf', '.docx', '.txt', '.md', '.html', 'image/*']) {
+    for (const token of ['.pdf', '.docx', '.txt', '.md', '.html', '.htm', 'text/html', 'image/*']) {
       expect(LOCAL_IMPORT_ACCEPT).toContain(token);
     }
   });

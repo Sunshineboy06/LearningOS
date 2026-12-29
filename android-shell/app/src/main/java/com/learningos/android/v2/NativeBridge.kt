@@ -1,7 +1,9 @@
 package com.learningos.android.v2
 
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.net.Uri
 import android.os.*
 import android.provider.Settings
 import android.webkit.JavascriptInterface
@@ -138,6 +140,14 @@ internal class NativeBridge(private val activity: MainActivity, private val slot
         }.onFailure { outcome(id, "请检查朗读选项") }
     }
     @JavascriptInterface fun stopSpeaking() = ui { NativeTtsEngine.stop() }
+    @JavascriptInterface fun openExternalUrl(url: String): Boolean {
+        val safe = externalBrowserUrl(url) ?: return false
+        return runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(safe)).addCategory(Intent.CATEGORY_BROWSABLE)
+            activity.startActivity(intent)
+            true
+        }.getOrDefault(false)
+    }
     @JavascriptInterface fun getPendingSharedFilesJson() = activity.imports.list().toString()
     @JavascriptInterface fun acknowledgeSharedFile(id: String) = activity.imports.acknowledge(id)
 

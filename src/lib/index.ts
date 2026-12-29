@@ -1373,7 +1373,14 @@ export {
   recommendDocumentFormat
 } from './ice/document-skills';
 export type { DocumentSkill, DocumentSkillId, DocumentFormat, DocumentOutputFormat, DocumentFormatRecommendation } from './ice/document-skills';
-export { DOC_CLASS_NAMES, sanitizeDocClasses } from './html-reader';
+export {
+  DOC_CLASS_NAMES,
+  collectHtmlBlocks,
+  htmlToPlainBlocks,
+  parseReadableHtml,
+  sanitizeDocClasses
+} from './html-reader';
+export type { HtmlBlockEntry, HtmlElementNode, HtmlNode } from './html-reader';
 export { ICE_ROUTE_TARGETS, getIcePageContext, setIcePageContext, setIceUiHandler, getIceUiHandler } from './ice/context';
 export { IceRuntime } from './ice/runtime';
 export { listIceCapabilities, getIceToolSchemas } from './ice/manifest';

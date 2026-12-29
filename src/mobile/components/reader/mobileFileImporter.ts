@@ -39,7 +39,7 @@ export interface CloudPullProgress {
 }
 
 export const LOCAL_IMPORT_ACCEPT =
-  '.pdf,.docx,.txt,.md,.markdown,.html,.htm,image/*';
+  '.pdf,.docx,.txt,.md,.markdown,.html,.htm,text/html,application/xhtml+xml,image/*';
 
 const IMAGE_EXTENSIONS = new Set([
   'jpg',

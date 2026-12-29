@@ -155,6 +155,7 @@ function guessMimeType(name: string): string {
   if (lower.endsWith('.heic')) return 'image/heic';
   if (lower.endsWith('.avif')) return 'image/avif';
   if (lower.endsWith('.bmp')) return 'image/bmp';
+  if (lower.endsWith('.html') || lower.endsWith('.htm')) return 'text/html';
   return 'image/jpeg';
 }
 

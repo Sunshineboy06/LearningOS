@@ -12,7 +12,7 @@ import java.util.UUID
 import java.util.concurrent.Executors
 
 internal fun InputStream.readHeader(): ByteArray {
-    val data = ByteArray(32)
+    val data = ByteArray(512)
     var n = 0
     while (n < data.size) {
         val count = read(data, n, data.size - n)
@@ -34,6 +34,20 @@ internal fun sharedExtension(header: ByteArray): String? {
         tag.startsWith("BM") -> "bmp"
         else -> null
     }
+}
+
+private val HTML_HEADER_PATTERN = Regex(
+    "^(?:<!doctype\\s+html|<html(?:\\s|>)|<head(?:\\s|>)|<body(?:\\s|>)|<meta(?:\\s|>)|<title(?:\\s|>)|<!--|<\\?)"
+)
+
+internal fun sharedDocumentExtension(header: ByteArray, name: String?, mime: String?): String? {
+    val lowerName = name?.trim()?.lowercase().orEmpty()
+    val lowerMime = mime?.substringBefore(';')?.trim()?.lowercase().orEmpty()
+    val candidate = lowerName.endsWith(".html") || lowerName.endsWith(".htm") ||
+        lowerMime == "text/html" || lowerMime == "application/xhtml+xml"
+    if (!candidate || header.isEmpty() || header.any { it == 0.toByte() }) return null
+    val text = header.toString(Charsets.UTF_8).removePrefix("\uFEFF").trimStart().lowercase()
+    return if (HTML_HEADER_PATTERN.containsMatchIn(text)) "html" else null
 }
 
 internal class SharedImports(private val host: MainActivity) {
@@ -89,9 +103,11 @@ internal class SharedImports(private val host: MainActivity) {
         val dir = File(host.filesDir, "imports").apply { mkdirs() }
         val temp = File(dir, "$id.part")
         try {
+            val mime = runCatching { resolver.getType(uri) }.getOrNull()
             val ext = checkNotNull(resolver.openInputStream(uri)).buffered().use { stream ->
-                stream.mark(32)
-                val kind = requireNotNull(sharedExtension(stream.readHeader()))
+                stream.mark(512)
+                val header = stream.readHeader()
+                val kind = requireNotNull(sharedExtension(header) ?: sharedDocumentExtension(header, name, mime))
                 stream.reset()
                 temp.outputStream().use { stream.copyBounded(it, minOf(1024L shl 20, storageBudget(dir))) }
                 kind
@@ -113,5 +129,6 @@ internal fun mediaMime(ext: String) = when (ext) {
     "png", "webp", "gif", "heic", "avif", "bmp" -> "image/$ext"
     "m4a" -> "audio/mp4"
     "ogg" -> "audio/ogg"
+    "html" -> "text/html"
     else -> null
 }
