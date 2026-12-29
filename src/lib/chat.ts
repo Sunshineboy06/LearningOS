@@ -5,6 +5,7 @@ export type {
   CreateChatSubSessionInput,
   ListChatSessionsFilter,
   SendChatMessageStreamParams,
+  SaveChatTurnInput,
   ChatMessageToFlashcardOptions,
   WithdrawChatMessageResult
 } from './chat-store';
@@ -43,6 +44,9 @@ export const withdrawChatMessage: Store['withdrawChatMessage'] = async (...args)
 
 export const retrieveMaterialCitations: Store['retrieveMaterialCitations'] = async (...args) =>
   (await load()).retrieveMaterialCitations(...args);
+
+export const saveChatTurn: Store['saveChatTurn'] = async (...args) =>
+  (await load()).saveChatTurn(...args);
 
 export const sendChatMessageStream: Store['sendChatMessageStream'] = async (...args) =>
   (await load()).sendChatMessageStream(...args);

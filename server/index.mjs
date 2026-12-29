@@ -9,8 +9,27 @@ import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { modelRoutes, vectors } from './models.mjs';
 import { createKokoro } from './kokoro.mjs';
+import { createSenseVoice } from './sensevoice.mjs';
 import { systemProxyEnv } from './proxy.mjs';
 import { Store } from './store.mjs';
+import {
+  ANDROID_RW_TABLES,
+  ANDROID_SYNC_TABLES,
+  CompanionManager,
+  createCompanionAudio,
+  createCompanionChat,
+  createCompanionTasks,
+  companionReadiness,
+  discoverEndpoints,
+  isAllowedCompanionOrigin,
+  isAllowedDeviceGatewayRoute,
+  isCompanionAllowedRoute,
+  isPrivateOrVpnHost,
+  isSyncableMetadataKey
+} from './companion.mjs';
+import { createAndroidBundle } from './android-bundle.mjs';
+import { buildDiscoveryBeacon, createLanDiscovery } from './discovery.mjs';
+import { P2pManager } from './p2p.mjs';
 import { listFiles, scanNotes } from './knowledge.mjs';
 import { setup, inside, requireValid, putObject, collectObjects, backup, hash } from './files.mjs';
 import { installDependency } from './deps.mjs';
@@ -30,13 +49,14 @@ function integer(value, fallback, max = Number.MAX_SAFE_INTEGER) {
   requireValid(Number.isSafeInteger(n) && n >= 0 && n <= max,'数字参数无效');
   return n;
 }
-async function body(req) {
+async function body(req, limit = maxBody) {
+  const tooLarge = limit === maxBody ? '请求体不能超过 64 MB' : '对话请求超过 1 MiB，请缩短上下文';
   const chunks = [];
   let size = 0;
-  requireValid(Number(req.headers['content-length'] ?? 0) <= maxBody,'请求体不能超过 64 MB',413,'TOO_LARGE');
+  requireValid(Number(req.headers['content-length'] ?? 0) <= limit,tooLarge,413,'TOO_LARGE');
   for await (const part of req) {
     size += part.length;
-    requireValid(size <= maxBody,'请求体不能超过 64 MB',413,'TOO_LARGE');
+    requireValid(size <= limit,tooLarge,413,'TOO_LARGE');
     chunks.push(part);
   }
   const bytes = Buffer.concat(chunks);
@@ -399,7 +419,7 @@ function forwardGateway(req, res, route, port, fail) {
 }
 
 // Desktop-only authenticated forwarder for user-configured AI endpoints so WebView CSP stays locked down.
-async function forwardAi(req, res, serverPort) {
+async function forwardAi(req, res, serverPort, chat) {
   const rawTarget = String(req.headers['x-ai-target'] ?? '').trim();
   let target;
   try { target = new URL(rawTarget); } catch { requireValid(false,'AI 接口地址无效'); }
@@ -435,6 +455,7 @@ async function forwardAi(req, res, serverPort) {
     res.setHeader('Content-Type','application/json; charset=utf-8');
     res.end(JSON.stringify({ error:{ code, message } }));
   };
+  const remember = chat.observeDesktopRequest(req, target, aiAuth);
   const upstream = send({
     protocol:target.protocol,
     hostname:target.hostname.replace(/^\[|\]$/g,''),
@@ -444,6 +465,7 @@ async function forwardAi(req, res, serverPort) {
     headers,
     ...(agent ? { agent } : {})
   }, incoming => {
+    remember?.(incoming.statusCode);
     const outHeaders = {};
     for (const key of AI_RESPONSE_HEADERS) {
       if (incoming.headers[key] !== undefined) outHeaders[key] = incoming.headers[key];
@@ -462,7 +484,7 @@ async function forwardAi(req, res, serverPort) {
   req.pipe(upstream);
 }
 
-export async function startService({ data, port = 5181, app, gatewayPort = process.env.LO_GATEWAY_PORT }) {
+export async function startService({ data, port = 5181, companionPort, app, gatewayPort = process.env.LO_GATEWAY_PORT, autoP2p, discovery }) {
   const root = path.resolve(data);
   fs.mkdirSync(root,{recursive:true});
   if (app) {
@@ -475,12 +497,64 @@ export async function startService({ data, port = 5181, app, gatewayPort = proce
   const token = setup(root);
   const serve = staticApp(app,token);
   const store = new Store(root);
+  const companion = new CompanionManager(store);
+  const p2pAutoSpawn = autoP2p !== undefined
+    ? Boolean(autoP2p)
+    : (port !== 0 && !process.env.VITEST && process.env.LO_DISABLE_P2P_SPAWN !== '1');
+  const p2p = new P2pManager(store, { dataRoot: root, autoSpawn: p2pAutoSpawn });
+  const discoveryEnabled = discovery !== undefined ? Boolean(discovery) : p2pAutoSpawn;
+  const lanDiscovery = createLanDiscovery({ enabled: discoveryEnabled });
   const models = modelRoutes(root);
   const kokoro = createKokoro(root, inside);
-  const server = http.createServer(async (req,res) => {
+  const sensevoice = createSenseVoice(root, inside);
+  const audio = createCompanionAudio(root, sensevoice);
+  const androidBundle = createAndroidBundle({ dataRoot: root, appRoot: app });
+  let lanServer = null;
+  let lanPort = null;
+  const chat = createCompanionChat({ store, companion, gatewayPort: Number(gatewayPort),
+    servicePorts: () => [server.address()?.port, lanPort] });
+  const tasks = createCompanionTasks(store);
+
+  async function openLanListener() {
+    if (lanServer) {
+      if (p2p.isEnabled() && !p2p.running) await p2p.start(lanPort);
+      return lanPort;
+    }
+    const requestedPort = companionPort !== undefined
+      ? integer(companionPort, 0, 65535)
+      : (server.address().port === 0 ? 0 : Math.min(65535, server.address().port + 1));
+    const candidate = http.createServer((req, res) => handleRequest(req, res, { isLanSocket: true }));
+    await new Promise((resolve, reject) => {
+      candidate.once('error', reject);
+      candidate.listen(requestedPort, '0.0.0.0', resolve);
+    });
+    lanServer = candidate;
+    lanPort = candidate.address().port;
+    if (p2p.isEnabled()) {
+      await p2p.start(lanPort);
+    }
+    lanDiscovery.start(buildDiscoveryBeacon({
+      serverId: companion.ensureServerId(),
+      serverName: companion.serverName(),
+      port: lanPort
+    }));
+    return lanPort;
+  }
+
+  async function closeLanListener() {
+    lanDiscovery.stop();
+    await p2p.stop();
+    if (!lanServer) return;
+    const closing = lanServer;
+    lanServer = null;
+    lanPort = null;
+    await new Promise(resolve => closing.close(resolve));
+  }
+
+  async function handleRequest(req, res, { isLanSocket = false } = {}) {
     res.setHeader('Cache-Control','no-store');
     res.setHeader('X-Content-Type-Options','nosniff');
-    res.setHeader('Cross-Origin-Resource-Policy','same-origin');
+    res.setHeader('Cross-Origin-Resource-Policy', isLanSocket ? 'cross-origin' : 'same-origin');
     res.setHeader('X-Frame-Options','DENY');
     const json = value => {
       res.setHeader('Content-Type','application/json; charset=utf-8');
@@ -488,19 +562,25 @@ export async function startService({ data, port = 5181, app, gatewayPort = proce
     };
     try {
       const host = req.headers.host;
-      const port = server.address().port;
-      requireValid(host === '127.0.0.1:' + port || host === 'localhost:' + port,'主机地址无效',403,'HOST');
+      const listenerPort = isLanSocket ? lanPort : server.address().port;
+      if (isLanSocket) {
+        requireValid(isPrivateOrVpnHost(host, listenerPort), '主机地址无效', 403, 'HOST');
+      } else {
+        requireValid(host === '127.0.0.1:' + listenerPort || host === 'localhost:' + listenerPort,'主机地址无效',403,'HOST');
+      }
       const origin = req.headers.origin;
       const sameOrigin = 'http://' + host;
       const tauriOrigin = typeof origin === 'string' && trustedAppOrigins().has(origin) ? origin : null;
-      const allowedOrigin = origin === sameOrigin || !!tauriOrigin;
-      if (tauriOrigin) {
-        res.setHeader('Access-Control-Allow-Origin', tauriOrigin);
+      const lanOriginAllowed = isLanSocket && isAllowedCompanionOrigin(origin);
+      const allowedOrigin = isLanSocket ? lanOriginAllowed : (origin === sameOrigin || !!tauriOrigin);
+      if (tauriOrigin || (isLanSocket && origin && lanOriginAllowed)) {
+        res.setHeader('Access-Control-Allow-Origin', tauriOrigin ?? origin);
         res.setHeader('Vary', 'Origin');
         res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
         res.setHeader('Access-Control-Allow-Headers',
-          'Authorization, Content-Type, Accept, X-LO-Gateway, X-AI-Target, X-AI-Authorization');
-        res.setHeader('Access-Control-Expose-Headers', 'X-LO-Web-URL, X-LO-File-Name, X-LO-Source-Type');
+          'Authorization, Content-Type, Accept, Range, X-LO-Gateway, X-LO-Device-Id, X-AI-Target, X-AI-Authorization');
+        res.setHeader('Access-Control-Expose-Headers',
+          'Content-Length, Content-Range, Accept-Ranges, X-LO-Web-URL, X-LO-File-Name, X-LO-Source-Type');
         res.setHeader('Access-Control-Max-Age', '600');
       }
       if (req.method === 'OPTIONS') {
@@ -513,11 +593,24 @@ export async function startService({ data, port = 5181, app, gatewayPort = proce
       const url = new URL('http://' + host + req.url);
       const params = url.searchParams;
       const route = url.pathname;
+
+      const deviceAuth = companion.authenticateDevice(req.headers.authorization, req.headers['x-lo-device-id']);
+      if (deviceAuth && !deviceAuth.valid) {
+        requireValid(false, deviceAuth.message, 401, deviceAuth.code);
+      }
+      const isDevice = Boolean(deviceAuth?.valid);
+      const isMaster = !isLanSocket && !isDevice && req.headers.authorization === 'Bearer ' + token;
+
       if (route.startsWith('/gw/') && gatewayPort) {
         const target = integer(gatewayPort,0,65535);
-        requireValid(target && target !== port,'网关端口配置无效');
-        requireValid(((get && !origin) || allowedOrigin) &&
-          (get || req.method === 'POST') && !req.headers['transfer-encoding'],'请求来源无效',403,'ORIGIN');
+        requireValid(target && target !== listenerPort,'网关端口配置无效');
+        if (isLanSocket || isDevice) {
+          requireValid(isDevice, '设备令牌无效', 401, 'TOKEN');
+          requireValid(isAllowedDeviceGatewayRoute(req.method, route), '该设备无权访问此网关接口', 403, 'FORBIDDEN');
+        } else {
+          requireValid(((get && !origin) || allowedOrigin) &&
+            (get || req.method === 'POST') && !req.headers['transfer-encoding'],'请求来源无效',403,'ORIGIN');
+        }
         return forwardGateway(req,res,route,target,() => {
           if (res.headersSent || res.destroyed) return;
           res.statusCode = 503;
@@ -525,20 +618,257 @@ export async function startService({ data, port = 5181, app, gatewayPort = proce
         });
       }
       if (!route.startsWith('/api/v1/')) {
-        if (!get || route.startsWith('/api/')) missing();
+        if (isLanSocket || isDevice || !get || route.startsWith('/api/')) missing();
         return serve(decodeURIComponent(route),res);
       }
-      const auth = req.headers.authorization === 'Bearer ' + token;
       const endpoint = route.slice(7);
-      if (get && endpoint === '/health') return json({ ok:true, version:'1.0.0', schema:1,
-        dataDir:auth ? root : null, ...(auth ? { migratedAt:Number(store.meta('migratedAt')) || undefined } : {}) });
-      requireValid(auth,'本地服务令牌无效',401,'TOKEN');
+
+      // One-time pairing completion endpoint (allowed on LAN/private socket without prior device token)
+      if (req.method === 'POST' && endpoint === '/companion/pair/complete') {
+        requireValid(companion.isEnabled(), '电脑端尚未开启局域网伴侣', 403, 'COMPANION_DISABLED');
+        requireValid(allowedOrigin, '请求来源无效', 403, 'ORIGIN');
+        const payload = await body(req);
+        const result = companion.completePairing(payload, req.socket.remoteAddress ?? '');
+        return json({
+          ...result,
+          p2p: p2p.clientConfig(lanPort ?? listenerPort)
+        });
+      }
+
+      // Phone-initiated pairing request: the desktop user approves it from Settings.
+      if (req.method === 'POST' && endpoint === '/companion/pair/request') {
+        requireValid(companion.isEnabled(), '电脑端尚未开启局域网伴侣', 403, 'COMPANION_DISABLED');
+        requireValid(allowedOrigin, '请求来源无效', 403, 'ORIGIN');
+        const payload = await body(req, 64 * 1024);
+        return json(companion.requestPairing(payload, req.socket.remoteAddress ?? ''));
+      }
+      const pairPollMatch = endpoint.match(/^\/companion\/pair\/request\/([a-f0-9]{24})$/);
+      if (get && pairPollMatch) {
+        requireValid(companion.isEnabled(), '电脑端尚未开启局域网伴侣', 403, 'COMPANION_DISABLED');
+        requireValid(allowedOrigin, '请求来源无效', 403, 'ORIGIN');
+        const result = companion.pollPairingRequest(pairPollMatch[1], params.get('token') ?? '');
+        if (result.status === 'approved') {
+          return json({ ...result, p2p: p2p.clientConfig(lanPort ?? listenerPort) });
+        }
+        return json(result);
+      }
+
+      if (get && endpoint === '/health' && !isLanSocket) return json({ ok:true, version:'1.0.0', schema:1,
+        dataDir:isMaster ? root : null, ...(isMaster ? { migratedAt:Number(store.meta('migratedAt')) || undefined } : {}) });
+
+      // Android hot-update bundle & external packs (paired device token whitelist)
+      if (
+        endpoint.startsWith('/companion/android-bundle/') ||
+        endpoint.startsWith('/companion/packs/')
+      ) {
+        requireValid(isDevice || isMaster, '本地服务令牌无效', 401, 'TOKEN');
+        if (isDevice) {
+          requireValid(isCompanionAllowedRoute(req.method, route), '该设备无权访问此接口', 403, 'FORBIDDEN');
+        }
+        return androidBundle.handle(req, res, endpoint);
+      }
+
+      if ((get && endpoint === '/companion/capabilities') || (req.method === 'POST' &&
+          ['/companion/ai/chat', '/companion/asr/transcribe', '/companion/pronunciation/score'].includes(endpoint))) {
+        requireValid(isDevice, '需要已配对的设备令牌', 401, 'TOKEN');
+        requireValid(allowedOrigin, '请求来源无效', 403, 'ORIGIN');
+        requireValid(companion.isEnabled(), '电脑端尚未开启局域网伴侣', 403, 'COMPANION_DISABLED');
+        if (get) return json({ ok: true, ...await chat.capabilities(),
+          ...companionReadiness(root, androidBundle.resolveBundleRoot()) });
+        if (endpoint === '/companion/ai/chat') {
+          requireValid(mimeBase(req.headers['content-type']) === 'application/json', '请使用 JSON 发送对话', 415, 'INPUT');
+          const input = await body(req, 1024 * 1024);
+          const current = companion.authenticateDevice(req.headers.authorization, deviceAuth.device.deviceId);
+          requireValid(current?.valid && companion.isEnabled(), '设备连接已失效，请重新配对', 401, 'TOKEN_REVOKED');
+          return await chat.complete(input, res, json, current.device.deviceId);
+        }
+        return await audio.handle(req, res, params, json, endpoint === '/companion/pronunciation/score');
+      }
+
+      // Mobile-delegated desktop tasks: paired devices submit and read only their own tasks.
+      if (req.method === 'POST' && endpoint === '/companion/tasks') {
+        requireValid(isDevice, '需要已配对的设备令牌', 401, 'TOKEN');
+        requireValid(allowedOrigin, '请求来源无效', 403, 'ORIGIN');
+        requireValid(companion.isEnabled(), '电脑端尚未开启局域网伴侣', 403, 'COMPANION_DISABLED');
+        const current = companion.authenticateDevice(req.headers.authorization, deviceAuth?.device?.deviceId);
+        requireValid(current?.valid && companion.isEnabled(), '设备连接已失效，请重新配对', 401, 'TOKEN_REVOKED');
+        const input = await body(req, 1024 * 1024);
+        return json(tasks.create(current.device.deviceId, input));
+      }
+      const deviceTaskMatch = endpoint.match(/^\/companion\/tasks\/([^/]+)(\/cancel)?$/);
+      if (deviceTaskMatch && (get || req.method === 'POST')) {
+        requireValid(isDevice, '需要已配对的设备令牌', 401, 'TOKEN');
+        requireValid(allowedOrigin, '请求来源无效', 403, 'ORIGIN');
+        requireValid(companion.isEnabled(), '电脑端尚未开启局域网伴侣', 403, 'COMPANION_DISABLED');
+        const current = companion.authenticateDevice(req.headers.authorization, deviceAuth?.device?.deviceId);
+        requireValid(current?.valid && companion.isEnabled(), '设备连接已失效，请重新配对', 401, 'TOKEN_REVOKED');
+        const taskId = decodeURIComponent(deviceTaskMatch[1]);
+        if (get && !deviceTaskMatch[2]) {
+          const task = tasks.get(taskId, current.device.deviceId);
+          requireValid(task, '找不到该委托任务', 404, 'NOT_FOUND');
+          return json(task);
+        }
+        if (req.method === 'POST' && deviceTaskMatch[2] === '/cancel') {
+          return json(tasks.cancel(taskId, current.device.deviceId));
+        }
+      }
+
+      // Desktop-side task queue management (master token on loopback only).
+      if (get && endpoint === '/companion/tasks') {
+        requireValid(isMaster, '需要电脑端主令牌', isDevice ? 403 : 401, isDevice ? 'FORBIDDEN' : 'TOKEN');
+        const status = params.get('status') ?? undefined;
+        return json({ tasks: tasks.list({ status, limit: integer(params.get('limit'), 50, 100) }) });
+      }
+      const masterTaskMatch = endpoint.match(/^\/companion\/tasks\/([^/]+)\/(claim|update)$/);
+      if (masterTaskMatch && req.method === 'POST') {
+        requireValid(isMaster, '需要电脑端主令牌', isDevice ? 403 : 401, isDevice ? 'FORBIDDEN' : 'TOKEN');
+        requireValid(allowedOrigin, '请求来源无效', 403, 'ORIGIN');
+        const taskId = decodeURIComponent(masterTaskMatch[1]);
+        if (masterTaskMatch[2] === 'claim') return json(tasks.claim(taskId));
+        return json(tasks.update(taskId, await body(req, 1024 * 1024)));
+      }
+
+      // Companion ping & selective-sync catalog for paired Android devices
+      if (get && endpoint === '/companion/ping') {
+        requireValid(isDevice || isMaster, '本地服务令牌无效', 401, 'TOKEN');
+        const gatewayOnline = await chat.probeGatewayOnline();
+        return json({
+          ok: true,
+          serverId: companion.ensureServerId(),
+          serverName: companion.serverName(),
+          serverNow: Date.now(),
+          gatewayOnline,
+          p2p: p2p.clientConfig(lanPort ?? listenerPort),
+          ...(lanPort ? { endpoints: discoverEndpoints(lanPort) } : {})
+        });
+      }
+      if (get && endpoint === '/companion/catalog') {
+        requireValid(isDevice || isMaster, '本地服务令牌无效', 401, 'TOKEN');
+        return json(companion.buildAndroidCatalog());
+      }
+      if (req.method === 'POST' && endpoint === '/companion/pull-selected') {
+        requireValid(isDevice || isMaster, '本地服务令牌无效', 401, 'TOKEN');
+        requireValid(allowedOrigin, '请求来源无效', 403, 'ORIGIN');
+        const payload = await body(req);
+        return json(companion.pullSelectedArticles(payload?.articleIds ?? []));
+      }
+
+      // Desktop-only companion management endpoints (master token on loopback ONLY)
+      if (endpoint === '/companion/status' && get) {
+        requireValid(isMaster, '需要电脑端主令牌', isDevice ? 403 : 401, isDevice ? 'FORBIDDEN' : 'TOKEN');
+        const activePort = lanPort ?? (companionPort !== undefined ? integer(companionPort, 0, 65535) : Math.min(65535, server.address().port + 1));
+        return json({
+          enabled: companion.isEnabled(),
+          port: lanPort,
+          serverId: companion.ensureServerId(),
+          serverName: companion.serverName(),
+          endpoints: companion.isEnabled() && lanPort ? discoverEndpoints(lanPort) : discoverEndpoints(activePort),
+          devices: companion.listDevices(),
+          p2p: p2p.status(activePort)
+        });
+      }
+      if (endpoint === '/companion/toggle' && req.method === 'POST') {
+        requireValid(isMaster, '需要电脑端主令牌', isDevice ? 403 : 401, isDevice ? 'FORBIDDEN' : 'TOKEN');
+        requireValid(allowedOrigin, '请求来源无效', 403, 'ORIGIN');
+        const payload = await body(req);
+        const enable = Boolean(payload?.enabled);
+        companion.setEnabled(enable);
+        if (!enable) chat.clear();
+        if (enable) await openLanListener();
+        else await closeLanListener();
+        const activePort = lanPort ?? (companionPort !== undefined ? integer(companionPort, 0, 65535) : Math.min(65535, server.address().port + 1));
+        return json({
+          enabled: companion.isEnabled(),
+          port: lanPort,
+          serverId: companion.ensureServerId(),
+          serverName: companion.serverName(),
+          endpoints: lanPort ? discoverEndpoints(lanPort) : [],
+          devices: companion.listDevices(),
+          p2p: p2p.status(activePort)
+        });
+      }
+      if (endpoint === '/companion/p2p/toggle' && req.method === 'POST') {
+        requireValid(isMaster, '需要电脑端主令牌', isDevice ? 403 : 401, isDevice ? 'FORBIDDEN' : 'TOKEN');
+        requireValid(allowedOrigin, '请求来源无效', 403, 'ORIGIN');
+        const payload = await body(req);
+        if (Array.isArray(payload?.peers)) {
+          p2p.setPeers(payload.peers);
+        }
+        if (typeof payload?.enabled === 'boolean') {
+          p2p.setEnabled(payload.enabled);
+        }
+        const activePort = lanPort ?? (companionPort !== undefined ? integer(companionPort, 0, 65535) : Math.min(65535, server.address().port + 1));
+        if (companion.isEnabled() && lanPort) {
+          if (p2p.isEnabled()) await p2p.restart(lanPort);
+          else await p2p.stop();
+        } else if (!p2p.isEnabled()) {
+          await p2p.stop();
+        }
+        return json({
+          enabled: companion.isEnabled(),
+          port: lanPort,
+          serverId: companion.ensureServerId(),
+          serverName: companion.serverName(),
+          endpoints: lanPort ? discoverEndpoints(lanPort) : discoverEndpoints(activePort),
+          devices: companion.listDevices(),
+          p2p: p2p.status(activePort)
+        });
+      }
+      if (endpoint === '/companion/pair/start' && req.method === 'POST') {
+        requireValid(isMaster, '需要电脑端主令牌', isDevice ? 403 : 401, isDevice ? 'FORBIDDEN' : 'TOKEN');
+        requireValid(allowedOrigin, '请求来源无效', 403, 'ORIGIN');
+        if (!companion.isEnabled()) {
+          companion.setEnabled(true);
+        }
+        const activePort = await openLanListener();
+        return json(companion.startPairing(activePort));
+      }
+      if (endpoint === '/companion/devices' && get) {
+        requireValid(isMaster, '需要电脑端主令牌', isDevice ? 403 : 401, isDevice ? 'FORBIDDEN' : 'TOKEN');
+        return json({ devices: companion.listDevices() });
+      }
+      if (endpoint === '/companion/pair/requests' && get) {
+        requireValid(isMaster, '需要电脑端主令牌', isDevice ? 403 : 401, isDevice ? 'FORBIDDEN' : 'TOKEN');
+        return json({ requests: companion.listPairingRequests() });
+      }
+      const pairRequestAction = endpoint.match(/^\/companion\/pair\/requests\/([a-f0-9]{24})\/(approve|reject)$/);
+      if (pairRequestAction && req.method === 'POST') {
+        requireValid(isMaster, '需要电脑端主令牌', isDevice ? 403 : 401, isDevice ? 'FORBIDDEN' : 'TOKEN');
+        requireValid(allowedOrigin, '请求来源无效', 403, 'ORIGIN');
+        return json(pairRequestAction[2] === 'approve'
+          ? companion.approvePairingRequest(pairRequestAction[1])
+          : companion.rejectPairingRequest(pairRequestAction[1]));
+      }
+      const revokeMatch = endpoint.match(/^\/companion\/devices\/([^/]+)$/);
+      if (revokeMatch && req.method === 'DELETE') {
+        requireValid(isMaster, '需要电脑端主令牌', isDevice ? 403 : 401, isDevice ? 'FORBIDDEN' : 'TOKEN');
+        requireValid(allowedOrigin, '请求来源无效', 403, 'ORIGIN');
+        const id = decodeURIComponent(revokeMatch[1]);
+        const revoked = companion.revokeDevice(id);
+        if (revoked) chat.disconnect(id);
+        return json({ revoked });
+      }
+
+      requireValid(isMaster || isDevice, '本地服务令牌无效', 401, 'TOKEN');
+
       const sha = endpoint.match(/^\/objects\/([a-f0-9]{64})$/)?.[1];
+      const table = endpoint.match(/^\/tables\/([a-zA-Z]\w{0,63})(?:\/([^/]+))?$/);
+      const isChanges = get && endpoint === '/changes';
+
+      // Strict route isolation for paired Android devices
+      if (isDevice) {
+        const deviceAllowed =
+          isChanges ||
+          Boolean(sha && (get || req.method === 'PUT')) ||
+          Boolean(table && ANDROID_SYNC_TABLES.has(table[1]) && (get || ANDROID_RW_TABLES.has(table[1])));
+        requireValid(deviceAllowed, '该设备无权访问此接口', 403, 'FORBIDDEN');
+      }
+
       if (!get) {
         requireValid(allowedOrigin,'请求来源无效',403,'ORIGIN');
         if (sha && req.method === 'PUT') return json(await putObject(store,sha,params.get('kind') ?? 'documents',
           params.get('mime') ?? 'application/octet-stream',req));
-        if (req.method === 'POST' && endpoint === '/ai-forward') return await forwardAi(req,res,port);
+        if (req.method === 'POST' && endpoint === '/ai-forward') return await forwardAi(req,res,listenerPort,chat);
         if (req.method === 'POST' && endpoint === '/ice-deps/install') {
           requireValid(Number(req.headers['content-length'] ?? 0) <= 4096,'请求体过大',413,'TOO_LARGE');
           const payload = await body(req);
@@ -582,18 +912,47 @@ export async function startService({ data, port = 5181, app, gatewayPort = proce
         requireValid(Number(req.headers['content-length'] ?? 0) <= maxBody,'请求体不能超过 64 MB',413,'TOO_LARGE');
       }
       if (req.method === 'POST' && endpoint === '/tts/kokoro') return await kokoro.handle(req,res,body,json);
+      if (req.method === 'POST' && endpoint === '/asr/sensevoice/warm') return await sensevoice.handleWarm(req,res,json);
+      if (req.method === 'POST' && endpoint === '/asr/sensevoice/transcribe') return await sensevoice.handleTranscribe(req,res,params,json);
+      if (req.method === 'DELETE' && endpoint === '/models/asr-sensevoice') sensevoice.close();
+      if (req.method === 'DELETE' && endpoint === '/models/tts-natural') kokoro.close();
       if (endpoint === '/models' || endpoint.startsWith('/models/')) return await models(req,res,endpoint,body,json);
       if (req.method === 'POST' && endpoint === '/vectors') return json(vectors(root,await body(req)));
       if (get && endpoint === '/counts') return json(store.counts());
-      if (get && endpoint === '/changes') return json(store.revisions());
-      const table = endpoint.match(/^\/tables\/([a-zA-Z]\w{0,63})(?:\/([^/]+))?$/);
+      if (isChanges) {
+        const revisions = store.revisions();
+        if (isDevice || params.get('scope') === 'android') {
+          const filtered = {};
+          for (const [k, v] of Object.entries(revisions)) {
+            if (ANDROID_SYNC_TABLES.has(k)) filtered[k] = v;
+          }
+          return json(filtered);
+        }
+        return json(revisions);
+      }
       const limit = () => Math.max(1,integer(params.get('limit'),200,2000));
       if (table) {
         const [,tbl,id] = table;
-        if (!id && get) return json(store.page(tbl,integer(params.get('since'),0),limit()));
-        if (!id && req.method === 'PUT') return json(store.upsert(tbl,(await body(req))?.rows));
+        const scope = isDevice || params.get('scope') === 'android' ? 'android' : undefined;
+        if (!id && get) return json(store.page(tbl,integer(params.get('since'),0),limit(),{ scope }));
+        if (!id && req.method === 'PUT') {
+          const payload = await body(req);
+          const rows = payload?.rows;
+          if (isDevice && tbl === 'metadata') {
+            requireValid(Array.isArray(rows), '需要记录数组');
+            for (const item of rows) {
+              const rec = item?.record !== undefined ? item.record : item;
+              requireValid(isSyncableMetadataKey(rec?.key), '该设备无权修改此本机元数据键', 403, 'FORBIDDEN');
+            }
+          }
+          return json(store.upsert(tbl, rows));
+        }
         if (id && req.method === 'DELETE') {
-          const deleted = store.transaction(() => store.write(tbl,decodeURIComponent(id),null,integer(params.get('changedAt'),Date.now())));
+          const decodedId = decodeURIComponent(id);
+          if (isDevice && tbl === 'metadata') {
+            requireValid(isSyncableMetadataKey(decodedId), '该设备无权删除此本机元数据键', 403, 'FORBIDDEN');
+          }
+          const deleted = store.transaction(() => store.write(tbl, decodedId, null, integer(params.get('changedAt'), Date.now())));
           return json({ deleted });
         }
       }
@@ -602,11 +961,29 @@ export async function startService({ data, port = 5181, app, gatewayPort = proce
         if (!obj) missing();
         const file = inside(root,obj.path);
         if (!fs.existsSync(file)) missing();
+        const totalSize = fs.statSync(file).size;
         res.setHeader('Content-Type',obj.mime);
         res.setHeader('Content-Disposition','attachment');
         res.setHeader('Content-Security-Policy',"default-src 'none'; sandbox");
         res.setHeader('Cache-Control','private, max-age=31536000, immutable');
+        res.setHeader('Accept-Ranges','bytes');
         res.setHeader('Vary','Authorization');
+        const rangeHeader = typeof req.headers.range === 'string' ? req.headers.range.trim() : '';
+        const rangeMatch = rangeHeader.match(/^bytes=(\d+)-(\d*)$/);
+        if (rangeMatch) {
+          const start = Number(rangeMatch[1]);
+          const end = rangeMatch[2] ? Math.min(totalSize - 1, Number(rangeMatch[2])) : totalSize - 1;
+          if (!Number.isSafeInteger(start) || start >= totalSize || end < start) {
+            res.statusCode = 416;
+            res.setHeader('Content-Range', `bytes */${totalSize}`);
+            return res.end();
+          }
+          res.statusCode = 206;
+          res.setHeader('Content-Range', `bytes ${start}-${end}/${totalSize}`);
+          res.setHeader('Content-Length', String(end - start + 1));
+          return fs.createReadStream(file, { start, end }).on('error',() => res.destroy()).pipe(res);
+        }
+        res.setHeader('Content-Length', String(totalSize));
         return fs.createReadStream(file).on('error',() => res.destroy()).pipe(res);
       }
       if (get && endpoint === '/search') return json(store.search(params.get('q') ?? '',params.get('tbl'),limit()));
@@ -622,26 +999,40 @@ export async function startService({ data, port = 5181, app, gatewayPort = proce
       res.statusCode = error.status ?? (error instanceof URIError ? 400 : 500);
       json({ error:{ code:error.apiCode ?? 'SERVICE', message:error.apiCode ? error.message : '本地数据服务处理请求失败' } });
     }
-  });
+  }
+
+  const server = http.createServer((req, res) => handleRequest(req, res, { isLanSocket: false }));
   try {
     await new Promise((resolve,reject) => {
       server.once('error',reject);
       server.listen(integer(port,5181,65535),'127.0.0.1',resolve);
     });
+    if (companion.isEnabled()) {
+      await openLanListener().catch(err => console.error('局域网伴侣端口启动失败', err.message));
+    }
     backup(store);
     collectObjects(store);
     scanNotes(store,true);
-  } catch (error) { server.close(); store.db.close(); throw error; }
+  } catch (error) { server.close(); await closeLanListener(); store.db.close(); throw error; }
   const timer = setInterval(() => {
     try { scanNotes(store); collectObjects(store); }
     catch (error) { console.error('本地数据维护失败',error.message); }
   },30000);
-  return { port:server.address().port, store, async close() {
-    clearInterval(timer);
-    kokoro.close();
-    await new Promise(resolve => server.close(resolve));
-    store.db.close();
-  } };
+  return {
+    port: server.address().port,
+    get companionPort() { return lanPort; },
+    store,
+    companion,
+    async close() {
+      clearInterval(timer);
+      chat.clear();
+      kokoro.close();
+      sensevoice.close();
+      await closeLanListener();
+      await new Promise(resolve => server.close(resolve));
+      store.db.close();
+    }
+  };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

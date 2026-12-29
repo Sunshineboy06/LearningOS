@@ -6,7 +6,11 @@
     AiError,
     answerFlags,
     chatMessageToFlashcard,
+    chatClientLabel,
+    createChatFolder,
     createChatSession,
+    assignChatSessionFolder,
+    deleteChatFolder,
     findRecallSuggestion,
     getArticle,
     getChatSession,
@@ -14,12 +18,15 @@
     getExamPlan,
     getIcePageContext,
     getLesson,
+    groupChatHistory,
     importIceWorkspaceFile,
     isProviderUsable,
     listAiProviders,
+    listChatFolders,
     listChatMessages,
     listChatSessions,
     listIceWorkspaceFiles,
+    listSpaces,
     listInquiries,
     listMemories,
     onChatChanged,
@@ -40,6 +47,7 @@
     type AiProviderConfig,
     type ChatAttachment,
     type ChatCitation,
+    type ChatFolder,
     type ChatMessage,
     type ChatSession,
     type IceStreamEvent,
@@ -371,6 +379,19 @@
   let historyLoading = $state(false);
   let historyError = $state('');
   let historySessions = $state<ChatSession[]>([]);
+  let historyFolders = $state<ChatFolder[]>([]);
+  let historySpaces = $state<Array<{ id: string; name: string }>>([]);
+  let newFolderName = $state('');
+  let historyBusy = $state(false);
+  const historyScoped = $derived(Boolean(articleId || lessonId || examPlanId));
+  const historyGroups = $derived(
+    groupChatHistory(historySessions, { spaces: historySpaces, folders: historyFolders })
+  );
+  const historyHasGroups = $derived(
+    historyGroups.folders.length > 0 ||
+      historyGroups.courses.length > 0 ||
+      historyGroups.unclassified.length > 0
+  );
   let scrollFrame: number | null = null;
   const LEGACY_CHAT_TITLES = new Set(['AI 伴学', 'AI伴学', '备考问答', 'AI 助手', '助手']);
   let displayTitle = $derived.by(() => {
@@ -733,6 +754,22 @@
       .slice(0, 30);
   }
 
+  async function refreshHistoryData(): Promise<void> {
+    const [list, folders, spaces] = await Promise.all([
+      listChatSessions(spaceId ? { spaceId } : {}),
+      typeof listChatFolders === 'function' ? listChatFolders() : Promise.resolve([]),
+      typeof listSpaces === 'function' ? listSpaces() : Promise.resolve([])
+    ]);
+    historyFolders = folders;
+    historySpaces = spaces
+      .filter((space) => space.deletedAt === undefined)
+      .map((space) => ({ id: space.id, name: space.name }));
+    historySessions =
+      articleId || lessonId || examPlanId
+        ? scopedHistory(list)
+        : list.filter((item) => !item.parentSessionId);
+  }
+
   async function toggleHistory() {
     if (historyOpen) {
       historyOpen = false;
@@ -742,13 +779,56 @@
     historyLoading = true;
     historyError = '';
     try {
-      const list = await listChatSessions(spaceId ? { spaceId } : {});
-      historySessions = scopedHistory(list);
+      await refreshHistoryData();
     } catch (err) {
       historyError = err instanceof Error && err.message.trim() ? err.message : '读取历史对话失败，请稍后重试。';
       historySessions = [];
     } finally {
       historyLoading = false;
+    }
+  }
+
+  async function createHistoryFolder() {
+    const name = newFolderName.trim();
+    if (!name || historyBusy) return;
+    historyBusy = true;
+    historyError = '';
+    try {
+      await createChatFolder(name);
+      newFolderName = '';
+      await refreshHistoryData();
+    } catch (err) {
+      historyError = err instanceof Error && err.message.trim() ? err.message : '新建文件夹失败，请稍后重试。';
+    } finally {
+      historyBusy = false;
+    }
+  }
+
+  async function deleteHistoryFolder(folderId: string) {
+    if (historyBusy) return;
+    historyBusy = true;
+    historyError = '';
+    try {
+      await deleteChatFolder(folderId);
+      await refreshHistoryData();
+    } catch (err) {
+      historyError = err instanceof Error && err.message.trim() ? err.message : '删除文件夹失败，请稍后重试。';
+    } finally {
+      historyBusy = false;
+    }
+  }
+
+  async function assignHistoryFolder(sessionId: string, folderId: string) {
+    if (historyBusy) return;
+    historyBusy = true;
+    historyError = '';
+    try {
+      await assignChatSessionFolder(sessionId, folderId || null);
+      await refreshHistoryData();
+    } catch (err) {
+      historyError = err instanceof Error && err.message.trim() ? err.message : '移动文件夹失败，请稍后重试。';
+    } finally {
+      historyBusy = false;
     }
   }
 
@@ -1871,6 +1951,37 @@
 
 </script>
 
+{#snippet historyRow(item: ChatSession)}
+  <li class="history-row">
+    <button
+      type="button"
+      class="history-item"
+      class:is-current={session?.id === item.id}
+      disabled={sending || withdrawing}
+      onclick={() => void selectHistorySession(item)}
+    >
+      <span class="history-title">{item.title || '未命名对话'}</span>
+      <span class="history-meta">
+        {historyStamp(item.updatedAt)} · {chatClientLabel(item.client)}{session?.id === item.id ? ' · 当前' : ''}
+      </span>
+    </button>
+    <select
+      class="history-folder-select"
+      aria-label="归入文件夹"
+      title="归入文件夹"
+      value={item.folderId ?? ''}
+      disabled={historyBusy}
+      onclick={(event) => event.stopPropagation()}
+      onchange={(event) => void assignHistoryFolder(item.id, (event.currentTarget as HTMLSelectElement).value)}
+    >
+      <option value="">未分类</option>
+      {#each historyFolders as folder (folder.id)}
+        <option value={folder.id}>{folder.name}</option>
+      {/each}
+    </select>
+  </li>
+{/snippet}
+
 <section class="companion" aria-label={displayTitle}>
   <header class="head">
     <div class="head-main">
@@ -1909,7 +2020,7 @@
         class="recall-entry"
         aria-expanded={historyOpen}
         aria-controls="companion-history"
-        title="查看当前范围内的历史对话"
+        title="查看历史对话（按课程、文件夹与使用端分类）"
         onclick={() => void toggleHistory()}
       ><Icon name="timeline" size={11} />历史</button>
       <button
@@ -1936,27 +2047,103 @@
       </div>
       {#if historyLoading}
         <p class="history-empty" role="status">正在读取历史对话…</p>
-      {:else if historyError}
-        <p class="history-empty is-error" role="alert">{historyError}</p>
-      {:else if historySessions.length === 0}
-        <p class="history-empty">当前范围还没有历史对话</p>
       {:else}
-        <ul class="history-list">
-          {#each historySessions as item (item.id)}
-            <li>
-              <button
-                type="button"
-                class="history-item"
-                class:is-current={session?.id === item.id}
-                disabled={sending || withdrawing}
-                onclick={() => void selectHistorySession(item)}
-              >
-                <span class="history-title">{item.title || '未命名对话'}</span>
-                <span class="history-meta">{historyStamp(item.updatedAt)}{session?.id === item.id ? ' · 当前' : ''}</span>
-              </button>
-            </li>
-          {/each}
-        </ul>
+        {#if historyError}
+          <p class="history-empty is-error" role="alert">{historyError}</p>
+        {/if}
+        <div class="history-toolbar">
+          <input
+            class="history-folder-input"
+            bind:value={newFolderName}
+            placeholder="新建文件夹，如 期末复习"
+            aria-label="新建文件夹名称"
+            maxlength="40"
+            onkeydown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                void createHistoryFolder();
+              }
+            }}
+          />
+          <button
+            type="button"
+            class="history-folder-add"
+            disabled={!newFolderName.trim() || historyBusy}
+            onclick={() => void createHistoryFolder()}
+          >新建文件夹</button>
+        </div>
+        {#if historyScoped}
+          {#if historySessions.length === 0}
+            <p class="history-empty">当前范围还没有历史对话</p>
+          {:else}
+            <ul class="history-list">
+              {#each historySessions as item (item.id)}
+                {@render historyRow(item)}
+              {/each}
+            </ul>
+          {/if}
+        {:else if !historyHasGroups && historySessions.length === 0}
+          <p class="history-empty">还没有历史对话</p>
+        {:else}
+          {#if historyGroups.folders.length > 0}
+            <section class="history-group" aria-label="文件夹分类">
+              <h4 class="history-group-title"><Icon name="folder" size={11} />文件夹</h4>
+              {#each historyGroups.folders as group (group.folderId)}
+                <div class="history-subgroup">
+                  <div class="history-subgroup-head">
+                    <span>{group.name}</span>
+                    <button
+                      type="button"
+                      class="history-folder-del"
+                      aria-label={`删除文件夹 ${group.name}`}
+                      title="删除文件夹（其中对话回到自动分类）"
+                      onclick={() => void deleteHistoryFolder(group.folderId)}
+                    ><Icon name="trash" size={11} /></button>
+                  </div>
+                  {#if group.sessions.length === 0}
+                    <p class="history-empty is-compact">暂无对话，可在任意对话右侧选择归入此文件夹</p>
+                  {:else}
+                    <ul class="history-list">
+                      {#each group.sessions as item (item.id)}
+                        {@render historyRow(item)}
+                      {/each}
+                    </ul>
+                  {/if}
+                </div>
+              {/each}
+            </section>
+          {/if}
+          {#if historyGroups.courses.length > 0}
+            <section class="history-group" aria-label="课程分类">
+              <h4 class="history-group-title"><Icon name="library" size={11} />课程</h4>
+              {#each historyGroups.courses as group (group.spaceId)}
+                <div class="history-subgroup">
+                  <div class="history-subgroup-head"><span>{group.title}</span></div>
+                  <ul class="history-list">
+                    {#each group.sessions as item (item.id)}
+                      {@render historyRow(item)}
+                    {/each}
+                  </ul>
+                </div>
+              {/each}
+            </section>
+          {/if}
+          {#if historyGroups.unclassified.length > 0}
+            <section class="history-group" aria-label="未分类会话">
+              <h4 class="history-group-title"><Icon name="timeline" size={11} />未分类</h4>
+              {#each historyGroups.unclassified as group (group.client)}
+                <div class="history-subgroup">
+                  <div class="history-subgroup-head"><span>{group.label}</span></div>
+                  <ul class="history-list">
+                    {#each group.sessions as item (item.id)}
+                      {@render historyRow(item)}
+                    {/each}
+                  </ul>
+                </div>
+              {/each}
+            </section>
+          {/if}
+        {/if}
       {/if}
     </div>
   {/if}
@@ -2532,20 +2719,41 @@
     border: 0; background: var(--paper-2); color: var(--ink-2); font: inherit; font-size: 11px; cursor: pointer; white-space: nowrap; }
   .recall-entry:hover:not(:disabled) { background: var(--green-wash); color: var(--green-800); }
   .recall-entry:disabled { opacity: 0.5; cursor: default; }
-  .history-panel { position: absolute; z-index: 30; top: 42px; right: 0; left: 0; margin: 0 auto; width: min(340px, 94%);
-    max-height: 310px; overflow: auto; padding: 8px; border: 1px solid var(--rule); border-radius: 12px;
+  .history-panel { position: absolute; z-index: 30; top: 42px; right: 0; left: 0; margin: 0 auto; width: min(360px, 94%);
+    max-height: min(440px, 62vh); overflow: auto; padding: 8px; border: 1px solid var(--rule); border-radius: 12px;
     background: var(--card); box-shadow: 0 10px 28px rgba(20, 40, 32, 0.14); }
   .history-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 4px 6px; }
   .history-head strong { font-size: 12.5px; color: var(--ink); }
   .history-empty { margin: 4px 4px 6px; font-size: 12px; line-height: 1.55; color: var(--ink-3); }
   .history-empty.is-error { color: var(--danger, #b42318); }
+  .history-empty.is-compact { margin: 0 6px 4px; font-size: 11px; }
+  .history-toolbar { display: flex; gap: 6px; margin: 2px 2px 8px; }
+  .history-folder-input { flex: 1 1 auto; min-width: 0; padding: 5px 8px; border: 1px solid var(--rule); border-radius: 8px;
+    background: var(--paper); color: var(--ink); font: inherit; font-size: 11.5px; }
+  .history-folder-add { padding: 5px 9px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper-2);
+    color: var(--ink-2); font: inherit; font-size: 11.5px; cursor: pointer; white-space: nowrap; }
+  .history-folder-add:hover:not(:disabled) { background: var(--green-wash); color: var(--green-800); }
+  .history-folder-add:disabled { opacity: 0.5; cursor: default; }
+  .history-group { margin-top: 8px; }
+  .history-group-title { display: flex; align-items: center; gap: 4px; margin: 0 4px 4px; font-size: 11px;
+    font-weight: 700; color: var(--ink-3); letter-spacing: 0.02em; }
+  .history-subgroup { margin-bottom: 6px; }
+  .history-subgroup-head { display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 2px 6px; font-size: 11.5px; font-weight: 600; color: var(--ink-2); }
+  .history-folder-del { display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent;
+    color: var(--ink-3); cursor: pointer; padding: 2px; border-radius: 6px; }
+  .history-folder-del:hover { background: var(--paper-2); color: var(--danger, #b42318); }
   .history-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+  .history-row { display: flex; align-items: stretch; gap: 4px; min-width: 0; }
   .history-item { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 7px 9px;
     border: 1px solid transparent; border-radius: 8px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .history-row .history-item { flex: 1 1 auto; min-width: 0; }
   .history-item:hover:not(:disabled), .history-item.is-current { background: var(--paper-2); border-color: var(--rule); }
   .history-item:disabled { opacity: 0.55; cursor: default; }
   .history-title { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 600; color: var(--ink); }
   .history-meta { font-size: 11px; color: var(--ink-3); }
+  .history-folder-select { flex: 0 0 86px; max-width: 86px; border: 1px solid var(--rule); border-radius: 8px;
+    background: var(--paper); color: var(--ink-3); font: inherit; font-size: 10.5px; padding: 0 4px; }
   .live-turn { display: flex; flex-direction: column; gap: 11px; min-width: 0; }
   .approval-slot { min-width: 0; }
   .status-tag { display: inline-block; margin-top: 4px; padding: 1px 7px; border-radius: 99px; font-size: 11px; line-height: 1.55;

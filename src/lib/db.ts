@@ -12,6 +12,7 @@ import type {
   ArticleSummary,
   BankQuestion,
   BilingualSegment,
+  ChatFolder,
   ChatMessage,
   ChatSession,
   DiagnosticSession,
@@ -137,6 +138,7 @@ class LearningDatabase extends Dexie {
   bilingualTranslations!: Table<BilingualSegment, string>;
   chatSessions!: Table<ChatSession, string>;
   chatMessages!: Table<ChatMessage, string>;
+  chatFolders!: Table<ChatFolder, string>;
   captures!: Table<ReadingCapture, string>;
   flashcards!: Table<Flashcard, string>;
   spaces!: Table<StudySpace, string>;
@@ -268,6 +270,10 @@ class LearningDatabase extends Dexie {
       englishCoachTasks: 'id, sessionId, status, updatedAt',
       englishCoachDrafts: 'id, sessionId, updatedAt',
       englishCoachMessages: 'id, sessionId, createdAt'
+    });
+    this.version(14).stores({
+      chatSessions: 'id, articleId, spaceId, updatedAt, createdAt, folderId, client',
+      chatFolders: 'id, updatedAt'
     });
     this.on('ready', (database) => migrateLegacyReading(database as LearningDatabase), true);
   }

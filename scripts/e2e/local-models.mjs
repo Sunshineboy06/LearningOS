@@ -11,9 +11,9 @@ import { startService } from '../../server/index.mjs';
 const pack = process.argv[2];
 // --quality seeds a course and runs just the 10-minute case. --sample limits audio to one window.
 const quality=process.argv.includes('--quality');
-const durations=process.argv.includes('--sample') ? [0.5] : quality || pack==='asr-small' ? [10] : [10,45];
-if (!['embedding','asr-base','asr-small'].includes(pack) || process.argv[3]!=='--install') {
-  throw Error('请明确指定 embedding、asr-base 或 asr-small 并提供 --install 以下载到临时目录');
+const durations=process.argv.includes('--sample') ? [0.5] : quality ? [10] : [10,45];
+if (!['embedding','asr-sensevoice'].includes(pack) || process.argv[3]!=='--install') {
+  throw Error('请明确指定 embedding 或 asr-sensevoice 并提供 --install 以下载到临时目录');
 }
 const dir=mkdtempSync(join(tmpdir(),'lo-v3-bench-'));
 const app=join(dir,'app'),data=join(dir,'data');
@@ -49,7 +49,7 @@ Object.assign(window,{local,db,globalSearch,retrieveCompanionEvidence});`);
   console.log('安装',install);
   if (install.status?.state!=='installed' || !install.events) throw Error('测试包安装失败');
   console.log(await p.js('local.listLocalModels()'));
-  if (pack==='asr-base' || pack==='asr-small') {
+  if (pack==='asr-sensevoice') {
     execFileSync('powershell.exe',['-NoProfile','-Command',`
       Add-Type -AssemblyName System.Speech
       $s=New-Object System.Speech.Synthesis.SpeechSynthesizer

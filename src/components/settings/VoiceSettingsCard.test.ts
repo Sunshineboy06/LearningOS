@@ -37,8 +37,7 @@ vi.mock('../../lib', () => api);
 const NATURAL_SIZE = 93_931_490;
 const modelIds: Record<string, string> = {
   embedding: 'Xenova/multilingual-e5-small',
-  'asr-base': 'Xenova/whisper-base',
-  'asr-small': 'Xenova/whisper-small',
+  'asr-sensevoice': 'csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17',
   'pronunciation-en': 'learningos-release/pronunciation-en-v1',
   'tts-std-female': 'learningos-release/tts-en-ljspeech-medium-v1',
   'tts-std-male': 'learningos-release/tts-en-joe-medium-v1',
@@ -46,8 +45,7 @@ const modelIds: Record<string, string> = {
 };
 const packSizes: Record<string, number> = {
   embedding: 118e6,
-  'asr-base': 80e6,
-  'asr-small': 250e6,
+  'asr-sensevoice': 239_549_735,
   'pronunciation-en': 76e6,
   'tts-std-female': 63.5e6,
   'tts-std-male': 63.2e6,

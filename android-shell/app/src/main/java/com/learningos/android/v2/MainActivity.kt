@@ -1,0 +1,217 @@
+package com.learningos.android.v2
+
+import android.annotation.SuppressLint
+import android.content.res.Configuration
+import android.graphics.Color
+import android.os.*
+import android.view.View
+import android.webkit.*
+import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.core.view.*
+import androidx.core.graphics.toColorInt
+import org.json.JSONObject
+import java.io.File
+import java.util.Base64
+
+internal class StatusBarMode(private val applyVisibility: (Boolean) -> Unit) {
+    var enabled = true
+        private set
+
+    fun set(immersive: Boolean = true) {
+        enabled = immersive
+        applyVisibility(enabled)
+    }
+
+    fun focusChanged(hasFocus: Boolean) {
+        if (hasFocus) applyVisibility(enabled)
+    }
+}
+
+class MainActivity : ComponentActivity() {
+    private val statusMode = StatusBarMode { enabled ->
+        WindowCompat.getInsetsController(window, container).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (enabled) hide(WindowInsetsCompat.Type.statusBars())
+            else show(WindowInsetsCompat.Type.statusBars())
+        }
+        ViewCompat.requestApplyInsets(container)
+    }
+    internal val camera = BoardCameraHelper(this)
+    internal val permission = RecordingPermission(this)
+    internal val imports = SharedImports(this)
+    private val main = Handler(Looper.getMainLooper())
+    private lateinit var container: FrameLayout
+    private lateinit var strip: View
+    private lateinit var updater: HotUpdater
+    private var web: WebView? = null
+    private var bridge: NativeBridge? = null
+    private var fetch: CompanionFetch? = null
+    @Volatile internal var safeArea = JSONObject()
+    private val watchdog = Runnable { if (updater.trial != null) restart(false) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        container = FrameLayout(this)
+        strip = View(this)
+        setContentView(container)
+        val light = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK != Configuration.UI_MODE_NIGHT_YES
+        statusBar(light, "")
+        immersive(savedInstanceState?.getBoolean(IMMERSIVE, true) ?: true)
+        ViewCompat.setOnApplyWindowInsetsListener(container) { _, insets ->
+            // A transient swipe must not move the page. Keep cutout and navigation insets.
+            val types = if (statusMode.enabled) WindowInsetsCompat.Type.navigationBars() or
+                WindowInsetsCompat.Type.captionBar() else WindowInsetsCompat.Type.systemBars()
+            val bars = insets.getInsets(types or WindowInsetsCompat.Type.displayCutout())
+            val density = resources.displayMetrics.density.toDouble()
+            safeArea = JSONObject().put("top", bars.top / density).put("bottom", bars.bottom / density)
+                .put("left", bars.left / density).put("right", bars.right / density)
+            strip.layoutParams = FrameLayout.LayoutParams(-1, bars.top)
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            container.setPadding(0, 0, 0, (ime - bars.bottom).coerceAtLeast(0))
+            injectInsets()
+            insets
+        }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val view = web ?: return finish()
+                view.evaluateJavascript("Boolean(window.__LO_ANDROID_BACK__ && window.__LO_ANDROID_BACK__())") {
+                    if (web === view && it != "true") {
+                        if (view.canGoBack()) view.goBack() else moveTaskToBack(true)
+                    }
+                }
+            }
+        })
+        if (tunnel == null) tunnel = EasytierManager(applicationContext)
+        updater = HotUpdater(File(filesDir, "bundles"), BuildConfig.VERSION_CODE,
+            Base64.getDecoder().decode(BuildConfig.OTA_KEY), BuildConfig.DEBUG && BuildConfig.ALLOW_UNSIGNED) { path ->
+                runCatching { assets.open("www/$path") }.getOrNull()
+            }
+        restart(false)
+        if (savedInstanceState == null && intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0)
+            imports.accept(intent)
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        imports.accept(intent)
+    }
+
+    internal fun immersive(enabled: Boolean) = statusMode.set(enabled)
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        statusMode.focusChanged(hasFocus)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean(IMMERSIVE, statusMode.enabled)
+        super.onSaveInstanceState(outState)
+    }
+
+    internal fun statusBar(darkIcons: Boolean, color: String) {
+        WindowCompat.getInsetsController(window, container).apply {
+            isAppearanceLightStatusBars = darkIcons
+            isAppearanceLightNavigationBars = darkIcons
+        }
+        strip.setBackgroundColor(runCatching { color.toColorInt() }.getOrDefault(Color.TRANSPARENT))
+    }
+    internal fun current(source: NativeBridge) = bridge === source && !isDestroyed && !isFinishing
+    internal fun evaluate(script: String) { web?.evaluateJavascript(script, null) }
+    private fun injectInsets() = evaluate("Object.entries($safeArea).forEach(([k,v])=>document.documentElement.style.setProperty('--m-safe-'+k,v+'px'))")
+
+    internal fun ready() {
+        imports.page(true)
+        if (updater.trial == null) return
+        main.removeCallbacks(watchdog)
+        if (!runCatching { updater.readyAt(SystemClock.uptimeMillis()) }.getOrDefault(false)) restart(false)
+    }
+
+    private fun detach() {
+        main.removeCallbacks(watchdog)
+        permission.cancel()
+        imports.page(false)
+        bridge = null
+        fetch?.close()
+        fetch = null
+        val old = web
+        web = null
+        container.removeAllViews()
+        old?.destroy()
+    }
+    internal fun restart(builtin: Boolean) {
+        detach()
+        NativeBridge.io.execute {
+            val slot = runCatching {
+                if (builtin) updater.reset() else updater.failTrial()
+                updater.boot()
+            }.getOrDefault("builtin")
+            main.post { if (!isDestroyed && !isFinishing) show(slot) }
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun show(slot: String) {
+        val view = WebView(this)
+        web = view
+        val loader = BundleAssetLoader(this, slot)
+        val requests = CompanionFetch(cacheDir)
+        fetch = requests
+        val api = NativeBridge(this, slot, updater, tunnel!!)
+        bridge = api
+        view.setBackgroundColor(getColor(R.color.sky))
+        view.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            cacheMode = WebSettings.LOAD_NO_CACHE
+        }
+        view.addJavascriptInterface(api, "__LO_ANDROID__")
+        view.addJavascriptInterface(requests, "__LO_LAN__")
+        view.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) =
+                !r.isForMainFrame || r.url.scheme != "https" || r.url.authority != HOST || r.url.path !in setOf("/", "/index.html")
+
+            override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
+                val uri = r.url
+                if (uri.scheme != "https") return denied()
+                if (uri.authority != HOST) return if (r.isForMainFrame) denied() else null
+                if (uri.path?.startsWith("/__companion/") == true)
+                    return if (r.isForMainFrame) denied() else requests.take(uri.lastPathSegment.orEmpty())
+                if (r.isForMainFrame && uri.path !in setOf("/", "/index.html")) return denied()
+                return loader.load(uri)
+            }
+            override fun onPageFinished(v: WebView, url: String) { if (v === web) injectInsets() }
+            override fun onRenderProcessGone(v: WebView, detail: RenderProcessGoneDetail): Boolean {
+                if (v === web) {
+                    if (slot == "builtin") {
+                        detach()
+                        finish()
+                    } else restart(updater.trial == null)
+                }
+                return true
+            }
+        }
+        container.addView(view, -1, -1)
+        container.addView(strip, strip.layoutParams ?: FrameLayout.LayoutParams(-1, 0))
+        ViewCompat.requestApplyInsets(container)
+        if (updater.trial != null) {
+            main.postAtTime(watchdog, updater.arm(SystemClock.uptimeMillis()))
+        }
+        view.loadUrl("$ORIGIN/")
+    }
+
+    override fun onDestroy() {
+        detach()
+        imports.close()
+        super.onDestroy()
+    }
+    private companion object {
+        const val IMMERSIVE = "immersive"
+        var tunnel: EasytierManager? = null
+    }
+}

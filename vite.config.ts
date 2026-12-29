@@ -308,6 +308,7 @@ function localGatewayProxy(): Record<string, ProxyOptions> {
   } };
 }
 const devProxy = { ...localGatewayProxy(), ...localDataProxy(), ...(accountProxy ?? {}) };
+const tauriDevHost = process.env.TAURI_DEV_HOST;
 // Relative base so the static build works from any sub-path or a plain folder.
 export default defineConfig({
   base: './',
@@ -315,7 +316,12 @@ export default defineConfig({
   // Component tests mount Svelte in happy-dom, so resolve Svelte's client build instead of its server build.
   resolve: process.env.VITEST ? { conditions: ['browser'] } : undefined,
   // Cargo rewrites src-tauri/target constantly; watching it crashes Vite on locked Windows DLLs.
-  server: { proxy: devProxy, watch: { ignored: ['**/src-tauri/**'] } },
+  server: {
+    host: tauriDevHost || false,
+    hmr: tauriDevHost ? { protocol: 'ws', host: tauriDevHost, port: 5474 } : undefined,
+    proxy: devProxy,
+    watch: { ignored: ['**/src-tauri/**', '**/android-shell/**', '**/dist-android/**'] }
+  },
   preview: { proxy: devProxy },
   build: {
     target: 'es2022',

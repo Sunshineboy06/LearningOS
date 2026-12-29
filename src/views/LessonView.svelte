@@ -565,7 +565,7 @@
 
   async function refreshAsr() {
     try {
-      asrReady = (await listLocalModels()).some((m) => m.pack !== 'embedding' && m.state === 'installed');
+      asrReady = (await listLocalModels()).some((m) => m.pack === 'asr-sensevoice' && m.state === 'installed');
     } catch {
       asrReady = false;
     }

@@ -369,7 +369,7 @@ describe('translation input and cache', () => {
     }
 
     await db.open();
-    expect(db.backendDB().version).toBe(130);
+    expect(db.backendDB().version).toBe(140);
     for (const [name, record] of Object.entries(fixtures)) {
       const expected = name === 'words' ? { ...record, lastMarkedAt:15, updatedAt: fixtures.words.savedAt } : record;
       if (name === 'metadata') expect(await db.metadata.get(fixtures.metadata.key)).toEqual(expected);

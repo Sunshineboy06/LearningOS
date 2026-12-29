@@ -18,7 +18,7 @@ export interface CoverLine {
   heading: boolean;
 }
 
-const FILE_KINDS = new Set(['pdf', 'docx', 'pptx', 'xlsx', 'csv', 'markdown']);
+const FILE_KINDS = new Set(['pdf', 'image', 'docx', 'pptx', 'xlsx', 'csv', 'markdown']);
 
 /** True when the material came from an imported file rather than a web page / pasted text. */
 export function isFileMaterial(article: ArticleSummary): boolean {
@@ -91,6 +91,20 @@ export async function loadFirstPagePreview(
 }
 
 const pdfCoverCache = new Map<string, Promise<string | null>>();
+const imageCoverCache = new Map<string, Promise<string | null>>();
+
+export function getImageCoverUrl(articleId: string): Promise<string | null> {
+  const existing = imageCoverCache.get(articleId);
+  if (existing) return existing;
+  const pending = (async () => {
+    const blob = await getArticleBlob(articleId);
+    if (!blob) return null;
+    const type = blob.mimeType || 'image/jpeg';
+    return URL.createObjectURL(new Blob([blob.data], { type }));
+  })().catch(() => null);
+  imageCoverCache.set(articleId, pending);
+  return pending;
+}
 
 export function getPdfCoverUrl(articleId: string): Promise<string | null> {
   const existing = pdfCoverCache.get(articleId);

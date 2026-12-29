@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { inside, requireValid } from './files.mjs';
 import { notePath, scanNotes } from './knowledge.mjs';
+import { isExcludedAndroidArticle, isSyncableMetadataKey, mergeReadingCountRecords, mergeWordRecords } from './companion.mjs';
 
 const primary = new Map(Object.entries({
   metadata:'key', words:'word', readingDays:'date', deviceReadingDays:['date','deviceId'],
@@ -32,6 +33,16 @@ CREATE TABLE IF NOT EXISTS removals(tbl TEXT,id TEXT,updated_at INTEGER,changed_
 CREATE INDEX IF NOT EXISTS removed ON removals(tbl,updated_at);
 CREATE TABLE IF NOT EXISTS blobs(sha256 TEXT PRIMARY KEY,kind TEXT,mime TEXT,size INTEGER,path TEXT,
   ref_count INTEGER,created_at INTEGER,unused_at INTEGER);
+CREATE TABLE IF NOT EXISTS paired_devices(
+  device_id TEXT PRIMARY KEY,
+  device_name TEXT NOT NULL,
+  platform TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  scopes TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  last_seen_at INTEGER NOT NULL,
+  revoked_at INTEGER
+);
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY,value TEXT);
 INSERT OR IGNORE INTO meta VALUES ('schema','1');
 `;
@@ -107,35 +118,93 @@ export class Store {
       unused_at=CASE WHEN ref_count+?=0 THEN ? ELSE NULL END WHERE sha256=?`).run(delta,delta,Date.now(),ref.$blob);
     requireValid(result.changes,'请先上传附件',409,'MISSING_BLOB');
   }
+  upsertPairedDevice({ deviceId, deviceName, platform, tokenHash, scopes, now = Date.now() }) {
+    this.db.prepare(`INSERT INTO paired_devices(device_id, device_name, platform, token_hash, scopes, created_at, last_seen_at, revoked_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, NULL)
+      ON CONFLICT(device_id) DO UPDATE SET
+        device_name=excluded.device_name,
+        platform=excluded.platform,
+        token_hash=excluded.token_hash,
+        scopes=excluded.scopes,
+        last_seen_at=excluded.last_seen_at,
+        revoked_at=NULL`)
+      .run(deviceId, deviceName, platform, tokenHash, JSON.stringify(scopes), now, now);
+  }
+  findPairedDeviceByHash(tokenHash) {
+    const row = this.db.prepare('SELECT * FROM paired_devices WHERE token_hash=?').get(tokenHash);
+    if (!row) return null;
+    return {
+      deviceId: row.device_id,
+      deviceName: row.device_name,
+      platform: row.platform,
+      scopes: JSON.parse(row.scopes),
+      createdAt: row.created_at,
+      lastSeenAt: row.last_seen_at,
+      revokedAt: row.revoked_at
+    };
+  }
+  touchPairedDevice(deviceId) {
+    this.db.prepare('UPDATE paired_devices SET last_seen_at=? WHERE device_id=?').run(Date.now(), deviceId);
+  }
+  listPairedDevices() {
+    return this.db.prepare('SELECT device_id, device_name, platform, scopes, created_at, last_seen_at, revoked_at FROM paired_devices ORDER BY created_at DESC').all()
+      .map(row => ({
+        deviceId: row.device_id,
+        deviceName: row.device_name,
+        platform: row.platform,
+        scopes: JSON.parse(row.scopes),
+        createdAt: row.created_at,
+        lastSeenAt: row.last_seen_at,
+        revokedAt: row.revoked_at
+      }));
+  }
+  revokePairedDevice(deviceId) {
+    const res = this.db.prepare('UPDATE paired_devices SET revoked_at=? WHERE device_id=? AND revoked_at IS NULL').run(Date.now(), deviceId);
+    return res.changes > 0;
+  }
   write(tbl,id,row,time) {
     const prev = this.db.prepare('SELECT * FROM records WHERE tbl=? AND id=?').get(tbl,id);
     const last = prev ?? this.db.prepare('SELECT changed_at FROM removals WHERE tbl=? AND id=?').get(tbl,id);
     requireValid(Number.isSafeInteger(time) && time >= 0,'更新时间无效');
-    const json = row && JSON.stringify(row);
-    if (last && (time < last.changed_at || (time === last.changed_at && !prev && row))) return false;
-    if (prev && json === prev.json && time === prev.changed_at) return false;
-    if (tbl === 'objects' && row) requireValid(row.blob?.$blob === row.sha256,'附件引用无效');
-    if (tbl === 'materialBlobs' && row) requireValid(row.data?.$blob,'附件引用无效');
-    if (row && tbl === 'knowledgeNotes' && row.layer !== 'raw' && row.deletedAt == null) {
-      requireValid(Number.isFinite(new Date(row.createdAt ?? 0).getTime()) &&
-        Number.isFinite(new Date(row.updatedAt ?? 0).getTime()) && (!row.links || Array.isArray(row.links)),
+    let nextRow = row;
+    let effectiveTime = time;
+    let merged = false;
+    if (tbl === 'words' && prev && nextRow) {
+      const prevRow = JSON.parse(prev.json);
+      nextRow = mergeWordRecords(prevRow, nextRow);
+      effectiveTime = Math.max(time, prev.changed_at);
+      merged = true;
+    } else if ((tbl === 'readingDays' || tbl === 'readingRecords') && prev && nextRow) {
+      const prevRow = JSON.parse(prev.json);
+      nextRow = mergeReadingCountRecords(prevRow, nextRow);
+      effectiveTime = Math.max(time, prev.changed_at);
+      merged = true;
+    }
+    const json = nextRow && JSON.stringify(nextRow);
+    if (last && !merged && (effectiveTime < last.changed_at || (effectiveTime === last.changed_at && !prev && nextRow))) return false;
+    if (prev && json === prev.json && effectiveTime === prev.changed_at) return false;
+    if (tbl === 'objects' && nextRow) requireValid(nextRow.blob?.$blob === nextRow.sha256,'附件引用无效');
+    if (tbl === 'materialBlobs' && nextRow) requireValid(nextRow.data?.$blob,'附件引用无效');
+    if (nextRow && tbl === 'knowledgeNotes' && nextRow.layer !== 'raw' && nextRow.deletedAt == null) {
+      requireValid(Number.isFinite(new Date(nextRow.createdAt ?? 0).getTime()) &&
+        Number.isFinite(new Date(nextRow.updatedAt ?? 0).getTime()) && (!nextRow.links || Array.isArray(nextRow.links)),
         '笔记时间或链接格式无效');
-      notePath(this.root,row);
+      notePath(this.root,nextRow);
       requireValid(!this.db.prepare(`SELECT 1 FROM records WHERE tbl=? AND id<>? AND
-        lower(json_extract(json,'$.path'))=lower(?)`).get(tbl,id,row.path),'笔记路径已占用',409,'PATH_CONFLICT');
+        lower(json_extract(json,'$.path'))=lower(?)`).get(tbl,id,nextRow.path),'笔记路径已占用',409,'PATH_CONFLICT');
     }
     const revision = Math.max(Date.now(),Number(this.meta('revision') ?? 0)+1);
     this.setMeta('revision',revision);
     if (prev) this.reference(tbl,JSON.parse(prev.json),-1);
-    this.reference(tbl,row,1);
-    if (row) {
+    this.reference(tbl,nextRow,1);
+    if (nextRow) {
       this.db.prepare('DELETE FROM removals WHERE tbl=? AND id=?').run(tbl,id);
-      this.db.prepare('INSERT OR REPLACE INTO records VALUES (?,?,?,?,?,?)').run(tbl,id,json,revision,row.deletedAt ?? null,time);
+      this.db.prepare('INSERT OR REPLACE INTO records VALUES (?,?,?,?,?,?)').run(tbl,id,json,revision,nextRow.deletedAt ?? null,effectiveTime);
     } else {
       this.db.prepare('DELETE FROM records WHERE tbl=? AND id=?').run(tbl,id);
-      this.db.prepare('INSERT OR REPLACE INTO removals VALUES (?,?,?,?)').run(tbl,id,revision,time);
+      this.db.prepare('INSERT OR REPLACE INTO removals VALUES (?,?,?,?)').run(tbl,id,revision,effectiveTime);
     }
-    this.index(tbl,id,row);
+    this.index(tbl,id,nextRow);
     return true;
   }
   upsert(tbl,rows,mirror = true) {
@@ -155,12 +224,30 @@ export class Store {
     if (mirror && tbl === 'knowledgeNotes') scanNotes(this,true);
     return { written };
   }
-  page(tbl,since,limit) {
+  page(tbl,since,limit,{ scope } = {}) {
     const data = this.db.prepare(`SELECT id,json,updated_at,changed_at FROM records WHERE tbl=? AND updated_at>?
       UNION ALL SELECT id,NULL,updated_at,changed_at FROM removals WHERE tbl=? AND updated_at>?
       ORDER BY updated_at LIMIT ?`).all(tbl,since,tbl,since,limit+1);
-    const rows = data.slice(0,limit).map(r => ({ id:r.id, updatedAt:r.updated_at, changedAt:r.changed_at,
-      ...(r.json === null ? { removed:true } : { record:JSON.parse(r.json) }) }));
-    return { rows, cursor:rows.at(-1)?.updatedAt ?? since, more:data.length > limit };
+    const slice = data.slice(0,limit);
+    const cursor = slice.at(-1)?.updated_at ?? since;
+    const rows = [];
+    for (const r of slice) {
+      if (r.json === null) {
+        if (scope === 'android' && tbl === 'metadata' && !isSyncableMetadataKey(r.id)) {
+          continue;
+        }
+        rows.push({ id:r.id, updatedAt:r.updated_at, changedAt:r.changed_at, removed:true });
+        continue;
+      }
+      if (scope === 'android' && tbl === 'metadata' && !isSyncableMetadataKey(r.id)) {
+        continue;
+      }
+      const record = JSON.parse(r.json);
+      if (scope === 'android' && (tbl === 'articles' || tbl === 'articleSummaries') && isExcludedAndroidArticle(record)) {
+        continue;
+      }
+      rows.push({ id:r.id, updatedAt:r.updated_at, changedAt:r.changed_at, record });
+    }
+    return { rows, cursor, more:data.length > limit };
   }
 }

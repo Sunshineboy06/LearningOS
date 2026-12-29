@@ -12,6 +12,7 @@
   import type { BookshelfClient } from '../components/reading/bookshelfClient';
   import StudyBrowserPanel from '../components/study-browser/StudyBrowserPanel.svelte';
   import { openBookBrowser, openReadingBrowser } from '../lib';
+  import { isAndroidShellActive } from '../android/platform';
 
   export type ReadingHomeTab = 'daily' | 'shelf' | 'discover' | 'import';
 
@@ -50,11 +51,17 @@
     bookshelfClient
   }: Props = $props();
 
-  const TABS: { id: Exclude<ReadingHomeTab, 'import'>; label: string; icon: IconName }[] = [
-    { id: 'shelf', label: '书架', icon: 'library' },
-    { id: 'daily', label: '今日推送', icon: 'sparkles' },
-    { id: 'discover', label: '发现', icon: 'compass' }
-  ];
+  const isAndroidUi = isAndroidShellActive();
+  const TABS: { id: Exclude<ReadingHomeTab, 'import'>; label: string; icon: IconName }[] = isAndroidUi
+    ? [
+        { id: 'shelf', label: '书架', icon: 'library' },
+        { id: 'daily', label: '今日推送', icon: 'sparkles' }
+      ]
+    : [
+        { id: 'shelf', label: '书架', icon: 'library' },
+        { id: 'daily', label: '今日推送', icon: 'sparkles' },
+        { id: 'discover', label: '发现', icon: 'compass' }
+      ];
 
   function normalizeTab(value: string | null | undefined): ReadingHomeTab | null {
     return value === 'daily' || value === 'shelf' || value === 'discover' || value === 'import'
@@ -305,13 +312,23 @@
   <header class="rh-head" data-tour="reading-head">
     <div class="rh-head-copy">
       <h1 class="page-title">阅读</h1>
-      <p class="rh-sub">在书架整理课程、英语和个人资料，或用学习浏览器发现新内容。</p>
+      <p class="rh-sub">
+        {isAndroidUi
+          ? '在书架整理课程、英语和个人资料，或从电脑按需勾选同步 PDF 与课件。'
+          : '在书架整理课程、英语和个人资料，或用学习浏览器发现新内容。'}
+      </p>
     </div>
     <div class="rh-head-actions">
       <Guide id={browserDialogOpen ? 'readingBrowserDialog' : activeSubviewTour} />
-      <button type="button" class="btn btn-sm rh-browser-btn" data-tour="reading-browser" onclick={openBrowserDialog}>
-        <Icon name="compass" size={14} />学习浏览器
-      </button>
+      {#if isAndroidUi}
+        <a class="btn btn-sm" href="#/settings?tab=backup">
+          <Icon name="sync" size={14} />从电脑同步
+        </a>
+      {:else}
+        <button type="button" class="btn btn-sm rh-browser-btn" data-tour="reading-browser" onclick={openBrowserDialog}>
+          <Icon name="compass" size={14} />学习浏览器
+        </button>
+      {/if}
       <a class="btn btn-sm" href="#/reading?tab=shelf&folder=english" onclick={goEnglishFolder}>英语资料</a>
       <button
         type="button"

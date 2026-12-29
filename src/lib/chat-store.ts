@@ -14,6 +14,7 @@ import { decideVisualPolicy, diagramHistoryFromAssistant } from './visual-policy
 import { chatChanged, inquiriesChanged, timelineChanged } from './events';
 import { createFlashcard } from './flashcards';
 import { isMemoryEnabled, selectPromptMemories } from './memory';
+import { detectChatClient } from './chat-history';
 import {
   AiError,
   type AgentTurnMetrics,
@@ -22,6 +23,7 @@ import {
   type AiSettings,
   type ChatAttachment,
   type ChatCitation,
+  type ChatClient,
   type ChatContextSnapshot,
   type ChatExploration,
   type ChatMessage,
@@ -48,6 +50,9 @@ export interface CreateChatSessionInput {
   sourceMode?: ChatSourceMode;
   origin?: ChatOrigin;
   originContext?: ChatContextSnapshot;
+  /** Usage end that started the conversation; defaults to runtime detection. */
+  client?: ChatClient;
+  folderId?: string;
 }
 
 export interface ListChatSessionsFilter {
@@ -143,6 +148,8 @@ export async function createChatSession(input: CreateChatSessionInput = {}): Pro
     ...(input.examPlanId ? { examPlanId: input.examPlanId } : {}),
     ...(input.articleId ? { articleId: input.articleId } : {}),
     ...(spaceId ? { spaceId } : {}),
+    ...(input.folderId ? { folderId: input.folderId } : {}),
+    client: input.client ?? detectChatClient(),
     title: title || DEFAULT_SESSION_TITLE,
     sourceMode: input.sourceMode ?? (input.articleId ? 'material_assisted' : 'chat'),
     createdAt: now,
@@ -303,6 +310,63 @@ export async function listChatMessages(sessionId: string): Promise<ChatMessage[]
     .where('[sessionId+createdAt]')
     .between([sessionId, Number.MIN_SAFE_INTEGER], [sessionId, Number.MAX_SAFE_INTEGER])
     .toArray();
+}
+
+export interface SaveChatTurnInput {
+  sessionId: string;
+  userContent: string;
+  assistantContent: string;
+  turnId?: string;
+  sourceMode?: ChatSourceMode;
+  thinkingMode?: ThinkingMode;
+}
+
+/**
+ * Persists a completed simple Q&A turn without running the desktop Ice/study pipeline.
+ * Used by the mobile runtime so mobile conversations sync into desktop history.
+ */
+export async function saveChatTurn(input: SaveChatTurnInput): Promise<void> {
+  const session = await db.chatSessions.get(input.sessionId);
+  if (!session) return;
+  const userContent = input.userContent.trim();
+  const assistantContent = input.assistantContent.trim();
+  if (!userContent || !assistantContent) return;
+  const history = await listChatMessages(session.id);
+  const lastAt = history.reduce((latest, message) => Math.max(latest, message.createdAt), 0);
+  const userAt = Math.max(Date.now(), lastAt + 1);
+  const assistantAt = userAt + 1;
+  const turnId = input.turnId ?? crypto.randomUUID();
+  const sourceMode = input.sourceMode ?? session.sourceMode ?? 'chat';
+  const thinkingMode = input.thinkingMode ?? 'deep';
+  const userMessage: ChatMessage = {
+    id: crypto.randomUUID(),
+    sessionId: session.id,
+    role: 'user',
+    turnId,
+    content: userContent,
+    sourceMode,
+    thinkingMode,
+    createdAt: userAt
+  };
+  const assistantMessage: ChatMessage = {
+    id: crypto.randomUUID(),
+    sessionId: session.id,
+    role: 'assistant',
+    turnId,
+    status: 'complete',
+    content: assistantContent,
+    sourceMode,
+    thinkingMode,
+    createdAt: assistantAt
+  };
+  const title = history.length === 0 && (!session.title || session.title === DEFAULT_SESSION_TITLE)
+    ? userContent.slice(0, 32)
+    : session.title;
+  await db.transaction('rw', [db.chatSessions, db.chatMessages], async () => {
+    await db.chatMessages.bulkAdd([userMessage, assistantMessage]);
+    await db.chatSessions.update(session.id, { title, updatedAt: assistantAt });
+  });
+  chatChanged.emit();
 }
 
 export interface WithdrawChatMessageResult {
@@ -1477,6 +1541,7 @@ async function runChatTurn(
       id: params.sessionId,
       ...(articleId ? { articleId } : {}),
       ...(spaceId ? { spaceId } : {}),
+      client: detectChatClient(),
       title: content.slice(0, 32),
       sourceMode: params.sourceMode,
       createdAt: now,

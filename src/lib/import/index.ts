@@ -321,6 +321,26 @@ function prepared(article: NewArticle, assets?: import('../articles').CreateArti
   return { article, assets };
 }
 
+const IMAGE_MIME_BY_EXT: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  bmp: 'image/bmp',
+  avif: 'image/avif',
+  heic: 'image/heic',
+  heif: 'image/heif'
+};
+
+function resolveImageMime(extension: string | undefined, fileType: string): string | null {
+  const byExt = extension ? IMAGE_MIME_BY_EXT[extension] : undefined;
+  if (byExt) return byExt;
+  const cleanType = fileType.split(';')[0].trim().toLowerCase();
+  if (cleanType.startsWith('image/')) return cleanType;
+  return null;
+}
+
 export async function parseFile(file: File, opts?: ImportOptions) {
   if (file.size > MAX_IMPORT_BYTES) {
     throw new ImportError('too-large', `文件超过 ${MAX_IMPORT_LABEL}，请压缩或拆分后再导入`);
@@ -329,6 +349,40 @@ export async function parseFile(file: File, opts?: ImportOptions) {
   const extension = cleanedFileName.match(/\.([^.]+)$/)?.[1].toLowerCase();
   const rawBaseTitle = extension ? cleanedFileName.slice(0, -(extension.length + 1)) : cleanedFileName;
   const baseTitle = cleanImportedTitle([rawBaseTitle], rawBaseTitle);
+
+  const imageMime = resolveImageMime(extension, file.type ?? '');
+  if (imageMime) {
+    let bytes: ArrayBuffer;
+    try {
+      bytes = await file.arrayBuffer();
+    } catch {
+      throw new ImportError('parse', '无法读取图片文件，请重新选择后再试');
+    }
+    if (bytes.byteLength === 0) {
+      throw new ImportError('empty', '图片文件为空');
+    }
+    const title = cleanImportedTitle([baseTitle, cleanedFileName], '未命名图片');
+    return prepared(
+      {
+        title,
+        kind: 'image',
+        source: cleanedFileName,
+        blocks: [{ type: 'p', text: `图片资料：${cleanedFileName}` }],
+        studyStatus: 'not_started',
+        hasBlob: true,
+        ...(opts?.spaceId ? { spaceId: opts.spaceId } : {}),
+        ...(opts?.sourceType ? { sourceType: opts.sourceType } : {})
+      },
+      {
+        blob: {
+          data: bytes,
+          mimeType: imageMime,
+          fileName: cleanedFileName,
+          size: bytes.byteLength
+        }
+      }
+    );
+  }
 
   if (extension === 'pdf') {
     const { extractPdfWithAssets } = await import('./pdf');
@@ -389,7 +443,7 @@ export async function parseFile(file: File, opts?: ImportOptions) {
   }
 
   if (extension !== 'txt' && extension !== 'md' && extension !== 'html' && extension !== 'htm') {
-    throw new ImportError('unsupported', '请导入 PDF、PPT、PPTX、DOCX、XLSX、CSV、TXT、MD 或 HTML 文件');
+    throw new ImportError('unsupported', '请导入 PDF、图片（JPG/PNG/WebP 等）、PPT、PPTX、DOCX、XLSX、CSV、TXT、MD 或 HTML 文件');
   }
 
   const text = await readTextFile(file);

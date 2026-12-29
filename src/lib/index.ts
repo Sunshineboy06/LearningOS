@@ -793,6 +793,7 @@ export {
   listChatMessages,
   withdrawChatMessage,
   retrieveMaterialCitations,
+  saveChatTurn,
   sendChatMessageStream,
   chatMessageToFlashcard,
   onChatChanged
@@ -802,9 +803,35 @@ export type {
   CreateChatSubSessionInput,
   ListChatSessionsFilter,
   SendChatMessageStreamParams,
+  SaveChatTurnInput,
   ChatMessageToFlashcardOptions,
   WithdrawChatMessageResult
 } from './chat';
+
+// Chat history classification (courses, folders, usage-end fallback).
+export {
+  detectChatClient,
+  normalizeChatClient,
+  chatClientLabel,
+  listChatFolders,
+  createChatFolder,
+  renameChatFolder,
+  deleteChatFolder,
+  assignChatSessionFolder,
+  groupChatHistory,
+  describeChatSessionGroup
+} from './chat-history';
+export type { GroupChatHistoryOptions } from './chat-history';
+
+// Companion desktop delegation (mobile tasks executed on desktop).
+export {
+  listPendingCompanionTasks,
+  claimCompanionTask,
+  updateCompanionTask,
+  runCompanionTask,
+  startCompanionTaskRunner
+} from './companion-tasks';
+export type { CompanionTaskRunnerOptions, CompanionTaskRunDeps } from './companion-tasks';
 
 // Study spaces (R8).
 export {
@@ -1411,3 +1438,50 @@ export {
 } from './reading-folders';
 export type { CustomShelfFolder, ShelfFolderState, ShelfArticleCategory } from './reading-folders';
 export type { ListIceTasksOptions } from './ice/tasks';
+export {
+  ANDROID_REALTIME_RW_TABLES,
+  ANDROID_REALTIME_RO_TABLES,
+  ANDROID_MANUAL_HEAVY_TABLES,
+  ANDROID_LOCAL_ONLY_TABLES,
+  ANDROID_SYNC_POLICY,
+  getCompanionServerStatus,
+  toggleCompanionServer,
+  toggleCompanionP2p,
+  startCompanionPairing,
+  listCompanionPairRequests,
+  approveCompanionPairRequest,
+  rejectCompanionPairRequest,
+  revokeCompanionDevice,
+  getCompanionConfig,
+  clearCompanionConfig,
+  updateCompanionPrefs,
+  onCompanionChanged,
+  parseCompanionPairInput,
+  probeCompanionEndpoints,
+  refreshCompanionConnection,
+  switchCompanionEndpoint,
+  pairWithCompanion,
+  requestCompanionPairing,
+  pollCompanionPairRequest,
+  pairWithCompanionApproval,
+  syncWithCompanionNow,
+  syncLightweightWithCompanion,
+  startAndroidRealtimeSync,
+  stopAndroidRealtimeSync,
+  getAndroidRealtimeSyncState,
+  onAndroidRealtimeSyncState,
+  sendFileToCompanion,
+  fetchCompanionCatalog,
+  syncSelectedFromCompanion,
+  addCompanionEndpoint,
+  removeCompanionEndpoint,
+  listLocalArticleIds,
+  evictLocalArticleCache,
+  evictAllLocalArticleCaches,
+  getAndroidStorageSummary,
+  repairAndroidLocalCache,
+  computeAndroidP2pVirtualIp,
+  ensureAndroidP2pTunnel,
+  stopAndroidP2pTunnel,
+  getAndroidP2pTunnelStatus
+} from './storage/companion';

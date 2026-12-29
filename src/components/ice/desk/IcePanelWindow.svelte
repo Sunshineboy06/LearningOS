@@ -95,6 +95,18 @@
   let previewPath = $state('');
   let historyOpen = $state(false);
 
+  const historySections = $derived.by(() => {
+    const list = snapshot?.history ?? [];
+    const grouped = new Map<string, typeof list>();
+    for (const item of list) {
+      const label = item.group?.trim() ?? '';
+      const bucket = grouped.get(label) ?? [];
+      bucket.push(item);
+      grouped.set(label, bucket);
+    }
+    return [...grouped.entries()].map(([label, items]) => ({ label, items }));
+  });
+
   let turn = $derived(snapshot?.activeTurn);
   let panelUsage = $derived(
     snapshot?.usage ?? (turn?.turnMetrics ? summarizeIceConversation([turn.turnMetrics]) : null)
@@ -680,22 +692,27 @@
           {#if !snapshot?.history?.length}
             <p class="panel-history-empty">还没有历史对话</p>
           {:else}
-            <ul class="panel-history-list">
-              {#each snapshot.history as item (item.id)}
-                <li>
-                  <button
-                    type="button"
-                    class="panel-history-item"
-                    class:is-current={snapshot.sessionId === item.id}
-                    disabled={Boolean(approval)}
-                    onclick={() => void selectHistorySession(item.id)}
-                  >
-                    <span class="panel-history-title">{item.title || '未命名对话'}</span>
-                    <span class="panel-history-meta">{historyStamp(item.updatedAt)}{snapshot.sessionId === item.id ? ' · 当前' : ''}</span>
-                  </button>
-                </li>
-              {/each}
-            </ul>
+            {#each historySections as section (section.label)}
+              {#if section.label}
+                <div class="panel-history-group">{section.label}</div>
+              {/if}
+              <ul class="panel-history-list">
+                {#each section.items as item (item.id)}
+                  <li>
+                    <button
+                      type="button"
+                      class="panel-history-item"
+                      class:is-current={snapshot.sessionId === item.id}
+                      disabled={Boolean(approval)}
+                      onclick={() => void selectHistorySession(item.id)}
+                    >
+                      <span class="panel-history-title">{item.title || '未命名对话'}</span>
+                      <span class="panel-history-meta">{historyStamp(item.updatedAt)}{snapshot.sessionId === item.id ? ' · 当前' : ''}</span>
+                    </button>
+                  </li>
+                {/each}
+              </ul>
+            {/each}
           {/if}
         </div>
       {/if}
@@ -1202,6 +1219,18 @@
     margin: 4px 2px 2px;
     font-size: 11.5px;
     color: var(--ink-3, #667085);
+  }
+
+  .panel-history-group {
+    margin: 8px 2px 4px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: var(--ink-3, #667085);
+  }
+
+  .panel-history-group:first-child {
+    margin-top: 2px;
   }
 
   .panel-history-list {

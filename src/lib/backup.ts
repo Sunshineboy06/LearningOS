@@ -231,9 +231,15 @@ function isProtectedSnapshot(snapshot: LocalBackupSnapshot): boolean {
 }
 
 import { lessonsChanged, notesChanged, inquiriesChanged, insightsChanged, englishChanged, englishCoachChanged, examplansChanged } from './events';
+import { emitWordsChanged } from './words';
+import { emitVocabChanged } from './vocab';
+import { recallChanged } from './recall';
 
 export function emitAllDataSignals(): void {
   emitArticlesChanged();
+  emitWordsChanged();
+  emitVocabChanged();
+  recallChanged.emit();
   reviewCompleted.emit();
   exercisesChanged.emit();
   spacesChanged.emit();

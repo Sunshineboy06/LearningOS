@@ -1,0 +1,1906 @@
+<script module lang="ts">
+  export interface ReaderLookupInfo {
+    word: string;
+    phonetic?: string;
+    definition: string;
+  }
+
+  export type ReaderMaterialKind = 'pdf' | 'image' | 'text';
+
+  export interface ReaderMaterialBlobLike {
+    data?: ArrayBuffer | ArrayBufferView;
+    mimeType?: string;
+    mime?: string;
+    type?: string;
+  }
+
+  export interface ReaderWordSelection {
+    word: string;
+    context: string;
+    paragraphIndex: number;
+    anchor: { left: number; top: number; width: number; height: number };
+  }
+
+  export interface ReaderParagraphToken {
+    text: string;
+    isWord: boolean;
+    before?: boolean;
+    after?: boolean;
+  }
+
+  export function tokenizeReaderParagraph(paragraph: string): ReaderParagraphToken[] {
+    const tokens: ReaderParagraphToken[] = [];
+    const re = /[A-Za-z][A-Za-z'’-]*|\d+(?:\.\d+)?/g;
+    let cursor = 0;
+    let match: RegExpExecArray | null;
+    while ((match = re.exec(paragraph)) !== null) {
+      if (match.index > cursor) {
+        tokens.push({ text: paragraph.slice(cursor, match.index), isWord: false });
+      }
+      tokens.push({
+        text: match[0],
+        isWord: true,
+        before: /\p{Script=Han}/u.test(paragraph[match.index - 1] ?? ''),
+        after: /\p{Script=Han}/u.test(paragraph[re.lastIndex] ?? '')
+      });
+      cursor = match.index + match[0].length;
+    }
+    if (cursor < paragraph.length) {
+      tokens.push({ text: paragraph.slice(cursor), isWord: false });
+    }
+    return tokens;
+  }
+</script>
+
+<script lang="ts">
+  import type { Component } from 'svelte';
+  import { androidBridge, type MobileFormFactor } from '../../bridge';
+  import Icon from '../../../components/Icon.svelte';
+  import ParagraphIndex from './ParagraphIndex.svelte';
+  import MobileSwitch from '../MobileSwitch.svelte';
+  import MobilePdfCanvas from './MobilePdfCanvas.svelte';
+  import MobileImageCanvas from './MobileImageCanvas.svelte';
+  import MobileWordLookupPopover, {
+    type IceWordQuestionContext
+  } from './MobileWordLookupPopover.svelte';
+
+  interface Props {
+    title: string;
+    paragraphs: string[];
+    subtitle?: string;
+    comparing?: boolean;
+    formFactor?: MobileFormFactor;
+    /** Original material modality. PDF/image render the real original first; text keeps prose. */
+    kind?: ReaderMaterialKind | string;
+    articleId?: string;
+    pdfBlob?: Blob | ReaderMaterialBlobLike | null;
+    imageBlob?: Blob | ReaderMaterialBlobLike | null;
+    initialProgress?: number;
+    safeTop?: number;
+    safeBottom?: number;
+    focusMode?: boolean;
+    fitWidth?: boolean;
+    savedWords?: string[];
+    /** Lazily loaded Ice panel component embedded in the tablet study rail. */
+    icePanel?: Component<any> | null;
+    /** Only the visible single pane may own the tablet study rail. */
+    allowStudyRail?: boolean;
+    resolveLookup?: (
+      word: string,
+      context: string
+    ) => ReaderLookupInfo | null | Promise<ReaderLookupInfo | null>;
+    vocabSaved?: boolean;
+    onSpeakWord?: (word: string) => void;
+    onToggleVocab?: (word: string, next: boolean) => void;
+    onAskIce?: (context: IceWordQuestionContext, selection: ReaderWordSelection) => void;
+    onBack?: () => void;
+    onOpenSettings?: () => void;
+    onSelectWord?: (selection: ReaderWordSelection | null) => void;
+    onFocusParagraphChange?: (index: number) => void;
+  }
+
+  const FOCUS_KEY = 'lo.mobile.reader.focus.v1';
+  const FIT_KEY = 'lo.mobile.reader.fit.v1';
+  const PAPER_KEY = 'lo.mobile.reader.paper.v1';
+  const SIZE_KEY = 'lo.mobile.reader.size.v1';
+  const RAIL_KEY = 'lo.mobile.reader.rail.v1';
+  const ICE_QUICK_PROMPTS = [
+    '解释这篇文章的核心观点',
+    '用简单的语言讲讲难句',
+    '给我出 3 道自测题'
+  ];
+
+  type ReaderPaperTone = 'sky' | 'sepia' | 'night';
+  type RailTab = 'lookup' | 'outline' | 'ice';
+
+  function readStoredRail(): boolean {
+    try {
+      const raw = localStorage.getItem(RAIL_KEY);
+      if (raw === '0') return false;
+      if (raw === '1') return true;
+    } catch {
+      // storage unavailable
+    }
+    return true;
+  }
+
+  function readStoredPaper(): ReaderPaperTone {
+    try {
+      const raw = localStorage.getItem(PAPER_KEY);
+      if (raw === 'sky' || raw === 'sepia' || raw === 'night') return raw;
+    } catch {
+      // ignore
+    }
+    return 'sky';
+  }
+
+  const readerSteps = [12.8, 16, 20, 25, 31.25];
+  function readStoredFontSize(): number {
+    try {
+      const n = Number(localStorage.getItem(SIZE_KEY));
+      if (Number.isFinite(n) && n > 0) {
+        return readerSteps.reduce((a, b) => Math.abs(b - n) < Math.abs(a - n) ? b : a);
+      }
+    } catch {
+      // ignore
+    }
+    return 20;
+  }
+
+  function readStoredFlag(key: string, fallback = false): boolean {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw === '1') return true;
+      if (raw === '0') return false;
+    } catch {
+      // storage unavailable
+    }
+    return fallback;
+  }
+
+  let {
+    title,
+    paragraphs,
+    subtitle = '',
+    comparing = false,
+    formFactor = 'phone',
+    kind = 'text',
+    articleId = '',
+    pdfBlob = null,
+    imageBlob = null,
+    initialProgress = 0,
+    safeTop = 0,
+    safeBottom = 0,
+    focusMode = $bindable(readStoredFlag(FOCUS_KEY, false)),
+    fitWidth = $bindable(readStoredFlag(FIT_KEY, false)),
+    savedWords = [],
+    icePanel = null,
+    allowStudyRail = true,
+    resolveLookup,
+    vocabSaved = false,
+    onSpeakWord,
+    onToggleVocab,
+    onAskIce,
+    onBack,
+    onOpenSettings,
+    onSelectWord,
+    onFocusParagraphChange
+  }: Props = $props();
+
+  let chromeVisible = $state(true);
+  let paperTone = $state<ReaderPaperTone>(readStoredPaper());
+  let fontSizePx = $state<number>(readStoredFontSize());
+  let scrollEl = $state<HTMLDivElement | null>(null);
+  let stageEl = $state<HTMLDivElement | null>(null);
+  let progress = $state(0);
+  let lastScrollTop = 0;
+  let activeParagraph = $state(0);
+  let selection = $state<ReaderWordSelection | null>(null);
+  let lookup = $state<ReaderLookupInfo | null>(null);
+  let lookupPending = $state(false);
+  let lookupToken = 0;
+  let showCanvas = $state(true);
+  let canvasPage = $state(1);
+  let canvasTotal = $state(0);
+
+  // 平板伴学栏（查词 / 段落 / 问 Ice）
+  let railOpen = $state(readStoredRail());
+  let railTab = $state<RailTab>('lookup');
+  let manualQuery = $state('');
+  let manualWord = $state('');
+  let manualLookup = $state<ReaderLookupInfo | null>(null);
+  let manualPending = $state(false);
+  let manualToken = 0;
+  let iceContext = $state<{ label: string; detail?: string } | null>(null);
+  let iceMounted = $state(false);
+
+  const originalKind = $derived.by<'pdf' | 'image' | null>(() => {
+    const raw = String(kind ?? '').toLowerCase();
+    if (raw === 'pdf') return 'pdf';
+    if (raw === 'image') return 'image';
+    if (pdfBlob) return 'pdf';
+    if (imageBlob) return 'image';
+    return null;
+  });
+
+  const hasOriginal = $derived(
+    originalKind === 'pdf'
+      ? Boolean(pdfBlob || articleId)
+      : originalKind === 'image'
+        ? Boolean(imageBlob || articleId)
+        : false
+  );
+
+  const canvasActive = $derived(hasOriginal && showCanvas);
+
+  let showIndex = $state<boolean | null>(null);
+  const railAvailable = $derived(
+    formFactor === 'tablet-landscape' && !comparing && allowStudyRail
+  );
+  const useRail = $derived(railAvailable && railOpen);
+  const canRailOutline = $derived(!canvasActive && paragraphs.length > 1);
+  const canIndex = $derived(
+    !canvasActive && !comparing && formFactor === 'tablet-portrait' && paragraphs.length > 1
+  );
+  const indexed = $derived(canIndex && (showIndex ?? false));
+  let pins = $state<number[]>([]);
+
+  const savedList = $derived(
+    [...new Set(savedWords.map((word) => word.trim().toLowerCase()).filter(Boolean))]
+  );
+  const savedListSet = $derived(new Set(savedList));
+  const railWord = $derived(selection?.word ?? manualWord);
+  const railPhonetic = $derived(selection ? lookup?.phonetic : manualLookup?.phonetic);
+  const railDefinition = $derived(
+    selection
+      ? lookupPending
+        ? '正在查词…'
+        : lookup?.definition ?? '离线词典未命中该词'
+      : manualPending
+        ? '正在查词…'
+        : manualLookup?.definition ?? (resolveLookup ? '离线词典未命中该词' : '当前环境暂未接入离线词典')
+  );
+  const railContext = $derived(selection?.context ?? '');
+
+  function isRailWordSaved(word: string): boolean {
+    if (!word) return false;
+    const key = word.trim().toLowerCase();
+    if (selection && selection.word.trim().toLowerCase() === key) return vocabSaved || savedListSet.has(key);
+    return savedListSet.has(key);
+  }
+
+  function jumpToParagraph(index: number) {
+    const target = scrollEl?.querySelector<HTMLElement>(`[data-para-index="${index}"]`);
+    if (!target) return;
+    activeParagraph = index;
+    onFocusParagraphChange?.(index);
+    target.scrollIntoView?.({ block: 'center', inline: 'nearest' });
+    androidBridge.haptic('selection');
+  }
+
+  function toggleSourceView() {
+    showCanvas = !showCanvas;
+    androidBridge.haptic('toggle');
+    if (!showCanvas) onFocusParagraphChange?.(activeParagraph);
+  }
+
+  function handleCanvasProgress(value: number) {
+    if (!Number.isFinite(value)) return;
+    progress = Math.min(1, Math.max(0, value));
+  }
+
+  function handleCanvasPageChange(nextPage: number, total: number) {
+    const prevPage = canvasPage;
+    canvasPage = Math.max(1, Math.floor(nextPage));
+    canvasTotal = Math.max(0, Math.floor(total));
+    if (prevPage !== canvasPage && chromeVisible) {
+      chromeVisible = false;
+    }
+  }
+
+  const hasIntersectionObserver = typeof IntersectionObserver !== 'undefined';
+
+  $effect(() => {
+    const value = focusMode;
+    try {
+      localStorage.setItem(FOCUS_KEY, value ? '1' : '0');
+    } catch {
+      // storage unavailable
+    }
+  });
+
+  $effect(() => {
+    const value = fitWidth;
+    try {
+      localStorage.setItem(FIT_KEY, value ? '1' : '0');
+    } catch {
+      // storage unavailable
+    }
+  });
+
+  $effect(() => {
+    const value = railOpen;
+    try {
+      localStorage.setItem(RAIL_KEY, value ? '1' : '0');
+    } catch {
+      // storage unavailable
+    }
+  });
+
+  $effect(() => {
+    if (!canRailOutline && railTab === 'outline') railTab = 'lookup';
+  });
+
+  $effect(() => {
+    const count = paragraphs.length;
+    const tracksParagraph = focusMode || indexed || (railAvailable && canRailOutline);
+    if (!tracksParagraph || !scrollEl || count === 0 || !hasIntersectionObserver) return;
+    const root = scrollEl;
+    const paras = Array.from(root.querySelectorAll<HTMLElement>('.m-reader-para'));
+    if (paras.length === 0) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        let best: { index: number; ratio: number } | null = null;
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const target = entry.target as HTMLElement;
+          const idx = Number(target.dataset.paraIndex ?? -1);
+          if (idx < 0) continue;
+          if (!best || entry.intersectionRatio > best.ratio) {
+            best = { index: idx, ratio: entry.intersectionRatio };
+          }
+        }
+        if (best && best.index !== activeParagraph) {
+          activeParagraph = best.index;
+          onFocusParagraphChange?.(best.index);
+        }
+      },
+      {
+        root,
+        rootMargin: '-35% 0px -35% 0px',
+        threshold: [0, 0.15, 0.4, 0.7, 1]
+      }
+    );
+    for (const node of paras) observer.observe(node);
+    return () => observer.disconnect();
+  });
+
+  function updateProgress() {
+    const el = scrollEl;
+    if (!el) return;
+    const max = el.scrollHeight - el.clientHeight;
+    progress = max > 0 ? Math.min(1, Math.max(0, el.scrollTop / max)) : 0;
+  }
+
+  function updateActiveParagraphByScroll() {
+    const el = scrollEl;
+    if (!el) return;
+    const paras = Array.from(el.querySelectorAll<HTMLElement>('.m-reader-para'));
+    if (paras.length === 0) return;
+    const midpoint = el.scrollTop + el.clientHeight / 2;
+    let bestIndex = 0;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    paras.forEach((node, idx) => {
+      const center = node.offsetTop + node.offsetHeight / 2;
+      const distance = Math.abs(center - midpoint);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        bestIndex = idx;
+      }
+    });
+    if (bestIndex !== activeParagraph) {
+      activeParagraph = bestIndex;
+      onFocusParagraphChange?.(bestIndex);
+    }
+  }
+
+  function handleScroll() {
+    const el = scrollEl;
+    if (!el) return;
+    updateProgress();
+    const delta = el.scrollTop - lastScrollTop;
+    lastScrollTop = el.scrollTop;
+    if (Math.abs(delta) > 6 && chromeVisible) {
+      chromeVisible = false;
+    }
+    if ((focusMode || indexed || (railAvailable && canRailOutline)) && !hasIntersectionObserver) {
+      updateActiveParagraphByScroll();
+    }
+  }
+
+  function toggleChrome() {
+    chromeVisible = !chromeVisible;
+    androidBridge.haptic('selection');
+  }
+
+  function handleStageClick(e: MouseEvent) {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('.m-reader-word')) return;
+    if (target?.closest('button, input, select, textarea, a, label')) return;
+    if (selection) {
+      closeLookup();
+      return;
+    }
+    const stage = stageEl;
+    if (stage) {
+      const rect = stage.getBoundingClientRect();
+      if (rect.width > 0) {
+        const relX = (e.clientX - rect.left) / rect.width;
+        if (relX < 0.18 || relX > 0.82) return;
+      }
+    }
+    toggleChrome();
+  }
+
+  function handleBack() {
+    androidBridge.haptic('tap');
+    onBack?.();
+  }
+
+  function setPaperTone(next: ReaderPaperTone) {
+    if (paperTone === next) return;
+    paperTone = next;
+    androidBridge.haptic('selection');
+    try {
+      localStorage.setItem(PAPER_KEY, next);
+    } catch {
+      // ignore
+    }
+  }
+
+  function stepFontSize(delta: number) {
+    const next = readerSteps[readerSteps.indexOf(fontSizePx) + delta] ?? fontSizePx;
+    if (next === fontSizePx) return;
+    fontSizePx = next;
+    androidBridge.haptic('selection');
+    try {
+      localStorage.setItem(SIZE_KEY, String(next));
+    } catch {
+      // ignore
+    }
+  }
+
+  function toggleFitWidth() {
+    fitWidth = !fitWidth;
+    androidBridge.haptic('toggle');
+  }
+
+  function handleFocusChange(next: boolean) {
+    if (next) onFocusParagraphChange?.(activeParagraph);
+  }
+
+  function handleWordClick(
+    e: MouseEvent,
+    word: string,
+    context: string,
+    paragraphIndex: number
+  ) {
+    e.stopPropagation();
+    const el = e.currentTarget as HTMLElement;
+    const rect = el.getBoundingClientRect();
+    const next: ReaderWordSelection = {
+      word,
+      context,
+      paragraphIndex,
+      anchor: {
+        left: rect.left,
+        top: rect.top,
+        width: rect.width,
+        height: rect.height
+      }
+    };
+    selection = next;
+    onSelectWord?.(next);
+    androidBridge.haptic('selection');
+    if (useRail) {
+      railTab = 'lookup';
+      manualToken += 1;
+      manualWord = '';
+      manualLookup = null;
+      manualPending = false;
+    }
+    lookupToken += 1;
+    const token = lookupToken;
+    const result = resolveLookup ? resolveLookup(word, context) : null;
+    if (result && typeof (result as Promise<ReaderLookupInfo | null>).then === 'function') {
+      lookup = null;
+      lookupPending = true;
+      void Promise.resolve(result)
+        .then((value) => {
+          if (token !== lookupToken) return;
+          lookupPending = false;
+          lookup = value;
+        })
+        .catch(() => {
+          if (token !== lookupToken) return;
+          lookupPending = false;
+          lookup = null;
+        });
+    } else {
+      lookupPending = false;
+      lookup = result as ReaderLookupInfo | null;
+    }
+  }
+
+  function closeLookup() {
+    if (!selection) return;
+    lookupToken += 1;
+    lookupPending = false;
+    selection = null;
+    lookup = null;
+    onSelectWord?.(null);
+  }
+
+  function handleSpeakWord(wordOverride?: string) {
+    const word = wordOverride ?? selection?.word ?? lookup?.word ?? manualWord;
+    if (word) {
+      androidBridge.haptic('tap');
+      onSpeakWord?.(word);
+    }
+  }
+
+  function handleToggleVocab(next: boolean, wordOverride?: string) {
+    const word = wordOverride ?? selection?.word ?? lookup?.word ?? manualWord;
+    if (!word) return;
+    androidBridge.haptic('toggle');
+    onToggleVocab?.(word, next);
+  }
+
+  function handleAskIce(ctx: IceWordQuestionContext) {
+    if (!selection) return;
+    onAskIce?.(ctx, selection);
+  }
+
+  function syntheticSelection(word: string, context: string): ReaderWordSelection {
+    return {
+      word,
+      context,
+      paragraphIndex: activeParagraph,
+      anchor: { left: 0, top: 0, width: 0, height: 0 }
+    };
+  }
+
+  function toggleRail() {
+    if (!railAvailable) return;
+    railOpen = !railOpen;
+    androidBridge.haptic('toggle');
+  }
+
+  function selectRailTab(next: RailTab) {
+    if (next === 'outline' && !canRailOutline) return;
+    if (next === 'ice' && !icePanel) {
+      const paragraph = paragraphs[activeParagraph]?.trim() ?? '';
+      const prompt = paragraph
+        ? `我在读《${title}》第 ${activeParagraph + 1} 段：“${paragraph}”。请帮我理解这段话的意思、结构和表达。`
+        : `请帮我梳理《${title}》的核心观点和结构。`;
+      onAskIce?.(
+        {
+          word: title,
+          definition: '',
+          quote: paragraph,
+          prompt,
+          label: `阅读：${title}`
+        },
+        selection ?? syntheticSelection(title, paragraph)
+      );
+      return;
+    }
+    if (next !== railTab) androidBridge.haptic('selection');
+    railTab = next;
+    if (next === 'ice') iceMounted = true;
+  }
+
+  function askIceForWord() {
+    const word = railWord.trim();
+    if (!word) return;
+    const definition = railDefinition || '离线词典未命中';
+    const quote = railContext.trim();
+    const prompt = quote
+      ? `我在阅读时遇到单词「${word}」（${definition}）。原文语境是：“${quote}”。请结合语境帮我讲讲这个词的用法、搭配和近义表达。`
+      : `我在阅读时遇到单词「${word}」（${definition}）。请帮我讲讲这个词的用法、搭配和近义表达。`;
+    const ctx: IceWordQuestionContext = {
+      word,
+      phonetic: railPhonetic || undefined,
+      definition,
+      quote,
+      prompt,
+      label: `查词：${word}`
+    };
+    if (icePanel) {
+      iceMounted = true;
+      iceContext = { label: ctx.label, detail: prompt };
+      railTab = 'ice';
+      androidBridge.haptic('tap');
+      return;
+    }
+    onAskIce?.(ctx, selection ?? syntheticSelection(word, quote));
+  }
+
+  function askIceAboutParagraph() {
+    if (!icePanel) return;
+    const paragraph = paragraphs[activeParagraph]?.trim() ?? '';
+    const prompt = paragraph
+      ? `我正在读《${title}》第 ${activeParagraph + 1} 段：“${paragraph}”。请帮我理解这段话的意思、结构和表达，并指出值得注意的用法。`
+      : `我正在读《${title}》，请帮我梳理这篇文章的核心观点和结构。`;
+    iceContext = {
+      label: paragraph ? `第 ${activeParagraph + 1} / ${paragraphs.length} 段` : title,
+      detail: prompt
+    };
+    iceMounted = true;
+    railTab = 'ice';
+    androidBridge.haptic('tap');
+  }
+
+  function handleManualSubmit(event: SubmitEvent) {
+    event.preventDefault();
+    const word = manualQuery.trim();
+    if (!word) return;
+    runManualLookup(word);
+  }
+
+  function runManualLookup(rawWord: string) {
+    const word = rawWord.trim();
+    if (!word) return;
+    androidBridge.haptic('selection');
+    selection = null;
+    lookup = null;
+    lookupPending = false;
+    lookupToken += 1;
+    onSelectWord?.(null);
+    manualQuery = word;
+    manualWord = word;
+    manualLookup = null;
+    manualToken += 1;
+    const token = manualToken;
+    const result = resolveLookup ? resolveLookup(word, '') : null;
+    if (result && typeof (result as Promise<ReaderLookupInfo | null>).then === 'function') {
+      manualPending = true;
+      void Promise.resolve(result)
+        .then((value) => {
+          if (token !== manualToken) return;
+          manualPending = false;
+          manualLookup = value;
+        })
+        .catch(() => {
+          if (token !== manualToken) return;
+          manualPending = false;
+          manualLookup = null;
+        });
+    } else {
+      manualPending = false;
+      manualLookup = result as ReaderLookupInfo | null;
+    }
+  }
+
+  function handleSavedWordPick(word: string) {
+    runManualLookup(word);
+  }
+
+  function clearRailLookup() {
+    androidBridge.haptic('selection');
+    manualToken += 1;
+    manualPending = false;
+    manualQuery = '';
+    manualWord = '';
+    manualLookup = null;
+    if (selection) closeLookup();
+  }
+
+  function isDimmed(index: number): boolean {
+    if (!focusMode) return false;
+    if (selection && selection.paragraphIndex === index) return false;
+    return index !== activeParagraph;
+  }
+</script>
+
+<div
+  class="m-reader-shell"
+  class:has-index={indexed}
+  class:has-rail={useRail}
+  class:is-chrome-hidden={!chromeVisible}
+  class:is-focus={focusMode}
+  class:is-fit-width={fitWidth}
+  class:is-split-pane={formFactor === 'tablet-landscape'}
+  data-paper-tone={canvasActive ? 'sky' : paperTone}
+  data-reader-layout={formFactor}
+  style={`--m-reader-safe-top: calc(var(--m-safe-top) + ${safeTop}px); --m-reader-safe-bottom: calc(var(--m-safe-bottom) + ${safeBottom}px); --m-reader-fs: ${fontSizePx}px;`}
+>
+  <div class="m-reader-main">
+    <div class="m-reader-progress-track" aria-hidden="true">
+      <div
+        class="m-reader-progress-fill"
+        data-progress={progress.toFixed(3)}
+        style:transform={`scaleX(${progress})`}
+      ></div>
+    </div>
+
+    <header class="m-reader-topbar m-glass-pill">
+      <button
+        type="button"
+        class="m-reader-icon-btn m-pressable"
+        aria-label="返回"
+        onclick={handleBack}
+      >
+        <Icon name="back" size={20} />
+      </button>
+
+      <div class="m-reader-heading">
+        <div class="m-reader-title">{title}</div>
+        {#if subtitle}
+          <div class="m-reader-subtitle">{subtitle}</div>
+        {/if}
+      </div>
+
+      {#if railAvailable}
+        <button
+          type="button"
+          class="m-reader-rail-toggle m-pressable"
+          class:is-on={railOpen}
+          data-action="toggle-rail"
+          aria-pressed={railOpen}
+          aria-label={railOpen ? '收起伴学栏' : '展开伴学栏'}
+          onclick={toggleRail}
+        >
+          <Icon name="sparkles" size={14} />
+          <span>伴学</span>
+        </button>
+      {/if}
+      {#if canIndex}
+        <button
+          type="button"
+          class="m-reader-para-toggle m-pressable"
+          class:is-on={indexed}
+          aria-pressed={indexed}
+          onclick={() => (showIndex = !indexed)}
+        >段落</button>
+      {/if}
+      {#if hasOriginal}
+        <button
+          type="button"
+          class="m-reader-source-toggle m-pressable"
+          class:is-on={!canvasActive}
+          aria-pressed={canvasActive}
+          aria-label={canvasActive ? '切换到纯文本提要' : '切换到原文画布'}
+          onclick={toggleSourceView}
+        >
+          <Icon name={originalKind === 'image' ? 'image' : 'note'} size={14} />
+          <span>{canvasActive ? '纯文本提要' : '原文画布'}</span>
+        </button>
+      {/if}
+
+      {#if !canvasActive}
+        <button
+          type="button"
+          class="m-reader-fit-toggle m-pressable"
+          class:is-on={fitWidth}
+          aria-pressed={fitWidth}
+          aria-label={fitWidth ? '恢复舒适行宽' : '适应文字宽度'}
+          onclick={toggleFitWidth}
+        >
+          <Icon name="columns" size={14} />
+          <span>适应宽度</span>
+        </button>
+      {/if}
+    </header>
+
+    {#if indexed}
+      <div class="m-reader-index-host">
+        <ParagraphIndex
+          {paragraphs}
+          bind:pins
+          active={activeParagraph}
+          onJump={jumpToParagraph}
+          onClose={() => (showIndex = false)}
+        />
+      </div>
+    {/if}
+
+    <div class="m-reader-stage" role="presentation" bind:this={stageEl} onclick={handleStageClick}>
+      {#if canvasActive && originalKind}
+        <div class="m-reader-canvas-host" data-reader-mode="canvas" data-reader-kind={originalKind}>
+          {#if originalKind === 'pdf'}
+            <MobilePdfCanvas
+              {articleId}
+              blob={pdfBlob}
+              {title}
+              {initialProgress}
+              onProgress={handleCanvasProgress}
+              onPageChange={handleCanvasPageChange}
+            />
+          {:else}
+            <MobileImageCanvas
+              {articleId}
+              blob={imageBlob}
+              {title}
+              {initialProgress}
+              onProgress={handleCanvasProgress}
+            />
+          {/if}
+        </div>
+      {:else}
+        <div
+          class="m-reader-scroll"
+          class:is-focus={focusMode}
+          bind:this={scrollEl}
+          onscroll={handleScroll}
+        >
+          <article class="m-reader-article">
+            {#each paragraphs as paragraph, index (index)}
+              <p
+                class="m-reader-para"
+                class:is-dimmed={isDimmed(index)}
+                data-para-index={index}
+              >
+                {#each tokenizeReaderParagraph(paragraph) as token, tokenIndex (tokenIndex)}
+                  {#if token.isWord}
+                    <button
+                      type="button"
+                      class="m-reader-word"
+                      class:space-before={token.before}
+                      class:space-after={token.after}
+                      class:is-selected={selection?.paragraphIndex === index &&
+                        selection.word.toLowerCase() === token.text.toLowerCase()}
+                      onclick={(e) => handleWordClick(e, token.text, paragraph, index)}
+                    >{token.text}</button>
+                  {:else}{token.text}{/if}
+                {/each}
+              </p>
+            {/each}
+          </article>
+        </div>
+      {/if}
+    </div>
+
+    <footer class="m-reader-bottombar m-glass-pill">
+      {#if canvasActive}
+        <div class="m-reader-canvas-meta">
+          <span class="m-reader-focus-icon" aria-hidden="true">
+            <Icon name={originalKind === 'pdf' ? 'note' : 'image'} size={15} />
+          </span>
+          <span class="m-reader-bar-label">
+            {originalKind === 'pdf'
+              ? `原版 PDF · 第 ${canvasPage} / ${canvasTotal || '…'} 页`
+              : '高清原图'}
+          </span>
+        </div>
+      {:else}
+        <div class="m-reader-prose-controls">
+          <div class="m-paper-dots" role="group" aria-label="纸张底色">
+            <button
+              type="button"
+              class="m-paper-dot is-sky m-pressable"
+              class:is-active={paperTone === 'sky'}
+              aria-label="晴空纸白"
+              onclick={() => setPaperTone('sky')}
+            ></button>
+            <button
+              type="button"
+              class="m-paper-dot is-sepia m-pressable"
+              class:is-active={paperTone === 'sepia'}
+              aria-label="护眼羊皮纸"
+              onclick={() => setPaperTone('sepia')}
+            ></button>
+            <button
+              type="button"
+              class="m-paper-dot is-night m-pressable"
+              class:is-active={paperTone === 'night'}
+              aria-label="深夜墨黑"
+              onclick={() => setPaperTone('night')}
+            ></button>
+          </div>
+
+          <div class="m-font-stepper" role="group" aria-label="字号调节">
+            <button type="button" class="m-font-btn m-pressable" aria-label="缩小字号" onclick={() => stepFontSize(-1)}>
+              A-
+            </button>
+            <button type="button" class="m-font-btn m-pressable" aria-label="放大字号" onclick={() => stepFontSize(1)}>
+              A+
+            </button>
+          </div>
+
+          <div class="m-reader-focus-toggle">
+            <span class="m-reader-bar-label">聚焦</span>
+            <MobileSwitch bind:checked={focusMode} label="聚焦阅读" onchange={handleFocusChange} />
+          </div>
+        </div>
+      {/if}
+      <span class="m-reader-progress-text" aria-hidden="true">{Math.round(progress * 100)}%</span>
+    </footer>
+  </div>
+
+  {#if railAvailable}
+    <aside
+      class="m-reader-rail"
+      class:is-hidden={!railOpen}
+      aria-label="伴学与查词"
+      data-region="study-rail"
+    >
+      <div class="m-rail-tabs" role="tablist" aria-label="伴学工具">
+        <button
+          type="button"
+          role="tab"
+          class="m-rail-tab m-pressable"
+          class:is-active={railTab === 'lookup'}
+          aria-selected={railTab === 'lookup'}
+          data-rail-tab="lookup"
+          onclick={() => selectRailTab('lookup')}
+        >查词</button>
+        {#if canRailOutline}
+          <button
+            type="button"
+            role="tab"
+            class="m-rail-tab m-pressable"
+            class:is-active={railTab === 'outline'}
+            aria-selected={railTab === 'outline'}
+            data-rail-tab="outline"
+            onclick={() => selectRailTab('outline')}
+          >段落</button>
+        {/if}
+        <button
+          type="button"
+          role="tab"
+          class="m-rail-tab m-pressable"
+          class:is-active={railTab === 'ice'}
+          aria-selected={railTab === 'ice'}
+          data-rail-tab="ice"
+          onclick={() => selectRailTab('ice')}
+        >
+          <Icon name="sparkles" size={14} />
+          <span>问 Ice</span>
+        </button>
+      </div>
+
+      <div class="m-rail-body">
+        <section class="m-rail-panel" data-rail-panel="lookup" hidden={railTab !== 'lookup'}>
+          <form class="m-rail-search" onsubmit={handleManualSubmit}>
+            <input
+              type="search"
+              data-rail-lookup-input
+              aria-label="输入单词查词"
+              placeholder="输入单词查词"
+              bind:value={manualQuery}
+            />
+            <button type="submit" data-rail-lookup-submit disabled={!manualQuery.trim()}>查词</button>
+          </form>
+
+          {#if railWord}
+            <section class="m-rail-word-card" data-rail-lookup-word={railWord}>
+              <div class="m-rail-word-head">
+                <div class="m-rail-word-title">
+                  <strong>{railWord}</strong>
+                  {#if railPhonetic}
+                    <span class="m-rail-phonetic">{railPhonetic}</span>
+                  {/if}
+                </div>
+                <div class="m-rail-word-actions">
+                  <button
+                    type="button"
+                    class="m-rail-icon-btn m-pressable"
+                    data-action="rail-speak-word"
+                    aria-label={`朗读 ${railWord}`}
+                    onclick={() => handleSpeakWord(railWord)}
+                  >
+                    <Icon name="volume" size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    class="m-rail-icon-btn is-close m-pressable"
+                    aria-label="清除查词"
+                    onclick={clearRailLookup}
+                  >
+                    <Icon name="close" size={15} />
+                  </button>
+                </div>
+              </div>
+              {#if railContext}
+                <p class="m-rail-quote">{railContext}</p>
+              {/if}
+              <p class="m-rail-def">{railDefinition}</p>
+              <div class="m-rail-actions">
+                <button
+                  type="button"
+                  class="m-rail-btn m-pressable"
+                  class:is-saved={isRailWordSaved(railWord)}
+                  aria-pressed={isRailWordSaved(railWord)}
+                  data-action="rail-toggle-vocab"
+                  onclick={() => handleToggleVocab(!isRailWordSaved(railWord), railWord)}
+                >
+                  {isRailWordSaved(railWord) ? '已在生词本' : '加入生词本'}
+                </button>
+                <button
+                  type="button"
+                  class="m-rail-btn is-ice m-pressable"
+                  data-action="rail-ask-ice-word"
+                  onclick={askIceForWord}
+                >
+                  <Icon name="sparkles" size={13} />
+                  <span>向 Ice 提问</span>
+                </button>
+              </div>
+            </section>
+          {:else}
+            <p class="m-rail-hint">
+              轻点正文里的英文单词，释义、朗读、生词本与问 Ice 会在这里展开；也可以直接输入单词查词。
+            </p>
+          {/if}
+
+          {#if savedList.length}
+            <section class="m-rail-words" aria-label="本文生词">
+              <p class="m-rail-kicker">本文生词</p>
+              <div class="m-rail-word-chips">
+                {#each savedList as word (word)}
+                  <button
+                    type="button"
+                    class="m-rail-word-chip m-pressable"
+                    data-saved-word={word}
+                    onclick={() => handleSavedWordPick(word)}
+                  >{word}</button>
+                {/each}
+              </div>
+            </section>
+          {/if}
+        </section>
+
+        {#if canRailOutline}
+          <section
+            class="m-rail-panel m-rail-outline"
+            data-rail-panel="outline"
+            hidden={railTab !== 'outline'}
+          >
+            <ParagraphIndex
+              {paragraphs}
+              bind:pins
+              active={activeParagraph}
+              onJump={jumpToParagraph}
+              onClose={() => selectRailTab('lookup')}
+              embedded
+            />
+          </section>
+        {/if}
+
+        <section
+          class="m-rail-panel m-rail-ice"
+          data-rail-panel="ice"
+          hidden={railTab !== 'ice'}
+        >
+          {#if icePanel}
+            <div class="m-rail-ice-bar">
+              <button
+                type="button"
+                class="m-rail-context-btn m-pressable"
+                data-action="ask-ice-paragraph"
+                onclick={askIceAboutParagraph}
+              >
+                <Icon name="sparkles" size={14} />
+                <span>问当前第 {activeParagraph + 1} 段</span>
+              </button>
+              <span class="m-rail-ice-hint">{title}</span>
+            </div>
+            {#if iceMounted}
+              {@const IcePanel = icePanel}
+              <div class="m-rail-ice-host">
+                <IcePanel
+                  scene="reading"
+                  contextRef={iceContext}
+                  autoSendContext={true}
+                  quickPrompts={ICE_QUICK_PROMPTS}
+                  placeholder="问 Ice：这处怎么理解？"
+                  fill={true}
+                  onDismissContext={() => (iceContext = null)}
+                  onOpenSettings={onOpenSettings}
+                />
+              </div>
+            {:else}
+              <p class="m-rail-hint">轻点上方按钮，或选择单词后向 Ice 提问。</p>
+            {/if}
+          {:else}
+            <p class="m-rail-hint">轻点顶部「问 Ice」或在正文中选中单词向 Ice 提问。</p>
+          {/if}
+        </section>
+      </div>
+    </aside>
+  {/if}
+
+  {#if selection && !useRail}
+    <MobileWordLookupPopover
+      anchor={selection.anchor}
+      word={selection.word}
+      phonetic={lookup?.phonetic}
+      definition={lookupPending ? '正在查词…' : lookup?.definition ?? '离线词典未命中该词'}
+      context={selection.context}
+      saved={vocabSaved}
+      safeTop={safeTop}
+      safeBottom={safeBottom}
+      onSpeak={() => handleSpeakWord()}
+      onToggleSave={(next) => handleToggleVocab(next)}
+      onAskIce={handleAskIce}
+      onClose={closeLookup}
+    />
+  {/if}
+</div>
+
+<style>
+  .m-reader-shell {
+    position: relative;
+    display: flex;
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    background: var(--m-bg);
+    color: var(--m-ink);
+    transition: background-color 280ms ease, color 280ms ease;
+  }
+
+  .m-reader-main {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .m-reader-shell[data-paper-tone='sepia'] {
+    background: #f5efe2;
+    color: #2c2419;
+  }
+
+  .m-reader-shell[data-paper-tone='night'] {
+    background: #0d1218;
+    color: #dce5f0;
+  }
+
+  .m-reader-progress-track {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 30;
+    height: 2.5px;
+    background: transparent;
+    pointer-events: none;
+  }
+
+  .m-reader-progress-fill {
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, var(--m-primary), var(--m-accent));
+    transform-origin: 0 50%;
+    transform: scaleX(0);
+    transition: transform 90ms linear;
+  }
+
+  .m-reader-topbar {
+    position: absolute;
+    top: calc(var(--m-reader-safe-top, 0px) + 10px);
+    left: 12px;
+    right: 12px;
+    max-width: 780px;
+    margin-inline: auto;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px;
+    min-height: 50px;
+    border-radius: 26px;
+    transition:
+      transform 400ms var(--m-spring-smooth),
+      opacity 240ms ease;
+  }
+
+  .m-reader-bottombar {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: calc(var(--m-reader-safe-bottom, 0px) + 12px);
+    max-width: 640px;
+    margin-inline: auto;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 16px;
+    min-height: 50px;
+    border-radius: 26px;
+    transition:
+      transform 400ms var(--m-spring-smooth),
+      opacity 240ms ease;
+  }
+
+  .m-reader-shell.is-chrome-hidden .m-reader-topbar {
+    opacity: 0;
+    transform: translate3d(0, -18px, 0) scale(0.97);
+    pointer-events: none;
+  }
+
+  .m-reader-shell.is-chrome-hidden .m-reader-bottombar {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.97);
+    pointer-events: none;
+  }
+
+  .m-reader-prose-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .m-paper-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .m-paper-dot {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 1.5px solid color-mix(in srgb, var(--m-ink-3) 35%, transparent);
+    cursor: pointer;
+    padding: 0;
+  }
+
+  .m-paper-dot.is-sky { background: #edf3f9; }
+  .m-paper-dot.is-sepia { background: #f2e8d2; }
+  .m-paper-dot.is-night { background: #141c26; }
+
+  .m-paper-dot.is-active {
+    border-color: var(--m-accent);
+    box-shadow: 0 0 0 2px var(--m-accent-wash);
+  }
+
+  .m-font-stepper {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .m-font-btn {
+    min-width: 34px;
+    height: 28px;
+    padding: 0 8px;
+    border: var(--m-hairline) solid var(--m-rule);
+    border-radius: 999px;
+    background: var(--m-surface-soft);
+    color: var(--m-ink);
+    font-size: var(--m-type-meta);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .m-reader-icon-btn {
+    width: var(--m-touch-min);
+    height: var(--m-touch-min);
+    flex-shrink: 0;
+    border: 1px solid var(--m-rule-soft);
+    border-radius: 50%;
+    background: var(--m-surface);
+    color: var(--m-primary);
+    font-size: var(--m-type-body);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: var(--m-card-shadow);
+    cursor: pointer;
+  }
+
+  .m-reader-heading {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .m-reader-title {
+    font-size: var(--m-type-body);
+    font-weight: 600;
+    color: var(--m-ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .m-reader-subtitle {
+    font-size: var(--m-type-meta);
+    color: var(--m-ink-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .m-reader-fit-toggle,
+  .m-reader-source-toggle,
+  .m-reader-rail-toggle,
+  .m-reader-para-toggle {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 0 12px;
+    border-radius: var(--m-radius-pill);
+    border: 1px solid var(--m-rule);
+    background: var(--m-surface);
+    color: var(--m-ink-2);
+    font-family: inherit;
+    font-size: var(--m-type-meta);
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition:
+      background-color 180ms ease,
+      color 180ms ease,
+      border-color 180ms ease;
+  }
+
+  .m-reader-fit-toggle.is-on,
+  .m-reader-source-toggle.is-on,
+  .m-reader-rail-toggle.is-on,
+  .m-reader-para-toggle.is-on {
+    background: var(--m-accent-wash);
+    border-color: var(--m-accent-soft);
+    color: var(--m-primary);
+  }
+
+  .m-reader-rail-toggle.is-on {
+    background: var(--m-accent-wash);
+    color: var(--m-primary);
+  }
+
+  .m-reader-stage {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+
+  /* 100% 满屏无边画布容器，彻底去除上下死板扣边 */
+  .has-index .m-reader-stage {
+    left: var(--index-width);
+  }
+
+  .m-reader-shell.has-index {
+    --index-width: clamp(224px, 30%, 296px);
+  }
+
+  .has-index .m-reader-scroll {
+    padding-inline: 24px;
+  }
+
+  .m-reader-index-host {
+    position: absolute;
+    inset: calc(var(--m-reader-safe-top) + 88px) auto calc(var(--m-reader-safe-bottom) + 96px) 16px;
+    width: calc(var(--index-width) - 16px);
+    z-index: 15;
+    display: flex;
+    flex-direction: column;
+    padding: 16px;
+    border-radius: 20px;
+    border: 1px solid var(--m-air-border);
+    background: var(--m-surface);
+    box-shadow: var(--m-air-shadow);
+    overflow: hidden;
+  }
+
+  .m-reader-shell:not(.is-chrome-hidden) .m-reader-canvas-host {
+    top: calc(var(--m-reader-safe-top) + 80px);
+    bottom: calc(var(--m-reader-safe-bottom) + 80px);
+  }
+
+  .m-reader-canvas-host {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+
+  .m-reader-canvas-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .m-reader-canvas-meta .m-reader-bar-label {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .m-reader-scroll {
+    width: 100%;
+    height: 100%;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: calc(var(--m-reader-safe-top, 0px) + 88px) var(--m-margin)
+      calc(var(--m-reader-safe-bottom, 0px) + 96px);
+    scrollbar-width: none;
+  }
+
+  .m-reader-shell[data-reader-layout='tablet-landscape'] .m-reader-scroll,
+  .m-reader-shell[data-reader-layout='tablet-portrait'] .m-reader-scroll {
+    padding-inline: 24px;
+  }
+
+  .m-reader-scroll::-webkit-scrollbar {
+    display: none;
+  }
+
+  .m-reader-scroll.is-focus {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      #000 48px,
+      #000 calc(100% - 48px),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      #000 48px,
+      #000 calc(100% - 48px),
+      transparent 100%
+    );
+  }
+
+  .m-reader-article {
+    width: 100%;
+    max-width: var(--m-measure-prose);
+    margin-inline: auto;
+  }
+
+  .m-reader-shell.is-fit-width .m-reader-article {
+    max-width: 100%;
+  }
+
+  .m-reader-para {
+    margin: 0 0 24px;
+    text-autospace: no-autospace;
+    font-family: var(--m-font-serif);
+    font-size: var(--m-reader-fs, var(--m-type-title));
+    line-height: 1.82;
+    letter-spacing: 0.012em;
+    color: inherit;
+    overflow-wrap: anywhere;
+    opacity: 1;
+    transition: opacity 320ms var(--m-ease-smooth);
+  }
+
+  .m-reader-para:last-child {
+    margin-bottom: 0;
+  }
+
+  .m-reader-para.is-dimmed {
+    opacity: 0.4;
+  }
+
+  .m-reader-word.space-before { padding-inline-start: 0.25em; }
+  .m-reader-word.space-after { padding-inline-end: 0.25em; }
+  .m-reader-word {
+    display: inline;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    line-height: inherit;
+    cursor: pointer;
+    transition:
+      background-color 160ms ease,
+      color 160ms ease;
+  }
+
+  .m-reader-word.is-selected,
+  .m-reader-word:focus-visible {
+    background: var(--m-accent-wash);
+    color: var(--m-primary);
+    outline: none;
+  }
+
+  .m-reader-focus-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .m-reader-focus-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--m-accent-wash);
+    color: var(--m-accent);
+  }
+
+  .m-reader-bar-label {
+    font-size: var(--m-type-meta);
+    font-weight: 600;
+    color: var(--m-ink-2);
+  }
+
+  .m-reader-progress-text {
+    font-size: var(--m-type-meta);
+    font-variant-numeric: tabular-nums;
+    color: var(--m-ink-3);
+  }
+
+  /* 平板横屏伴学栏：查词 / 段落 / 问 Ice 同屏常驻，零模糊通透纸面 */
+  .m-reader-rail {
+    width: clamp(320px, 34vw, 372px);
+    flex-shrink: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 16px;
+    border-left: 1px solid var(--m-air-border);
+    background: var(--m-veil-strong);
+    color: var(--m-ink);
+    overflow: hidden;
+  }
+
+  .m-reader-rail.is-hidden {
+    display: none;
+  }
+
+  .m-rail-tabs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    padding: 4px;
+    border-radius: var(--m-radius-pill);
+    background: var(--m-surface-muted);
+  }
+
+  .m-rail-tab {
+    flex: 1;
+    min-width: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-height: 36px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--m-radius-pill);
+    background: transparent;
+    color: var(--m-ink-2);
+    font: inherit;
+    font-size: var(--m-type-meta);
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color 180ms ease,
+      color 180ms ease;
+  }
+
+  .m-rail-tab.is-active {
+    background: var(--m-surface);
+    color: var(--m-primary);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(19, 57, 106, 0.08);
+  }
+
+  .m-rail-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .m-rail-panel {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .m-rail-panel[hidden] {
+    display: none;
+  }
+
+  .m-rail-outline {
+    overflow: hidden;
+  }
+
+  .m-rail-ice {
+    overflow: hidden;
+  }
+
+  .m-rail-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .m-rail-search input {
+    flex: 1;
+    min-width: 0;
+    min-height: 40px;
+    padding: 0 12px;
+    border-radius: var(--m-radius-pill);
+    border: 1px solid var(--m-air-border);
+    background: var(--m-surface);
+    color: var(--m-ink);
+    font: inherit;
+    font-size: var(--m-type-meta);
+  }
+
+  .m-rail-search input::placeholder {
+    color: var(--m-ink-3);
+  }
+
+  .m-rail-search input[type='search']::-webkit-search-cancel-button {
+    display: none;
+  }
+
+  .m-rail-search input:focus-visible {
+    outline: none;
+    border-color: var(--m-accent-soft);
+  }
+
+  .m-rail-search button {
+    flex-shrink: 0;
+    min-height: 40px;
+    padding: 0 16px;
+    border-radius: var(--m-radius-pill);
+    border: 1px solid var(--m-accent-soft);
+    background: var(--m-accent-wash);
+    color: var(--m-primary);
+    font: inherit;
+    font-size: var(--m-type-meta);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .m-rail-search button:disabled {
+    border-color: transparent;
+    background: var(--m-surface-muted);
+    color: var(--m-ink-3);
+    cursor: default;
+  }
+
+  .m-rail-word-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex-shrink: 0;
+    padding: 16px;
+    border-radius: 16px;
+    border: 1px solid var(--m-air-border);
+    background: var(--m-surface);
+  }
+
+  .m-rail-word-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .m-rail-word-title {
+    min-width: 0;
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .m-rail-word-title strong {
+    font-size: var(--m-type-title);
+    font-weight: 600;
+    color: var(--m-ink);
+    overflow-wrap: anywhere;
+  }
+
+  .m-rail-phonetic {
+    font-family: var(--m-font-mono);
+    font-size: var(--m-type-meta);
+    color: var(--m-ink-3);
+  }
+
+  .m-rail-word-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .m-rail-icon-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: 1px solid var(--m-accent-soft);
+    background: var(--m-accent-wash);
+    color: var(--m-accent);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  .m-rail-icon-btn.is-close {
+    border-color: var(--m-air-border);
+    background: var(--m-surface-soft);
+    color: var(--m-ink-3);
+  }
+
+  .m-rail-quote {
+    margin: 0;
+    padding-left: 8px;
+    border-left: 2px solid var(--m-accent-soft);
+    color: var(--m-ink-2);
+    font-family: var(--m-font-serif);
+    font-size: var(--m-type-meta);
+    line-height: 1.55;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
+  }
+
+  .m-rail-def {
+    margin: 0;
+    color: var(--m-ink);
+    font-size: var(--m-type-body);
+    line-height: 1.65;
+    max-height: 180px;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+  }
+
+  .m-rail-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .m-rail-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 8px;
+    border-radius: var(--m-radius-pill);
+    border: 1px solid var(--m-air-border);
+    background: var(--m-surface-soft);
+    color: var(--m-ink);
+    font: inherit;
+    font-size: var(--m-type-meta);
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      background-color 180ms ease,
+      color 180ms ease,
+      border-color 180ms ease;
+  }
+
+  .m-rail-btn.is-saved {
+    border-color: transparent;
+    background: var(--m-success-wash);
+    color: var(--m-success);
+  }
+
+  .m-rail-btn.is-ice {
+    border-color: var(--m-accent-soft);
+    background: var(--m-accent-wash);
+    color: var(--m-primary);
+  }
+
+  .m-rail-hint {
+    margin: 0;
+    padding: 16px;
+    border-radius: 16px;
+    border: 1px solid var(--m-air-border);
+    background: var(--m-veil-soft);
+    color: var(--m-ink-2);
+    font-size: var(--m-type-meta);
+    line-height: 1.65;
+  }
+
+  .m-rail-words {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex-shrink: 0;
+    padding-top: 8px;
+  }
+
+  .m-rail-kicker {
+    margin: 0;
+    padding-inline: 8px;
+    color: var(--m-ink-3);
+    font-size: var(--m-type-meta);
+    font-weight: 600;
+    letter-spacing: 0.015em;
+  }
+
+  .m-rail-word-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .m-rail-word-chip {
+    min-height: 36px;
+    padding: 0 12px;
+    border-radius: var(--m-radius-pill);
+    border: 1px solid var(--m-air-border);
+    background: var(--m-surface);
+    color: var(--m-ink);
+    font: inherit;
+    font-size: var(--m-type-meta);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .m-rail-ice-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+    min-width: 0;
+  }
+
+  .m-rail-context-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+    min-height: 36px;
+    padding: 0 12px;
+    border-radius: var(--m-radius-pill);
+    border: 1px solid var(--m-accent-soft);
+    background: var(--m-accent-wash);
+    color: var(--m-primary);
+    font: inherit;
+    font-size: var(--m-type-meta);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .m-rail-ice-hint {
+    min-width: 0;
+    font-size: var(--m-type-meta);
+    color: var(--m-ink-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .m-rail-ice-host {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 8px;
+    border-radius: 16px;
+    border: 1px solid var(--m-air-border);
+    background: var(--m-surface);
+  }
+
+  .m-rail-ice-host :global(.ice-chat-list) {
+    max-height: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .m-reader-topbar,
+    .m-reader-bottombar,
+    .m-reader-progress-fill,
+    .m-reader-para {
+      transition-duration: 1ms;
+    }
+  }
+</style>

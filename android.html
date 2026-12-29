@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#edf3f9" />
+    <title>Learning OS</title>
+    <style>
+      /* 桌面端旧皮肤「晴空极简」纯净底色：WebView 首帧即呈静谧天光纸底，零白屏闪烁，零外链资源。 */
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        min-height: 100%;
+        background: #edf3f9;
+        color: #1b2230;
+        -webkit-tap-highlight-color: transparent;
+        overscroll-behavior: none;
+      }
+      html[data-theme='dark'] {
+        background: #0f1419;
+        color: #e5e7eb;
+      }
+      html[data-theme='dark'] body {
+        background: #0f1419;
+      }
+      @media (prefers-color-scheme: dark) {
+        html[data-theme='auto'] body {
+          background: #0f1419;
+        }
+      }
+      #app {
+        min-height: 100vh;
+        min-height: 100dvh;
+      }
+      #lo-android-boot {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        background: #edf3f9;
+        transition: opacity 220ms ease;
+        pointer-events: none;
+        z-index: 10;
+      }
+      html[data-theme='dark'] #lo-android-boot {
+        background: #0f1419;
+      }
+      #lo-android-boot .lo-boot-mark {
+        font: 600 20px/1 system-ui, -apple-system, 'MiSans', 'HarmonyOS Sans SC', 'PingFang SC', sans-serif;
+        letter-spacing: -0.02em;
+        color: #13396a;
+        opacity: 0.85;
+      }
+      html[data-theme='dark'] #lo-android-boot .lo-boot-mark {
+        color: #e5e7eb;
+      }
+      #lo-android-boot.is-hidden {
+        opacity: 0;
+      }
+    </style>
+    <script>
+      (function () {
+        try {
+          var stored = localStorage.getItem('lo.mobile.theme.v1') || localStorage.getItem('lo.mobile.theme');
+          var legacy = localStorage.getItem('lo.theme');
+          var pref = stored === 'dark' || stored === 'light' ? stored : legacy === 'dark' || legacy === 'light' ? legacy : 'auto';
+          var dark = pref === 'dark' || (pref !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.dataset.theme = pref === 'auto' ? (dark ? 'dark' : 'light') : pref;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', dark ? '#0f1419' : '#edf3f9');
+        } catch (e) {
+          document.documentElement.dataset.theme = 'light';
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="lo-android-boot" aria-hidden="true"><span class="lo-boot-mark">Learning OS</span></div>
+    <script>
+      (function () {
+        var boot = document.getElementById('lo-android-boot');
+        var app = document.getElementById('app');
+        if (!boot || !app) return;
+        function dismiss() {
+          boot.classList.add('is-hidden');
+          setTimeout(function () {
+            if (boot && boot.parentNode) boot.parentNode.removeChild(boot);
+          }, 240);
+        }
+        if (app.children.length > 0) return dismiss();
+        if (typeof MutationObserver === 'function') {
+          var observer = new MutationObserver(function () {
+            if (app.children.length > 0) {
+              observer.disconnect();
+              dismiss();
+            }
+          });
+          observer.observe(app, { childList: true });
+        }
+        setTimeout(dismiss, 4000);
+      })();
+    </script>
+    <script type="module" src="/src/mobile/main.ts"></script>
+  </body>
+</html>

@@ -126,6 +126,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 ---------------------------------------------------------------------------
 
 - Qwen3-TTS (Ice Chinese voice clips synthesized locally): Apache License 2.0
+- SenseVoiceSmall (FunAudioLLM / FunASR, Alibaba Group; optional on-demand download via csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17): FunASR Model Open Source License / MIT
 - Kokoro-82M (onnx-community/Kokoro-82M-v1.0-ONNX): Apache License 2.0
 - LJ Speech (en_US-ljspeech-medium): Public Domain
 - Rhasspy Piper Voices (en_US-joe-medium): CC0 1.0 Universal

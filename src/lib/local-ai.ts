@@ -48,7 +48,7 @@ async function resetVoiceRuntime(clearSelectedVoiceFor?: LocalModelPack): Promis
   }
 }
 
-/** Status of every pack, in display order: embedding, asr-base, asr-small, pronunciation-en, tts-std-female, tts-std-male, tts-natural. */
+/** Status of every pack, in display order: embedding, asr-sensevoice, pronunciation-en, tts-std-female, tts-std-male, tts-natural. */
 export async function listLocalModels(): Promise<LocalModelStatus[]> {
   return (await import('./local/packs')).list();
 }
@@ -119,16 +119,13 @@ export async function transcribeLessonAudio(_assetId: string, _opts?: Transcribe
 }
 
 /**
- * Starts loading the installed speech pack into the inference worker ahead of the next recording
- * (for example while the microphone is opening). Resolves to false when no ASR pack is installed.
+ * Starts loading the installed SenseVoiceSmall speech pack into the local service ahead of the
+ * next recording (for example while the microphone is opening). Resolves to false when not
+ * installed or not running on desktop.
  */
 export async function warmLocalSpeech(): Promise<boolean> {
   try {
-    const installed = (await (await import('./local/packs')).list())
-      .filter((p) => p.state === 'installed').map((p) => p.pack);
-    const pack = installed.includes('asr-small') ? 'asr-small' : installed.includes('asr-base') ? 'asr-base' : null;
-    if (!pack) return false;
-    return await (await import('./local/runner')).warm(pack);
+    return await (await import('./local/transcription')).warmSenseVoice();
   } catch {
     return false;
   }

@@ -57,6 +57,8 @@
     refreshDictionaryStatus
   } from '../components/offline.svelte';
   import AccountSettingsCard from '../components/AccountSettingsCard.svelte';
+  import CompanionSettingsCard from '../components/settings/CompanionSettingsCard.svelte';
+  import { isAndroidShellActive } from '../android/platform';
   import BackupAttachments from '../components/settings/BackupAttachments.svelte';
   import AiSetup from '../components/settings/AiSetup.svelte';
   import HfutHelperStatus from '../components/settings/HfutHelperStatus.svelte';
@@ -86,6 +88,7 @@
     ['appearance', '外观'],
     ['about', '关于']
   ] as const;
+  const TOP_LEVEL_SETTINGS_GROUPS = new Set<Group>(groups.map(([id]) => id));
 
   interface Props {
     group?: Group;
@@ -209,6 +212,7 @@
 
   // App auto-update (desktop only).
   const UPDATE_CHECK_KEY = 'lo.updateCheck';
+  const isAndroidUi = isAndroidShellActive();
   let desktopApp = $state(isDesktopShell());
   let appVersion = $state('');
   let autoCheckUpdate = $state(readAutoCheckUpdate());
@@ -268,8 +272,9 @@
       .catch(() => {});
   });
 
-  // Keep the category navigation in view when opening a settings deep link, and auto-expand
-  // the AI advanced panel when targeting model-tiers / providers / budget.
+  // Keep top-level tabs at the top of the page. Only scroll & highlight when deep-linking
+  // to a specific subsection inside a tab, and auto-expand the AI advanced panel when targeting
+  // model-tiers / providers / budget.
   $effect(() => {
     if (ADVANCED_AI_SECTIONS.has(group) || (focusSection && ADVANCED_AI_SECTIONS.has(focusSection))) {
       advancedOpen = true;
@@ -277,13 +282,15 @@
     if (focusSection && focusSection !== 'account') {
       const target = focusSection;
       void tick().then(() => {
-        const el =
-          document.querySelector(`[data-tour="settings-${target}"]`) ??
-          document.getElementById(target + '-section');
-        if (el) {
-          el.scrollIntoView({ block: 'center' });
-          el.classList.add('ice-effect-highlight');
-          window.setTimeout(() => el.classList.remove('ice-effect-highlight'), 1100);
+        if (!TOP_LEVEL_SETTINGS_GROUPS.has(target)) {
+          const el =
+            document.querySelector(`[data-tour="settings-${target}"]`) ??
+            document.getElementById(target + '-section');
+          if (el) {
+            el.scrollIntoView({ block: 'center' });
+            el.classList.add('ice-effect-highlight');
+            window.setTimeout(() => el.classList.remove('ice-effect-highlight'), 1100);
+          }
         }
         onFocusHandled?.();
       });
@@ -1730,6 +1737,7 @@
     </details>
   </div>
   <div class="sections" hidden={active !== 'backup'}>
+    {#if !isAndroidUi}
     <!-- Offline & Install Section -->
     <section class="tile-card settings-card" aria-labelledby="offline-heading">
       <div class="section-head">
@@ -1811,50 +1819,54 @@
       {/if}
     </section>
     <p class="privacy-note"><a href="#/privacy">隐私说明</a></p>
+    {/if}
   </div>
   <div class="sections" hidden={active !== 'backup'}>
-    <DataBackendCard />
-    <section class="tile-card settings-card" aria-labelledby="app-update-heading" data-tour="settings-update">
-      <div class="section-head">
-        <h2 id="app-update-heading" class="section-title">应用更新</h2>
-        <p class="section-desc">
-          桌面版启动 10 秒后在后台检查一次新版本；发现新版本时会在右下角提示，下载和安装由你确认。
-        </p>
-      </div>
-      {#if !desktopApp}
-        <p class="muted-note">自动更新只在 Windows 桌面版提供；浏览器版通过离线缓存自动更新。</p>
-      {:else}
-        <div class="update-setting-row">
-          <div>
-            <strong>启动时检查更新</strong>
-            <p class="muted-note">关闭后只有手动点「检查更新」才会检查。</p>
-          </div>
-          <GlassSwitch
-            size="sm"
-            label="启动时检查更新"
-            bind:checked={autoCheckUpdate}
-            onchange={(checked) => handleAutoCheckUpdateChange(checked)}
-          />
+    <CompanionSettingsCard />
+    {#if !isAndroidUi}
+      <DataBackendCard />
+      <section class="tile-card settings-card" aria-labelledby="app-update-heading" data-tour="settings-update">
+        <div class="section-head">
+          <h2 id="app-update-heading" class="section-title">应用更新</h2>
+          <p class="section-desc">
+            桌面版启动 10 秒后在后台检查一次新版本；发现新版本时会在右下角提示，下载和安装由你确认。
+          </p>
         </div>
-        <div class="update-card-foot">
-          <span class="update-version">当前版本：{appVersion ? appVersion : '读取中…'}</span>
-          <button type="button" class="btn btn-sm" disabled={checkingUpdate} onclick={() => void handleCheckUpdate()}><Icon name="sync" size={16} />
-            {checkingUpdate ? '正在检查…' : '检查更新'}
-          </button>
-        </div>
-        {#if updateCardMessage}
-          <div
-            class="alert"
-            class:alert-success={updateCardKind === 'success'}
-            class:alert-error={updateCardKind === 'error'}
-            role={updateCardKind === 'error' ? 'alert' : 'status'}
-            style="margin-top: 12px;"
-          >
-            {updateCardMessage}
+        {#if !desktopApp}
+          <p class="muted-note">自动更新只在 Windows 桌面版提供；浏览器版通过离线缓存自动更新。</p>
+        {:else}
+          <div class="update-setting-row">
+            <div>
+              <strong>启动时检查更新</strong>
+              <p class="muted-note">关闭后只有手动点「检查更新」才会检查。</p>
+            </div>
+            <GlassSwitch
+              size="sm"
+              label="启动时检查更新"
+              bind:checked={autoCheckUpdate}
+              onchange={(checked) => handleAutoCheckUpdateChange(checked)}
+            />
           </div>
+          <div class="update-card-foot">
+            <span class="update-version">当前版本：{appVersion ? appVersion : '读取中…'}</span>
+            <button type="button" class="btn btn-sm" disabled={checkingUpdate} onclick={() => void handleCheckUpdate()}><Icon name="sync" size={16} />
+              {checkingUpdate ? '正在检查…' : '检查更新'}
+            </button>
+          </div>
+          {#if updateCardMessage}
+            <div
+              class="alert"
+              class:alert-success={updateCardKind === 'success'}
+              class:alert-error={updateCardKind === 'error'}
+              role={updateCardKind === 'error' ? 'alert' : 'status'}
+              style="margin-top: 12px;"
+            >
+              {updateCardMessage}
+            </div>
+          {/if}
         {/if}
-      {/if}
-    </section>
+      </section>
+    {/if}
     <div data-tour="settings-account"><AccountSettingsCard focusRequested={focusSection === 'account'} {onFocusHandled} /></div>
     <!-- NEW 3: Local Data Backup & Retention Policy -->
     <section

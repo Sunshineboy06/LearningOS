@@ -21,22 +21,16 @@
     'tts-std-female' | 'tts-std-male' | 'tts-natural'
   >;
 
-  // Speech figures come from docs/reports/core-V3c-quality.md (10-minute lecture, 16 GB laptop).
   const INFO: Record<
     CoreLocalModelPack,
     { title: string; hint: string; badge?: string; need?: string; source?: string }
   > = {
     embedding: { title: '语义检索', hint: '按意思找笔记、板书、转写和资料，边读边问引用的出处更准。' },
-    'asr-base': {
-      title: '语音转写 · 标准',
+    'asr-sensevoice': {
+      title: '语音转写（SenseVoiceSmall）',
       badge: '推荐',
-      hint: '把课堂录音转成带时间点的文字，转得快、省内存。同音错字较多，配置了 AI 时可以用 AI 校对一遍，错字会少很多。',
-      need: '内存 8 GB 即可 · 10 分钟录音约 2 分钟转完'
-    },
-    'asr-small': {
-      title: '语音转写 · 高精度',
-      hint: '不用 AI 也更准，专业术语很少出错，适合想完全离线的时候。两个都装时转写默认用它。',
-      need: '建议内存 16 GB · 转写较慢，10 分钟录音约 6 分钟'
+      hint: '电脑端统一语音转文字与课堂录音转写引擎，支持中英混说、自动标点与数字规范；按需下载不内置，装好后完全离线运行。',
+      need: '约 240 MB · 电脑端本地多线程推理，不上传录音'
     },
     'pronunciation-en': {
       title: '英语发音评分',

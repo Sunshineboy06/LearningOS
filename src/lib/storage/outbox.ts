@@ -10,6 +10,7 @@ export type Entry = { table: string; key: IndexableType; time: number; nonce: st
 const muted = new WeakSet<IDBTransaction>();
 const scheduled = new WeakSet<IDBTransaction>();
 export function mute(tx: Transaction) { muted.add(tx.idbtrans); }
+export function isMuted(tx: Transaction): boolean { return muted.has(tx.idbtrans); }
 let installed = false;
 let wake: (() => void) | undefined;
 export function restoreJournal() {

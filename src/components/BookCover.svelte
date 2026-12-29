@@ -1,6 +1,7 @@
 <script lang="ts">
   import { getArticle, type ArticleSummary } from '../lib';
   import {
+    getImageCoverUrl,
     getPdfCoverUrl,
     hasExplicitArticleTitle,
     isFileMaterial,
@@ -20,7 +21,9 @@
   let fileKindLabel = $derived(
     article.kind === 'pdf'
       ? 'PDF'
-      : article.kind === 'pptx'
+      : article.kind === 'image'
+        ? '图片'
+        : article.kind === 'pptx'
         ? 'PPT'
         : article.kind === 'docx'
           ? 'DOCX'
@@ -70,7 +73,14 @@
     loading = true;
     try {
       if (isFile) {
-        if (article.kind === 'pdf' || article.hasBlob) {
+        if (article.kind === 'image') {
+          const url = await getImageCoverUrl(article.id).catch(() => null);
+          if (url) {
+            pdfUrl = url;
+            loading = false;
+            return;
+          }
+        } else if (article.kind === 'pdf' || article.hasBlob) {
           const url = await getPdfCoverUrl(article.id).catch(() => null);
           if (url) {
             pdfUrl = url;

@@ -24,6 +24,8 @@
     listMyVocabBooks,
     listVocabBooks,
     lookupLearnerExtension,
+    onVocabChanged,
+    onWordsChanged,
     removeVocabBook,
     setActiveVocabBook,
     setVocabDailyNew,
@@ -222,6 +224,22 @@
 
   onMount(() => {
     void init();
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleRefresh = () => {
+      if (loading || ratingBusy || goalBusy || bookBusy || immersive) return;
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => {
+        refreshTimer = null;
+        void applyCoreData().catch(() => {});
+      }, 250);
+    };
+    const offVocab = onVocabChanged(scheduleRefresh);
+    const offWords = onWordsChanged(scheduleRefresh);
+    return () => {
+      offVocab();
+      offWords();
+      if (refreshTimer) clearTimeout(refreshTimer);
+    };
   });
 
   onDestroy(() => stopSpeaking());

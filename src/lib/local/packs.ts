@@ -14,8 +14,9 @@ export const cacheName = (pack:LocalModelPack) => 'lo-model-'+pack+'-'+packs[pac
 const size = (pack:LocalModelPack) => packs[pack].files.reduce((n,f)=>n+f.size,0);
 const packSource = (pack:LocalModelPack): string | undefined => (packs[pack] as { source?: string }).source;
 const browserUnsupported = (pack:LocalModelPack, desktop: boolean) =>
-  !desktop && (pack === 'tts-natural' || packSource(pack) === 'cnb');
+  !desktop && (pack === 'asr-sensevoice' || pack === 'tts-natural' || packSource(pack) === 'cnb');
 const BROWSER_PACK_ERRORS: Partial<Record<LocalModelPack, string>> = {
+  'asr-sensevoice': '请在桌面版安装语音转写功能包',
   'pronunciation-en': '请在桌面版安装英语发音评分包',
   'tts-std-female': '请在桌面版安装标准女声语音包',
   'tts-std-male': '请在桌面版安装标准男声语音包',

@@ -1,20 +1,13 @@
-import { recognizeWindow } from './whisper';
 import packs from '../../../server/packs.json';
-import { wavSource,nativeDecode,decodedSource,transcribe } from './audio';
-import type { LocalModelPack,TranscribeOptions } from '../types';
-import type { FeatureExtractionPipeline,AutomaticSpeechRecognitionPipeline } from '@huggingface/transformers';
+import type { LocalModelPack } from '../types';
+import type { FeatureExtractionPipeline } from '@huggingface/transformers';
 
 interface Job {
   pack: LocalModelPack;
   runtime: string;
   storage: {cache:string} | {origin:string;token:string};
   texts: string[];
-  audio: Blob;
-  terms?: string[];
-  language?: TranscribeOptions['language'];
-  warm?: boolean;
 }
-let asr: AutomaticSpeechRecognitionPipeline;
 let extractor: FeatureExtractionPipeline;
 const send = (data:unknown) => self.postMessage(data);
 const offline = async ():Promise<Response> => { throw new Error('推理期间禁止联网'); };
@@ -51,43 +44,14 @@ async function load({pack,runtime,storage}:Job) {
   };
   try {
     const options = {device:'wasm',dtype:'q8',local_files_only:true} as const;
-    if (pack!=='embedding') {
-      asr = await pipeline<'automatic-speech-recognition'>('automatic-speech-recognition',modelId,options);
-    } else extractor = await pipeline<'feature-extraction'>('feature-extraction',modelId,options);
+    extractor = await pipeline<'feature-extraction'>('feature-extraction',modelId,options);
   } finally { self.fetch = offline; }
-}
-
-async function decode(blob:Blob) {
-  if (typeof OfflineAudioContext!=='undefined') return nativeDecode(blob);
-  // Chrome and WebView2 expose Web Audio on Window only. Transfer decoded planes back.
-  return new Promise<Float32Array[]>((resolve,reject)=>{
-    const channel=new MessageChannel();
-    channel.port1.onmessage=({data})=>{
-      channel.port1.close();
-      if (data.error) reject(new Error(data.error));
-      else resolve(data.channels);
-    };
-    (self as unknown as {postMessage:(msg:object,ports:Transferable[])=>void}).postMessage({decode:true},[channel.port2]);
-  });
 }
 
 self.onmessage = async ({data}:MessageEvent<Job>) => {
   try {
-    if (data.warm) {
-      if (data.pack!=='embedding' && !asr) await load(data);
-      send({result:true});
-      return;
-    }
     if (data.pack!=='embedding') {
-      const wav=await wavSource(data.audio);
-      if (!asr) await load(data);
-      send({stage:'decoding',done:0,total:wav?.seconds ?? 0});
-      const source=wav ?? decodedSource(await decode(data.audio));
-      const result=await transcribe(source,data.language,
-        (pcm,options,previous)=>recognizeWindow(asr,pcm,options.language,data.terms ?? [],previous),
-        (done,total)=>send({stage:'transcribing',done,total}));
-      send({result});
-      return;
+      throw new Error('不支持的浏览器端推理任务。');
     }
     if (!extractor) await load(data);
     const output = await extractor(data.texts,{pooling:'mean',normalize:true});

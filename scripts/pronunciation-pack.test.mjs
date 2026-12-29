@@ -21,10 +21,18 @@ const EXPECTED_FILES = [
 ];
 
 describe('pronunciation-en pack manifest and CNB downloads', () => {
-  it('keeps the three existing packs and pins pronunciation plus all standard voice packs', () => {
+  it('keeps embedding, replaces legacy Whisper packs with SenseVoiceSmall, and pins pronunciation plus voice packs', () => {
     expect(Object.keys(packs)).toEqual([
-      'embedding', 'asr-base', 'asr-small', 'pronunciation-en', 'tts-std-female', 'tts-std-male', 'tts-natural'
+      'embedding', 'asr-sensevoice', 'pronunciation-en', 'tts-std-female', 'tts-std-male', 'tts-natural'
     ]);
+    expect(packs['asr-base']).toBeUndefined();
+    expect(packs['asr-small']).toBeUndefined();
+    expect(packs['asr-sensevoice']).toMatchObject({
+      modelId: 'csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17',
+      revision: '2365baeacb507f821a0c8120fcee3d484dba7a07'
+    });
+    expect(packs['asr-sensevoice'].files).toHaveLength(2);
+    expect(packs['asr-sensevoice'].files.reduce((sum, file) => sum + file.size, 0)).toBe(239549735);
     const pack = packs['pronunciation-en'];
     expect(pack).toMatchObject({
       modelId: 'learningos-release/pronunciation-en-v1',

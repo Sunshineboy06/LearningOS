@@ -15,6 +15,7 @@ export interface Block {
 export type ArticleKind =
   | 'web'
   | 'pdf'
+  | 'image'
   | 'text'
   | 'sample'
   | 'docx'
@@ -729,6 +730,10 @@ export interface ChatSession {
   id: string;
   /** Surface that created this conversation; scopes history so shell chats do not leak into a lesson. */
   origin?: ChatOrigin;
+  /** Client that started this conversation; drives the unclassified history group. */
+  client?: ChatClient;
+  /** User-created history folder; explicit placement wins over course grouping. */
+  folderId?: string;
   /** Context fixed when a shell conversation starts without a lesson, exam or article. */
   originContext?: ChatContextSnapshot;
   articleId?: string;
@@ -761,6 +766,40 @@ export interface ChatSession {
 
 /** Which surface created a conversation. History stays scoped to its origin. */
 export type ChatOrigin = 'ice' | 'companion' | 'reader';
+
+/** Usage end that created a conversation. Legacy rows without it count as desktop. */
+export type ChatClient = 'desktop' | 'mobile' | 'web';
+
+export interface ChatFolder {
+  id: string;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ChatHistoryCourseGroup {
+  spaceId: string;
+  title: string;
+  sessions: ChatSession[];
+}
+
+export interface ChatHistoryFolderGroup {
+  folderId: string;
+  name: string;
+  sessions: ChatSession[];
+}
+
+export interface ChatHistoryClientGroup {
+  client: ChatClient;
+  label: string;
+  sessions: ChatSession[];
+}
+
+export interface ChatHistoryGroups {
+  folders: ChatHistoryFolderGroup[];
+  courses: ChatHistoryCourseGroup[];
+  unclassified: ChatHistoryClientGroup[];
+}
 
 /** Immutable context captured from the sending surface for one turn. */
 export interface ChatContextSnapshot {
@@ -2824,8 +2863,7 @@ export interface PracticePrompt {
 /** Optional packs the user installs from Settings. Nothing is downloaded until they click install. */
 export type LocalModelPack =
   | 'embedding'
-  | 'asr-base'
-  | 'asr-small'
+  | 'asr-sensevoice'
   | 'pronunciation-en'
   | 'tts-std-female'
   | 'tts-std-male'
@@ -2878,8 +2916,8 @@ export interface TranscriptionProgress {
 }
 
 export interface TranscribeOptions {
-  /** Defaults to the installed ASR pack, preferring 'asr-small' when both are installed. */
-  pack?: 'asr-base' | 'asr-small';
+  /** Optional local ASR pack id (defaults to 'asr-sensevoice'). */
+  pack?: 'asr-sensevoice';
   /** Default 'zh': mostly Chinese with English terms. */
   language?: 'zh' | 'en' | 'auto';
   /** Replace an earlier local transcript of the same recording instead of refusing. */
@@ -3139,7 +3177,16 @@ export interface IceDeskSnapshot {
   /** Current main-window page summary so the quick panel can show what Ice sees. */
   contextLabel?: string;
   /** Recent top-level conversations for the quick panel history list. */
-  history?: Array<{ id: string; title: string; updatedAt: number }>;
+  history?: Array<{
+    id: string;
+    title: string;
+    updatedAt: number;
+    spaceId?: string;
+    folderId?: string;
+    client?: ChatClient;
+    /** Precomputed grouping label (文件夹 · X / 课程 · X / 桌面端 / 移动端 / 网页端). */
+    group?: string;
+  }>;
   /** Earlier messages of the selected conversation, before any active turn. */
   messages?: Array<{ id: string; role: 'user' | 'assistant'; content: string; createdAt: number; status?: ChatTurnStatus }>;
 }
@@ -3321,4 +3368,261 @@ export interface IceTaskRevalidationResult {
   cleaned?: boolean;
   /** Always false: resuming never auto-replays write operations. */
   autoReplayedWrites: false;
+}
+
+export interface CompanionEndpoint {
+  kind: 'lan' | 'vpn' | 'p2p';
+  url: string;
+}
+
+export interface CompanionP2pConfig {
+  enabled: boolean;
+  networkName: string;
+  networkSecret: string;
+  pcVirtualIp: string;
+  pcCompanionPort: number;
+  localForwardPort: number;
+  peers: string[];
+}
+
+export interface CompanionP2pServerStatus {
+  available: boolean;
+  enabled: boolean;
+  running: boolean;
+  connected: boolean;
+  peerCount: number;
+  networkName: string;
+  pcVirtualIp: string;
+  localForwardPort: number;
+  peers: string[];
+  startedAt: number | null;
+  lastError?: string;
+}
+
+export interface AndroidP2pTunnelStatus {
+  available: boolean;
+  running: boolean;
+  connected: boolean;
+  forwardReady: boolean;
+  localUrl?: string | null;
+  clientVirtualIp?: string | null;
+  networkName?: string | null;
+  binaryPath?: string | null;
+  lastError?: string | null;
+  recentLogs?: string[];
+  startedAtMs?: number | null;
+}
+
+export interface CompanionPairQrPayload {
+  v: 1;
+  serverId: string;
+  serverName: string;
+  endpoints: CompanionEndpoint[];
+  pin: string;
+  nonce: string;
+  expiresAt: number;
+}
+
+export interface CompanionPairRequestPayload {
+  requestId: string;
+  pollToken: string;
+  expiresAt: number;
+}
+
+export interface CompanionPairRequestStatus {
+  status: 'pending' | 'approved' | 'rejected' | 'expired';
+  expiresAt?: number;
+  deviceToken?: string;
+  serverId?: string;
+  serverName?: string;
+  scopes?: string[];
+  serverNow?: number;
+  p2p?: CompanionP2pConfig;
+}
+
+export interface CompanionPendingPairRequest {
+  id: string;
+  deviceId: string;
+  deviceName: string;
+  platform: 'android-phone' | 'android-tablet';
+  via: 'lan' | 'usb';
+  remoteIp?: string;
+  createdAt: number;
+  expiresAt: number;
+  status?: 'pending' | 'approved' | 'rejected';
+}
+
+export interface PairedDeviceInfo {
+  deviceId: string;
+  deviceName: string;
+  platform: 'android-phone' | 'android-tablet';
+  scopes: string[];
+  createdAt: number;
+  lastSeenAt: number;
+  revokedAt: number | null;
+}
+
+export type CompanionTaskKind = 'text' | 'local';
+export type CompanionTaskStatus = 'pending' | 'running' | 'done' | 'error' | 'cancelled';
+
+export interface CompanionTask {
+  id: string;
+  deviceId?: string;
+  prompt: string;
+  kind: CompanionTaskKind;
+  title?: string;
+  sessionId?: string;
+  context?: { label?: string; detail?: string };
+  status: CompanionTaskStatus;
+  progress?: string;
+  content?: string;
+  error?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface CompanionTaskUpdatePatch {
+  status?: CompanionTaskStatus;
+  progress?: string;
+  content?: string;
+  error?: string;
+  sessionId?: string;
+}
+
+export interface CompanionServerStatus {
+  enabled: boolean;
+  port: number | null;
+  serverId: string;
+  serverName: string;
+  endpoints: CompanionEndpoint[];
+  devices: PairedDeviceInfo[];
+  p2p?: CompanionP2pServerStatus;
+}
+
+export interface CompanionPingResult {
+  ok: boolean;
+  endpoint: CompanionEndpoint;
+  latencyMs: number;
+  serverId: string;
+  serverName: string;
+  serverNow: number;
+  clockOffsetMs: number;
+  gatewayOnline: boolean;
+  p2p?: CompanionP2pConfig;
+  /** Current LAN endpoints reported by the PC, used to refresh stale addresses. */
+  endpoints?: CompanionEndpoint[];
+}
+
+export interface CompanionClientConfig {
+  serverId: string;
+  serverName: string;
+  deviceId: string;
+  deviceName: string;
+  platform: 'android-phone' | 'android-tablet';
+  deviceToken: string;
+  endpoints: CompanionEndpoint[];
+  activeEndpoint?: CompanionEndpoint;
+  wifiOnlyLargeFiles: boolean;
+  /** Default true: automatically push/pull Tier 1 lightweight learning data when connected. */
+  autoRealtimeSync?: boolean;
+  clockOffsetMs: number;
+  lastSyncAt?: number;
+  gatewayOnline?: boolean;
+  p2p?: CompanionP2pConfig;
+}
+
+export interface AndroidSyncPolicyGroup {
+  tier: 'realtime-rw' | 'realtime-ro' | 'manual-heavy' | 'local-only';
+  title: string;
+  summary: string;
+  tables: readonly string[];
+}
+
+export interface AndroidRealtimeSyncState {
+  enabled: boolean;
+  running: boolean;
+  status: 'idle' | 'syncing' | 'offline' | 'error';
+  pendingChanges: number;
+  lastSyncAt: number | null;
+  lastEndpoint?: CompanionEndpoint;
+  lastError?: string | null;
+}
+
+export interface AndroidStorageSummary {
+  cachedArticleCount: number;
+  cachedBlobCount: number;
+  cachedObjectCount: number;
+  cachedMediaBytes: number;
+  lightweightWordCount: number;
+  lightweightNoteCount: number;
+  lightweightInquiryCount: number;
+  lightweightCourseCount: number;
+  orphanRecordCount: number;
+  pendingRealtimePushCount: number;
+}
+
+export interface CompanionDataHealthReport {
+  removedOrphanSummaries: number;
+  removedOrphanBlobs: number;
+  removedOrphanPages: number;
+  removedOrphanObjects: number;
+  reclaimedBytes: number;
+}
+
+export interface CompanionSyncSummary {
+  pushedTables: number;
+  pushedRows: number;
+  pulledRows: number;
+  endpoint: CompanionEndpoint;
+  syncedAt: number;
+  transferredBytes?: number;
+  transferDurationMs?: number;
+  avgSpeedBytesPerSec?: number;
+}
+
+export interface CompanionCatalogCourse {
+  id: string;
+  name: string;
+  articleCount: number;
+}
+
+export interface CompanionCatalogItem {
+  id: string;
+  title: string;
+  kind: string;
+  spaceId?: string;
+  spaceName?: string;
+  mime?: string;
+  hasBinary: boolean;
+  sizeBytes: number;
+  updatedAt: number;
+}
+
+export interface CompanionCatalog {
+  serverId: string;
+  serverName: string;
+  pcMigrated?: boolean;
+  generatedAt: number;
+  courses: CompanionCatalogCourse[];
+  items: CompanionCatalogItem[];
+  counts: {
+    articles: number;
+    words: number;
+    notes: number;
+  };
+}
+
+export interface CompanionSelectiveSyncOptions {
+  articleIds: string[];
+  syncLearningData?: boolean;
+  downloadBinaries?: boolean;
+  onProgress?: (progress: {
+    stage: string;
+    done: number;
+    total: number;
+    label?: string;
+    loadedBytes?: number;
+    totalBytes?: number;
+    speedBytesPerSec?: number;
+  }) => void;
 }

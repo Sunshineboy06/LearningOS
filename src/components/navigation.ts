@@ -97,7 +97,8 @@ export type Route =
   | { name: 'settings'; focus?: SettingsFocus }
   | { name: 'import' }
   | { name: 'privacy' }
-  | { name: 'glass-lab' };
+  | { name: 'glass-lab' }
+  | { name: 'android-motion-lab' };
 
 function safeDecode(value: string): string {
   try {
@@ -318,6 +319,7 @@ export function parseHash(hash: string): Route {
   if (clean === '/import') return { name: 'import' };
   if (clean === '/privacy') return { name: 'privacy' };
   if (clean === '/lab/glass' && import.meta.env.DEV) return { name: 'glass-lab' };
+  if (clean === '/lab/android-motion' && import.meta.env.DEV) return { name: 'android-motion-lab' };
 
   return { name: 'today' };
 }
@@ -373,6 +375,7 @@ export function routeToHash(r: Route): string {
     return r.focus ? `/settings?tab=${r.focus}` : '/settings';
   }
   if (r.name === 'glass-lab') return '/lab/glass';
+  if (r.name === 'android-motion-lab') return '/lab/android-motion';
   if (r.name === 'lesson') {
     const base = `/lessons/${encodeURIComponent(r.id)}`;
     const params = new URLSearchParams();

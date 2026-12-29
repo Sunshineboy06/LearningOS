@@ -111,7 +111,55 @@ const api = vi.hoisted(() => {
         [key: string]: unknown;
       }): Promise<void> => {}
     ),
-    shouldOfferDiagramInteraction: vi.fn(() => false)
+    shouldOfferDiagramInteraction: vi.fn(() => false),
+    chatClientLabel: vi.fn((client?: string) =>
+      client === 'mobile' ? '移动端' : client === 'web' ? '网页端' : '桌面端'
+    ),
+    listChatFolders: vi.fn(async (): Promise<Array<{ id: string; name: string; createdAt: number; updatedAt: number }>> => []),
+    createChatFolder: vi.fn(async (name: string) => ({ id: 'folder-1', name, createdAt: 1, updatedAt: 1 })),
+    deleteChatFolder: vi.fn(async () => {}),
+    assignChatSessionFolder: vi.fn(async () => {}),
+    listSpaces: vi.fn(async (): Promise<Array<{ id: string; name: string }>> => []),
+    groupChatHistory: vi.fn(
+      (
+        sessions: Array<Record<string, any>>,
+        options: { spaces?: Array<{ id: string; name: string }>; folders?: Array<{ id: string; name: string }> } = {}
+      ) => {
+        const folders = options.folders ?? [];
+        const spaces = options.spaces ?? [];
+        const folderIds = new Set(folders.map((folder) => folder.id));
+        const spaceNames = new Map(spaces.map((space) => [space.id, space.name]));
+        const top = sessions.filter((session) => !session.parentSessionId);
+        const folderGroups = folders.map((folder) => ({
+          folderId: folder.id,
+          name: folder.name,
+          sessions: top.filter((session) => session.folderId === folder.id)
+        }));
+        const courseGroups = [...spaceNames.entries()]
+          .map(([spaceId, title]) => ({
+            spaceId,
+            title,
+            sessions: top.filter(
+              (session) =>
+                !(session.folderId && folderIds.has(session.folderId)) && session.spaceId === spaceId
+            )
+          }))
+          .filter((group) => group.sessions.length > 0);
+        const unclassified = (['desktop', 'mobile', 'web'] as const)
+          .map((client) => ({
+            client,
+            label: client === 'mobile' ? '移动端' : client === 'web' ? '网页端' : '桌面端',
+            sessions: top.filter(
+              (session) =>
+                !(session.folderId && folderIds.has(session.folderId)) &&
+                !spaceNames.has(session.spaceId) &&
+                (session.client ?? 'desktop') === client
+            )
+          }))
+          .filter((group) => group.sessions.length > 0);
+        return { folders: folderGroups, courses: courseGroups, unclassified };
+      }
+    )
   };
 });
 
@@ -156,6 +204,8 @@ beforeEach(() => {
   rows = [];
   api.listChatMessages.mockImplementation(async () => rows);
   api.listChatSessions.mockResolvedValue([]);
+  api.listChatFolders.mockResolvedValue([]);
+  api.listSpaces.mockResolvedValue([]);
   api.getChatSession.mockResolvedValue(undefined);
   api.getLesson.mockResolvedValue(undefined);
   api.getExamPlan.mockResolvedValue(undefined);
@@ -1746,5 +1796,69 @@ describe('CompanionPanel Ice experience', () => {
     expect(btn.textContent).toContain('任务');
     btn.click();
     expect(onOpenTasks).toHaveBeenCalledOnce();
+  });
+
+  it('groups global history by folder, course and client, and manages folders', async () => {
+    api.listChatFolders.mockResolvedValue([
+      { id: 'f1', name: '期末复习', createdAt: 1, updatedAt: 5 }
+    ]);
+    api.listSpaces.mockResolvedValue([{ id: 'sp1', name: '高等数学' }]);
+    api.listChatSessions.mockResolvedValue([
+      { id: 'sf', folderId: 'f1', spaceId: 'sp1', client: 'desktop', title: '文件夹对话', updatedAt: 9 },
+      { id: 'sc', spaceId: 'sp1', client: 'desktop', title: '课程对话', updatedAt: 8 },
+      { id: 'sd', title: '桌面闲聊', updatedAt: 7 },
+      { id: 'sm', client: 'mobile', title: '手机提问', updatedAt: 6 },
+      { id: 'sw', client: 'web', title: '网页提问', updatedAt: 5 }
+    ]);
+    app = mount(CompanionPanel, {
+      target: document.body,
+      props: {
+        title: 'Ice',
+        sessionTitle: '自由问答',
+        emptyHint: '问问 Ice',
+        spaceId: undefined,
+        lessonId: undefined,
+        examPlanId: undefined,
+        articleId: undefined
+      }
+    });
+    await vi.waitFor(() => expect(document.querySelector('.composer-input')).not.toBeNull());
+    await settle();
+
+    findButton('历史')!.click();
+    await vi.waitFor(() => expect(document.querySelector('.history-group')).not.toBeNull());
+    const panelText = document.querySelector('.history-panel')!.textContent ?? '';
+    expect(panelText).toContain('期末复习');
+    expect(panelText).toContain('高等数学');
+    expect(panelText).toContain('未分类');
+    expect(panelText).toContain('桌面端');
+    expect(panelText).toContain('移动端');
+    expect(panelText).toContain('网页端');
+    expect(panelText).toContain('文件夹对话');
+    expect(panelText).toContain('课程对话');
+    expect(panelText).toContain('手机提问');
+    expect(panelText).toContain('网页提问');
+
+    const input = document.querySelector<HTMLInputElement>('.history-folder-input')!;
+    input.value = '错题本';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    findButton('新建文件夹')!.click();
+    await vi.waitFor(() => expect(api.createChatFolder).toHaveBeenCalledWith('错题本'));
+
+    await vi.waitFor(() => {
+      const select = document.querySelector<HTMLSelectElement>('.history-folder-select')!;
+      expect(select.disabled).toBe(false);
+      select.value = 'f1';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      expect(api.assignChatSessionFolder).toHaveBeenCalledWith('sf', 'f1');
+    });
+
+    await vi.waitFor(() => {
+      const del = document.querySelector<HTMLButtonElement>('.history-folder-del')!;
+      expect(del.disabled).toBe(false);
+      del.click();
+      expect(api.deleteChatFolder).toHaveBeenCalledWith('f1');
+    });
   });
 });

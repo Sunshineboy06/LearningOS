@@ -1,0 +1,1470 @@
+<script lang="ts">
+  /**
+   * 课程 · M3 List-Detail 范式
+   * - 手机（<600）：单栏课程列表 → 推入课次详情；点「一键开始上课」或课次直接切入沉浸听课工作台，
+   *   专注「实时录音转文字 + 一键拍板书」，不渲染重课件分栏。
+   * - 平板竖屏（600–839）：2 列课程卡片 → 推入详情，解锁「展示资料」区。
+   * - 平板横屏（>=840）：左 360px 固定课程列表 + 右弹性课次/资料详情，切课零跳页。
+   */
+  import { onDestroy, onMount } from 'svelte';
+  import type { Component } from 'svelte';
+  import * as libApi from '../../lib';
+  import {
+    listArticles,
+    listLessons,
+    listLocalArticleIds,
+    listSpaces,
+    type ArticleSummary,
+    type DictEntry,
+    type Lesson,
+    type SpaceCategory,
+    type StudySpace
+  } from '../../lib';
+  import { androidBridge, type MobileFormFactor } from '../bridge';
+  import { mobileToast } from '../theme/toast.svelte';
+  import Icon from '../../components/Icon.svelte';
+  import MobileLessonWorkspace, {
+    type LessonMaterial
+  } from '../components/lesson/MobileLessonWorkspace.svelte';
+  import type { LessonTranscriptChannel } from '../components/lesson/MobileClassRecorderBar.svelte';
+  import type {
+    LessonEndPayload,
+    LessonOverview
+  } from '../components/lesson/MobileClassOverviewCard.svelte';
+  import type { ReaderLookupInfo } from '../components/reader/MobileReaderShell.svelte';
+  import { LessonAsrPipeline } from '../components/lesson/lessonAsrPipeline';
+
+  interface Props {
+    formFactor: MobileFormFactor;
+    openSpaceId?: string | null;
+    onImmersiveChange?: (active: boolean) => void;
+    onNavigate: (route: string) => void;
+    onOpenIce: (context?: { prompt?: string; label?: string }) => void;
+  }
+
+  interface ActiveClassSession {
+    sessionId: string;
+    spaceId: string;
+    title: string;
+    subtitle: string;
+    lessonId?: string;
+  }
+
+  let { formFactor, openSpaceId, onNavigate, onOpenIce, onImmersiveChange }: Props = $props();
+
+  const isPhone = $derived(formFactor === 'phone');
+  const isTablet = $derived(formFactor !== 'phone');
+  const isLandscape = $derived(formFactor === 'tablet-landscape');
+  const margin = $derived(isPhone ? '16' : '24');
+  const columns = $derived(isPhone ? '1' : '2');
+
+  const CATEGORY_LABELS: Record<SpaceCategory, string> = {
+    general: '通识',
+    math: '数学',
+    science: '理工',
+    language: '语言',
+    programming: '编程',
+    custom: '自定义'
+  };
+
+  const LESSON_STATUS_LABELS: Record<Lesson['status'], string> = {
+    live: '上课中',
+    pending: '待整理',
+    organized: '已整理'
+  };
+
+  let spaces = $state<StudySpace[]>([]);
+  let selectedId = $state<string | null>(null);
+  let lessons = $state<Lesson[]>([]);
+  let materials = $state<ArticleSummary[]>([]);
+  let localArticleIds = $state<Set<string>>(new Set());
+  let loading = $state(true);
+  let detailLoading = $state(false);
+  let detailOpen = $state(false);
+  let activeSession = $state<ActiveClassSession | null>(null);
+  let loadToken = 0;
+  let asrPipeline: LessonAsrPipeline | null = null;
+  let lastEndPayload: LessonEndPayload | null = null;
+  let overviewAbort: AbortController | null = null;
+
+  const iceDrawerModules = import.meta.glob<{ default: Component<any> }>(
+    '../components/ice/MobileIceDrawerContent.svelte'
+  );
+  let icePanelComp = $state<Component<any> | null>(null);
+  let savedWords = $state<string[]>([]);
+  const lookupCache = new Map<string, ReaderLookupInfo>();
+  const lookupEntries = new Map<string, DictEntry>();
+  const checkedWords = new Set<string>();
+
+  const selectedSpace = $derived(spaces.find((space) => space.id === selectedId) ?? null);
+  const detailVisible = $derived(
+    isLandscape ? Boolean(selectedSpace) : detailOpen && Boolean(selectedSpace)
+  );
+  const listVisible = $derived(isLandscape || !detailOpen || !selectedSpace);
+  const activeLessons = $derived(
+    lessons
+      .filter((lesson) => !lesson.deletedAt)
+      .slice()
+      .sort((a, b) => b.index - a.index)
+  );
+  const activeMaterials = $derived(materials.filter((item) => !item.deletedAt));
+  const workspaceMaterials = $derived(activeMaterials.map(toLessonMaterial));
+
+  onMount(() => {
+    void loadSpaces();
+  });
+
+  onDestroy(() => {
+    if (activeSession) onImmersiveChange?.(false);
+    resetAsrPipeline();
+  });
+
+  // 系统返回键先退当前子视图：听课工作台 → 课程详情 → 课程列表。
+  $effect(() => {
+    if (activeSession) {
+      return androidBridge.onSystemBack(() => {
+        androidBridge.haptic('press');
+        closeWorkspace();
+        return true;
+      });
+    }
+    if (!isLandscape && detailOpen && selectedSpace) {
+      return androidBridge.onSystemBack(() => {
+        backToList();
+        return true;
+      });
+    }
+  });
+
+  async function loadSpaces() {
+    loading = true;
+    try {
+      const list = await listSpaces();
+      spaces = list.filter((space) => !space.deletedAt);
+    } catch {
+      spaces = [];
+    }
+    loading = false;
+    const requested = spaces.find(space => space.id === openSpaceId);
+    if (requested) {
+      selectCourse(requested, { silent: true, openDetail: true });
+    } else if (isLandscape && spaces.length > 0 && !selectedId) {
+      selectCourse(spaces[0], { silent: true, openDetail: true });
+    }
+  }
+
+  async function loadDetail(spaceId: string) {
+    const token = ++loadToken;
+    detailLoading = true;
+    const [lessonRes, materialRes, localRes] = await Promise.allSettled([
+      listLessons(spaceId),
+      listArticles({ spaceId }),
+      listLocalArticleIds()
+    ]);
+    if (token !== loadToken) return;
+    lessons = lessonRes.status === 'fulfilled' ? lessonRes.value : [];
+    materials = materialRes.status === 'fulfilled' ? materialRes.value : [];
+    localArticleIds =
+      localRes.status === 'fulfilled' && localRes.value ? localRes.value : new Set<string>();
+    detailLoading = false;
+  }
+
+  function toLessonMaterial(item: ArticleSummary): LessonMaterial {
+    const kind: LessonMaterial['kind'] =
+      item.kind === 'image'
+        ? 'image'
+        : item.sourceType === 'slides' || item.kind === 'pptx'
+          ? 'slides'
+          : item.kind === 'web' || item.kind === 'html'
+            ? 'link'
+            : 'pdf';
+    return {
+      id: item.id,
+      title: item.title,
+      kind,
+      pages: item.pageCount,
+      cached: localArticleIds.has(item.id),
+      note: item.sourceType
+    };
+  }
+
+  let expandedLessonId = $state<string | null>(null);
+
+  function revealReview(node: HTMLElement) {
+    const frame = requestAnimationFrame(() => {
+      // Keep the start of long notes visible and short reviews clear of the Dock.
+      if (node.offsetHeight + 200 > window.innerHeight) {
+        node.previousElementSibling?.scrollIntoView?.({ block: 'start' });
+      } else {
+        node.scrollIntoView?.({ block: 'nearest' });
+      }
+    });
+    return { destroy: () => cancelAnimationFrame(frame) };
+  }
+
+  function toggleReview(id: string) {
+    androidBridge.haptic('selection');
+    expandedLessonId = expandedLessonId === id ? null : id;
+  }
+
+  function selectCourse(space: StudySpace, opts: { silent?: boolean; openDetail?: boolean } = {}) {
+    if (!opts.silent) androidBridge.haptic('selection');
+    expandedLessonId = null;
+    if (selectedId !== space.id) {
+      lessons = [];
+      materials = [];
+    }
+    selectedId = space.id;
+    if (opts.openDetail !== false && !isLandscape) detailOpen = true;
+    void loadDetail(space.id);
+  }
+
+  function backToList() {
+    androidBridge.haptic('press');
+    detailOpen = false;
+  }
+
+  function createSessionId(spaceId: string, lessonId?: string): string {
+    return `lesson-${spaceId}-${lessonId ?? 'live'}-${Date.now()}`;
+  }
+
+  function ensureAsrPipeline(session: ActiveClassSession): LessonAsrPipeline {
+    if (asrPipeline) return asrPipeline;
+    asrPipeline = new LessonAsrPipeline({
+      sessionId: session.sessionId,
+      spaceId: session.spaceId,
+      lessonId: session.lessonId
+    });
+    return asrPipeline;
+  }
+
+  function resetAsrPipeline() {
+    if (overviewAbort) {
+      overviewAbort.abort();
+      overviewAbort = null;
+    }
+    asrPipeline?.cancel();
+    asrPipeline = null;
+    lastEndPayload = null;
+  }
+
+  async function backfillPendingRecordings() {
+    const pipeline = asrPipeline;
+    if (!pipeline) return;
+    try {
+      const flushed = await pipeline.flushPendingRecordings();
+      if (flushed.transcribed.length > 0) {
+        mobileToast.info(
+          `已补转 ${flushed.transcribed.length} 段离线课堂录音`,
+          '可打开对应课次查看补转文字'
+        );
+      }
+    } catch {
+      // 断网或伴侣不在线时保留待补转队列，联网后再试
+    }
+  }
+
+  function handleWorkspaceChannelChange(channel: LessonTranscriptChannel) {
+    const session = activeSession;
+    if (!session) return;
+    const pipeline = ensureAsrPipeline(session);
+    pipeline.setPreferredChannel(channel);
+    void pipeline.refreshState().catch(() => {});
+  }
+
+  async function generateWorkspaceOverview(
+    payload: LessonEndPayload,
+    session: ActiveClassSession,
+    signal: AbortSignal
+  ): Promise<LessonOverview | null> {
+    const pipeline = ensureAsrPipeline(session);
+    try {
+      return await pipeline.generateLessonOverview(
+        {
+          ...payload,
+          spaceId: session.spaceId,
+          lessonId: session.lessonId,
+          sessionId: session.sessionId
+        },
+        { signal }
+      );
+    } catch (error) {
+      if (error && typeof error === 'object' && (error as { name?: unknown }).name === 'AbortError') {
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  async function handleWorkspaceEndClass(payload: LessonEndPayload): Promise<LessonOverview | null> {
+    const session = activeSession;
+    if (!session) return null;
+    lastEndPayload = payload;
+    if (overviewAbort) overviewAbort.abort();
+    const controller = new AbortController();
+    overviewAbort = controller;
+    try {
+      return await generateWorkspaceOverview(payload, session, controller.signal);
+    } finally {
+      if (overviewAbort === controller) overviewAbort = null;
+    }
+  }
+
+  async function handleWorkspaceRefreshOverview(): Promise<LessonOverview | null> {
+    const session = activeSession;
+    const payload = lastEndPayload;
+    if (!session || !payload) return null;
+    if (overviewAbort) overviewAbort.abort();
+    const controller = new AbortController();
+    overviewAbort = controller;
+    try {
+      return await generateWorkspaceOverview(payload, session, controller.signal);
+    } finally {
+      if (overviewAbort === controller) overviewAbort = null;
+    }
+  }
+
+  function openWorkspace(space: StudySpace, lesson: Lesson | null) {
+    resetAsrPipeline();
+    onImmersiveChange?.(true);
+    activeSession = {
+      sessionId: createSessionId(space.id, lesson?.id),
+      spaceId: space.id,
+      title: lesson ? lesson.title : space.name,
+      subtitle: lesson
+        ? `${space.name} · 第 ${lesson.index} 讲`
+        : `${space.name} · 实时课堂录音转写`,
+      lessonId: lesson?.id
+    };
+    const pipeline = ensureAsrPipeline(activeSession);
+    void pipeline.refreshState().catch(() => {});
+    void backfillPendingRecordings();
+    if (isLandscape) ensureIcePanel();
+  }
+
+  function ensureIcePanel() {
+    if (icePanelComp) return;
+    const loader = iceDrawerModules['../components/ice/MobileIceDrawerContent.svelte'];
+    if (!loader) return;
+    void loader()
+      .then((mod) => {
+        icePanelComp = mod.default;
+      })
+      .catch(() => {
+        // 懒加载失败时保持回退到全局 Ice 抽屉
+      });
+  }
+
+  async function callLib(name: string, ...args: unknown[]): Promise<unknown> {
+    try {
+      const api = libApi as unknown as Record<string, unknown>;
+      const fn = api[name];
+      if (typeof fn !== 'function') return undefined;
+      return await (fn as (...a: unknown[]) => unknown)(...args);
+    } catch {
+      return undefined;
+    }
+  }
+
+  function resolveLessonLookup(
+    word: string,
+    _context: string
+  ): ReaderLookupInfo | null | Promise<ReaderLookupInfo | null> {
+    const key = word.toLowerCase();
+    const cached = lookupCache.get(key);
+    if (cached) return cached;
+    return (async () => {
+      const res = (await callLib('lookup', word)) as
+        | { query?: string; entry?: DictEntry | null }
+        | undefined;
+      if (!res) return null;
+      const entry = res.entry ?? null;
+      if (entry) lookupEntries.set(key, entry);
+      const senses = entry?.senses ?? [];
+      const info: ReaderLookupInfo = {
+        word: res.query ?? entry?.word ?? word,
+        phonetic: entry?.phonetic ? `/${entry.phonetic}/` : undefined,
+        definition: senses.length
+          ? senses
+              .map((sense) => `${sense.pos ? `${sense.pos} ` : ''}${sense.meaning}`.trim())
+              .join('；')
+          : '离线词典未命中该词'
+      };
+      if (entry) lookupCache.set(key, info);
+      return info;
+    })();
+  }
+
+  function handleLessonWordSelected(word: string) {
+    const key = word.toLowerCase();
+    if (checkedWords.has(key)) return;
+    checkedWords.add(key);
+    void callLib('getSavedWord', key).then((saved) => {
+      if (!saved || savedWords.includes(key)) return;
+      savedWords = [...savedWords, key];
+    });
+  }
+
+  function speakLessonWord(word: string) {
+    try {
+      void androidBridge.speakEnglish(word, { voiceId: 'ljspeech' }).catch(() => {});
+    } catch {
+      // ignore speak errors
+    }
+  }
+
+  async function toggleLessonVocab(word: string, next: boolean) {
+    const key = word.toLowerCase();
+    if (!next) {
+      await callLib('unsaveWord', key);
+      savedWords = savedWords.filter((item) => item !== key);
+      return;
+    }
+    let entry = lookupEntries.get(key) ?? null;
+    if (!entry) {
+      const res = (await callLib('lookup', word)) as { entry?: DictEntry | null } | undefined;
+      entry = res?.entry ?? null;
+      if (entry) lookupEntries.set(key, entry);
+    }
+    if (!entry) return;
+    await callLib('saveWord', entry, {
+      articleId: '',
+      articleTitle: activeSession?.title ?? '',
+      sentence: '',
+      addedAt: Date.now()
+    });
+    if (!savedWords.includes(key)) savedWords = [...savedWords, key];
+    checkedWords.add(key);
+  }
+
+  function closeWorkspace() {
+    resetAsrPipeline();
+    activeSession = null;
+    onImmersiveChange?.(false);
+    detailOpen = false;
+  }
+
+  function startClass(space: StudySpace) {
+    androidBridge.haptic('tap');
+    onNavigate(`lesson/${space.id}`);
+    openWorkspace(space, null);
+  }
+
+  function openLesson(space: StudySpace, lesson: Lesson) {
+    androidBridge.haptic('tap');
+    openWorkspace(space, lesson);
+  }
+
+  function openMaterial(material: ArticleSummary) {
+    androidBridge.haptic('tap');
+    onNavigate(`read/${material.id}`);
+  }
+
+  function askIce(space: StudySpace) {
+    androidBridge.haptic('tap');
+    onOpenIce({ prompt: `帮我看看《${space.name}》这节课该怎么听重点`, label: '课程' });
+  }
+
+  function formatDate(value: string | number | undefined): string {
+    if (value === undefined || value === null || value === '') return '';
+    const date = typeof value === 'number' ? new Date(value) : new Date(value);
+    if (Number.isNaN(date.getTime())) return typeof value === 'string' ? value : '';
+    return `${date.getMonth() + 1}月${date.getDate()}日`;
+  }
+
+</script>
+
+<div
+  class="m-view m-courses m-page"
+  class:is-workspace={Boolean(activeSession)}
+  data-view="courses"
+  data-form-factor={formFactor}
+  data-margin={margin}
+  data-columns={columns}
+  data-has-side-pane={isLandscape ? 'true' : 'false'}
+>
+  {#if activeSession}
+    <div class="m-workspace-host" data-workspace="lesson-workspace">
+      <MobileLessonWorkspace
+        {formFactor}
+        title={activeSession.title}
+        subtitle={activeSession.subtitle}
+        materials={workspaceMaterials}
+        sessionId={activeSession.sessionId}
+        {savedWords}
+        resolveLookup={resolveLessonLookup}
+        onWordSelected={handleLessonWordSelected}
+        onSpeakWord={speakLessonWord}
+        onToggleVocab={toggleLessonVocab}
+        icePanel={icePanelComp}
+        onOpenSettings={() => {
+          closeWorkspace();
+          onNavigate('settings');
+        }}
+        onBack={closeWorkspace}
+        onEndClass={handleWorkspaceEndClass}
+        onRefreshOverview={handleWorkspaceRefreshOverview}
+        onChannelChange={handleWorkspaceChannelChange}
+        onOpenMaterial={(material) => {
+          onNavigate(`read/${material.id}`);
+        }}
+        onAskIce={(context) => onOpenIce(context)}
+      />
+    </div>
+  {:else}
+    <header class="m-courses-head">
+      <h1 class="m-page-title">课程</h1>
+      {#if isTablet && spaces.length > 0}
+        <button
+          type="button"
+          class="m-head-ghost m-pressable"
+          data-action="ask-ice-courses"
+          onclick={() => {
+            if (selectedSpace) askIce(selectedSpace);
+            else {
+              androidBridge.haptic('tap');
+              onOpenIce({ prompt: '看看我的课程，今天该先上哪一门', label: '课程' });
+            }
+          }}
+        >
+          <Icon name="sparkles" size={15} />
+          <span>问 Ice</span>
+        </button>
+      {/if}
+    </header>
+
+    <div class="m-courses-layout" class:m-list-detail={isLandscape && spaces.length > 0}>
+      {#if listVisible}
+        <section
+          class="m-course-master"
+          data-master-pane={isLandscape ? 'courses' : undefined}
+          aria-label="课程列表"
+        >
+          {#if loading}
+            <div class="m-state-card m-card" data-state="loading">
+              <span class="m-state-loading-dots" aria-hidden="true">
+                <span></span><span></span><span></span>
+              </span>
+              <p>正在读取课程…</p>
+            </div>
+          {:else if spaces.length === 0}
+            <div class="m-state-card m-card m-empty-course-card" data-state="empty-courses">
+              <p class="m-state-title">还没有课程</p>
+              <p class="m-state-sub">
+                连接电脑伴侣同步课程与课件，或让 Ice 帮你先搭好学期课表。
+              </p>
+              <div class="m-empty-actions">
+                <button
+                  type="button"
+                  class="m-primary-btn m-pressable"
+                  onclick={() => {
+                    androidBridge.haptic('selection');
+                    onNavigate('sync');
+                  }}
+                >
+                  <span>连接电脑同步</span>
+                </button>
+                <button
+                  type="button"
+                  class="m-ghost-btn m-pressable"
+                  onclick={() => {
+                    androidBridge.haptic('tap');
+                    onOpenIce({ prompt: '帮我规划这学期的课程', label: '课程' });
+                  }}
+                >
+                  <span>让 Ice 帮我规划</span>
+                </button>
+              </div>
+            </div>
+          {:else}
+            <div class="m-course-grid" data-course-grid="true" data-columns={columns}>
+              {#each spaces as space (space.id)}
+                <button
+                  type="button"
+                  class="m-course-card m-card m-pressable"
+                  class:is-selected={space.id === selectedId}
+                  aria-pressed={space.id === selectedId}
+                  data-course-id={space.id}
+                  onclick={() => selectCourse(space)}
+                >
+                  <span class="course-identity">
+                    <span class="m-course-name">{space.name}</span>
+                    {#if !isLandscape && space.description}
+                      <span class="m-course-desc">{space.description}</span>
+                    {/if}
+                    <span class="m-course-meta">
+                      <span>{CATEGORY_LABELS[space.category] ?? space.category}</span>
+                      {#if space.examDate}
+                        <span>· 考试 {formatDate(space.examDate)}</span>
+                      {/if}
+                    </span>
+                  </span>
+                  {#if !isLandscape}
+                    <span class="m-material-arrow" aria-hidden="true">
+                      <Icon name="chevron-down" size={16} />
+                    </span>
+                  {/if}
+                </button>
+              {/each}
+            </div>
+          {/if}
+        </section>
+      {/if}
+
+      {#if detailVisible && selectedSpace}
+        <section
+          class="m-course-detail"
+          data-detail-pane={isLandscape ? 'courses' : undefined}
+          data-detail-for={selectedSpace.id}
+          aria-label="课程详情"
+        >
+          {#if !isLandscape}
+            <button type="button" class="m-back-btn m-pressable" onclick={backToList}>
+              <Icon name="back" size={16} />
+              <span>返回课程列表</span>
+            </button>
+          {/if}
+
+          <div class="m-detail-head m-card">
+            <div class="m-detail-title-row">
+              <div class="m-detail-heading">
+                <h2 class="m-detail-title">{selectedSpace.name}</h2>
+                <p class="m-detail-meta">
+                  {CATEGORY_LABELS[selectedSpace.category] ?? selectedSpace.category}
+                  {#if selectedSpace.examDate} · 考试 {formatDate(selectedSpace.examDate)}{/if}
+                </p>
+              </div>
+            </div>
+            {#if selectedSpace.description}
+              <p class="m-detail-desc">{selectedSpace.description}</p>
+            {/if}
+
+            <button
+              type="button"
+              class="m-start-class m-pressable"
+              data-action="start-class"
+              onclick={() => startClass(selectedSpace)}
+            >
+              <Icon name="mic" size={18} />
+              <span>{isLandscape ? '开始上课' : '一键开始上课'}</span>
+            </button>
+
+            <ul
+              class="m-capture-list"
+              data-capture-mode={isTablet ? 'tablet-materials-live-photo' : 'phone-recording-camera'}
+            >
+              <li class="m-capture-chip" data-capture="record">
+                <span>{isTablet ? '实时转写' : '实时录音转文字'}</span>
+              </li>
+              <li class="m-capture-chip" data-capture="camera">
+                <span>{isTablet ? '拍照' : '一键拍板书'}</span>
+              </li>
+              {#if isTablet}
+                <li class="m-capture-chip" data-capture="materials">
+                  <span>展示资料</span>
+                </li>
+              {/if}
+            </ul>
+
+            {#if isPhone}
+              <p class="m-phone-focus-note" data-phone-focus-note="true">
+                开课即自动录音，随时拍板书。
+              </p>
+            {/if}
+          </div>
+
+          <div class="m-detail-split">
+          {#if isTablet}
+            <section class="m-materials-pane m-card" data-materials-pane="true" aria-label="课程资料">
+              <div class="m-pane-head">
+                <h3 class="m-pane-title">展示资料</h3>
+                {#if activeMaterials.length > 0}
+                  <span class="m-pane-count">{activeMaterials.length} 份</span>
+                {/if}
+              </div>
+
+              {#if detailLoading}
+                <p class="m-pane-empty">正在读取资料…</p>
+              {:else if activeMaterials.length === 0}
+                <p class="m-pane-empty">暂无资料，可在电脑端同步或导入。</p>
+              {:else}
+                <div class="m-material-list">
+                  {#each activeMaterials as material (material.id)}
+                    <button
+                      type="button"
+                      class="m-material-row m-pressable"
+                      data-material-id={material.id}
+                      onclick={() => openMaterial(material)}
+                    >
+                      <span class="m-material-body">
+                        <span class="m-material-title">{material.title}</span>
+                        <span class="m-material-kind">
+                          {material.kind.toUpperCase()}{#if material.pageCount} · {material.pageCount} 页{/if}
+                        </span>
+                      </span>
+                      <span class="m-material-arrow" aria-hidden="true">
+                        <Icon name="chevron-down" size={16} />
+                      </span>
+                    </button>
+                  {/each}
+                </div>
+              {/if}
+            </section>
+          {:else if isPhone && !detailLoading && activeMaterials.length}
+            <section class="m-handouts m-card" aria-label="课前资料">
+              <h3 class="m-pane-title">课前资料</h3>
+              {#snippet handout(item: ArticleSummary)}
+                <button type="button" class="m-pressable" data-phone-handout={item.id}
+                  onclick={() => openMaterial(item)}>
+                  <span>{item.title}</span>
+                  <span class="m-material-arrow" aria-hidden="true"><Icon name="chevron-down" size={16} /></span>
+                </button>
+              {/snippet}
+              {@render handout(activeMaterials[0])}
+              {#if activeMaterials.length > 1}
+                {#key selectedSpace.id}
+                  <details>
+                    <summary>其他资料（{activeMaterials.length - 1}）</summary>
+                    {#each activeMaterials.slice(1) as item (item.id)}
+                      {@render handout(item)}
+                    {/each}
+                  </details>
+                {/key}
+              {/if}
+            </section>
+          {/if}
+
+          <section class="m-lessons-pane m-card" aria-label="课次">
+            <div class="m-pane-head">
+              <h3 class="m-pane-title">课次</h3>
+              {#if activeLessons.length > 0}
+                <span class="m-pane-count">{activeLessons.length} 讲</span>
+              {/if}
+            </div>
+
+            {#if detailLoading}
+              <p class="m-pane-empty">正在读取课次…</p>
+            {:else if activeLessons.length === 0}
+              <div class="m-lessons-empty">
+                <p class="m-pane-empty">下课后，在这里回看转写和板书。</p>
+                {#if !isLandscape}
+                <button
+                  type="button"
+                  class="m-primary-btn m-pressable"
+                  onclick={() => startClass(selectedSpace)}
+                >
+                  <Icon name="mic" size={15} />
+                  <span>开始第一讲</span>
+                </button>
+                {/if}
+              </div>
+            {:else}
+              <div class="m-lesson-list">
+                {#each activeLessons as lesson (lesson.id)}
+                  <button
+                    type="button"
+                    class="m-lesson-row m-pressable"
+                    data-lesson-id={lesson.id}
+                    aria-expanded={expandedLessonId === lesson.id}
+                    onclick={() => toggleReview(lesson.id)}
+                  >
+                    <span class="m-lesson-main">
+                      <span class="m-lesson-title">
+                        {#if !/^第\s*\d+\s*讲/.test(lesson.title)}第 {lesson.index} 讲 · {/if}{lesson.title}
+                      </span>
+                      <span class="m-lesson-meta">{formatDate(lesson.date)}</span>
+                    </span>
+                    <span class="m-lesson-status" data-status={lesson.status}>
+                      {#if lesson.status === 'live'}
+                        <span class="m-status-dot" aria-hidden="true"></span>
+                      {/if}
+                      {LESSON_STATUS_LABELS[lesson.status]}
+                    </span>
+                    <span class="m-lesson-arrow" aria-hidden="true">
+                      <Icon name="chevron-down" size={16} />
+                    </span>
+                  </button>
+                  {#if expandedLessonId === lesson.id}
+                    {@const notes = lesson.notesMarkdown?.trim()}
+                    {@const draft = lesson.draftMarkdown?.trim()}
+                    {@const linked = activeMaterials.filter(item => lesson.articleIds?.includes(item.id))}
+                    <div class="m-review" use:revealReview data-lesson-review={lesson.id}>
+                      {#if notes || draft}
+                        <strong>{notes ? '课堂笔记' : '草稿 · 未确认'}</strong>
+                        <p>{notes || draft}</p>
+                      {:else}
+                        <p>这节课还没有笔记</p>
+                      {/if}
+                      {#each linked as item (item.id)}
+                        <button type="button" class="m-pressable" data-linked-article={item.id}
+                          onclick={() => openMaterial(item)}>查看课件 · {item.title}</button>
+                      {/each}
+                      <button type="button" class="m-pressable" onclick={() => openLesson(selectedSpace, lesson)}>
+                        继续上课并录音
+                      </button>
+                    </div>
+                  {/if}
+                {/each}
+              </div>
+            {/if}
+          </section>
+          </div>
+        </section>
+      {/if}
+    </div>
+  {/if}
+</div>
+
+<style>
+  .m-courses {
+    padding-top: var(--m-space-2);
+    overflow-x: clip;
+    padding-bottom: var(--m-space-4);
+  }
+
+  .m-courses.is-workspace {
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .m-workspace-host {
+    position: fixed;
+    inset: 0;
+    z-index: 130;
+    background: var(--m-bg);
+    animation: m-workspace-in var(--m-dur-smooth) var(--m-ease-smooth) both;
+  }
+
+  .m-courses-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--m-space-4);
+    max-width: 1080px;
+    margin: 0 auto var(--m-space-4);
+  }
+
+  .m-courses[data-form-factor='tablet-landscape'] .m-courses-head {
+    max-width: 1120px;
+    padding-inline: 8px;
+  }
+
+  .m-page-title {
+    margin: 0;
+    font-size: var(--m-type-hero);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.18;
+    color: var(--m-ink);
+  }
+
+  .m-head-ghost {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 38px;
+    padding: 0 16px;
+    border-radius: var(--m-radius-control);
+    border: var(--m-hairline) solid var(--m-rule);
+    background: var(--m-surface);
+    color: var(--m-ink);
+    font-size: var(--m-type-meta);
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .m-courses-layout {
+    max-width: 1080px;
+    margin-inline: auto;
+    min-width: 0;
+  }
+
+  .m-courses[data-form-factor='tablet-landscape'] .m-courses-layout {
+    max-width: 1120px;
+    padding-inline: 8px;
+  }
+
+  .m-course-master {
+    min-width: 0;
+  }
+
+  .m-course-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .m-courses[data-form-factor='tablet-portrait'] .m-course-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .m-course-card {
+    position: relative;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--card-gap);
+    padding: var(--card-inset);
+    min-height: 72px;
+    cursor: pointer;
+    text-align: left;
+    color: var(--m-ink);
+    min-width: 0;
+    background: var(--m-surface);
+    border: var(--m-hairline) solid var(--m-rule);
+    border-radius: var(--m-radius-md);
+    transition:
+      border-color 160ms ease,
+      background-color 160ms ease;
+  }
+
+  .m-course-card.is-selected {
+    border-color: var(--m-accent);
+    background: color-mix(in srgb, var(--m-accent-wash) 44%, var(--m-surface));
+    box-shadow: inset 3px 0 0 var(--m-accent);
+  }
+
+  .m-course-name {
+    font-size: var(--m-type-body);
+    font-weight: 600;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+
+  .m-course-desc {
+    font-size: var(--m-type-meta);
+    color: var(--m-ink-2);
+    line-height: 1.48;
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .m-course-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+    font-size: var(--m-type-meta);
+    color: var(--m-ink-3);
+  }
+
+  .m-empty-actions {
+    margin-top: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .m-detail-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+
+  .m-courses[data-form-factor='tablet-landscape'] .m-detail-split {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 332px), 1fr));
+  }
+
+  .m-state-card {
+    max-width: 560px;
+    width: 100%;
+    margin-inline: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--card-gap);
+    padding: var(--card-inset);
+    font-size: var(--m-type-body);
+    color: var(--m-ink-2);
+    text-align: center;
+  }
+
+  .m-state-card > p {
+    margin: 0;
+  }
+
+  .m-state-loading-dots {
+    display: inline-flex;
+    gap: 8px;
+  }
+
+  .m-state-loading-dots span {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--m-accent-soft);
+    animation: m-dot 1.1s ease-in-out infinite;
+  }
+
+  .m-state-loading-dots span:nth-child(2) {
+    animation-delay: 0.16s;
+  }
+
+  .m-state-loading-dots span:nth-child(3) {
+    animation-delay: 0.32s;
+  }
+
+  .m-state-title {
+    margin: 0;
+    font-size: var(--m-type-body);
+    font-weight: 600;
+    color: var(--m-ink);
+  }
+
+  .m-state-sub {
+    margin: 0;
+    max-width: 44ch;
+    font-size: var(--m-type-meta);
+    color: var(--m-ink-2);
+    line-height: 1.55;
+  }
+
+  .m-state-card .m-primary-btn {
+    margin-top: 8px;
+  }
+
+  .m-course-detail {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .m-back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    align-self: flex-start;
+    min-height: 38px;
+    padding: 0 16px;
+    border-radius: var(--m-radius-control);
+    border: var(--m-hairline) solid var(--m-rule);
+    background: var(--m-surface);
+    color: var(--m-primary);
+    font-size: var(--m-type-meta);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .m-detail-head {
+    display: flex;
+    flex-direction: column;
+    gap: var(--card-gap);
+    padding: var(--card-inset);
+    border-radius: var(--m-radius-md);
+  }
+
+  .m-detail-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .m-detail-heading {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .m-detail-meta {
+    margin: 0;
+    font-size: var(--m-type-meta);
+    color: var(--m-ink-3);
+  }
+
+  .m-detail-title {
+    margin: 0;
+    font-size: var(--m-type-title);
+    font-weight: 600;
+    line-height: 1.25;
+    color: var(--m-ink);
+    overflow-wrap: anywhere;
+  }
+
+  .m-detail-desc {
+    margin: 0;
+    max-width: var(--m-measure-prose);
+    font-size: var(--m-type-body);
+    color: var(--m-ink-2);
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+
+  /* 2026 Liquid Glass 深海蓝胶囊主行动条（顶棱高光 + 圆润胶囊感） */
+  .m-start-class {
+    min-height: 48px;
+    padding: 0 16px;
+    border: none;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: var(--m-type-body);
+    font-weight: 500;
+    background: var(--m-btn-primary-bg);
+    color: var(--m-primary-fg);
+    cursor: pointer;
+  }
+
+  .m-capture-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .m-capture-chip {
+    font-size: var(--m-type-meta);
+    color: var(--m-ink-2);
+  }
+
+  .m-phone-focus-note {
+    margin: 0;
+    font-size: var(--m-type-meta);
+    color: var(--m-ink-3);
+    line-height: 1.5;
+  }
+
+  .m-handouts {
+    padding: 16px;
+    border-radius: 24px;
+    display: grid;
+    gap: 8px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .m-handouts button, .m-handouts summary {
+    width: 100%;
+    background: transparent;
+    color: var(--m-primary);
+    font-size: var(--m-type-body);
+    text-align: left;
+    min-height: 48px;
+    cursor: pointer;
+    border: none;
+    padding: 8px 0;
+    overflow-wrap: anywhere;
+  }
+
+  .m-handouts button {
+    display: flex;
+    gap: 8px;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .m-handouts summary {
+    line-height: 32px;
+    font-size: var(--m-type-meta);
+    color: var(--m-ink-2);
+  }
+
+  .m-materials-pane,
+  .m-lessons-pane {
+    display: flex;
+    flex-direction: column;
+    gap: var(--card-gap);
+    padding: var(--card-inset);
+    border-radius: var(--m-radius-md);
+  }
+
+  .m-pane-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .m-pane-title {
+    margin: 0;
+    font-size: var(--m-type-body);
+    font-weight: 600;
+    color: var(--m-ink);
+  }
+
+  .m-pane-count {
+    flex-shrink: 0;
+    padding: 0 8px;
+    border-radius: var(--m-radius-pill);
+    background: var(--m-surface-soft);
+    color: var(--m-ink-2);
+    font-size: var(--m-type-meta);
+    font-weight: 600;
+  }
+
+  .m-pane-empty {
+    margin: 0;
+    font-size: var(--m-type-meta);
+    color: var(--m-ink-3);
+    line-height: 1.55;
+  }
+
+  .m-lessons-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  /* 桌面旧皮肤单层描边原则：列表行用极细发丝线分隔，不再卡片套卡片 */
+  .m-material-list,
+  .m-lesson-list {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .m-material-row,
+  .m-lesson-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 52px;
+    padding: 8px 0;
+    border: none;
+    border-top: var(--m-hairline) solid var(--m-rule);
+    background: transparent;
+    color: var(--m-ink);
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .m-material-row:first-child,
+  .m-lesson-row:first-child {
+    border-top-color: transparent;
+    padding-top: 8px;
+  }
+
+  .m-material-body {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .m-material-title,
+  .m-lesson-title {
+    font-size: var(--m-type-body);
+    font-weight: 600;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow-wrap: anywhere;
+  }
+
+  .m-material-kind {
+    font-size: var(--m-type-meta);
+    color: var(--m-ink-3);
+  }
+
+  .m-material-arrow,
+  .m-lesson-arrow {
+    display: inline-flex;
+    color: var(--m-ink-3);
+    flex-shrink: 0;
+  }
+
+  .m-material-arrow { transform: rotate(-90deg); }
+  .m-lesson-row[aria-expanded="true"] .m-lesson-arrow { transform: rotate(180deg); }
+
+  .m-lesson-row { scroll-margin-top: 80px; }
+
+  .m-review {
+    scroll-margin-bottom: calc(96px + var(--m-safe-bottom));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 16px;
+    border-radius: 8px;
+    background: var(--m-accent-wash);
+    overflow-wrap: anywhere;
+    font-size: var(--m-type-body);
+  }
+
+  .m-review strong { color: var(--m-ink-2); font-size: var(--m-type-meta); font-weight: 500; }
+  .m-review p { white-space: pre-wrap; margin: 0; line-height: 1.65; }
+  .m-review button {
+    background: transparent;
+    color: var(--m-primary);
+    border: none;
+    border-top: var(--m-hairline) solid var(--m-rule);
+    padding: 8px 0;
+    min-height: 48px;
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .m-primary-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 0 16px;
+    border: none;
+    border-radius: var(--m-radius-control);
+    background: var(--m-btn-primary-bg);
+    color: var(--m-primary-fg);
+    font-size: var(--m-type-meta);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+
+  .m-lesson-main {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .m-lesson-meta {
+    font-size: var(--m-type-meta);
+    color: var(--m-ink-3);
+  }
+
+  .m-lesson-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: var(--m-surface-soft);
+    color: var(--m-ink-2);
+    font-size: var(--m-type-meta);
+    font-weight: 600;
+  }
+
+  .m-lesson-status[data-status='live'] {
+    background: var(--m-danger-wash);
+    color: var(--m-danger);
+  }
+
+  .m-lesson-status[data-status='pending'] {
+    background: var(--m-warning-wash);
+    color: var(--m-warning);
+  }
+
+  .m-lesson-status[data-status='organized'] {
+    background: var(--m-success-wash);
+    color: var(--m-success);
+  }
+
+  .m-status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  .m-ghost-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 38px;
+    padding: 0 16px;
+    border-radius: var(--m-radius-control);
+    border: var(--m-hairline) solid var(--m-rule);
+    background: var(--m-surface-soft);
+    color: var(--m-primary);
+    font-size: var(--m-type-meta);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  @keyframes m-workspace-in {
+    from {
+      opacity: 0;
+      transform: translateY(10px) scale(0.992);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes m-dot {
+    0%,
+    100% {
+      opacity: 0.35;
+      transform: translateY(0);
+    }
+    50% {
+      opacity: 1;
+      transform: translateY(-3px);
+    }
+  }
+
+  .course-identity {
+    min-width: 0;
+    display: grid;
+    gap: 8px;
+  }
+
+  @media (min-width: 840px) {
+    .m-course-grid .m-course-card {
+      flex-direction: row;
+      align-items: center;
+      min-height: 80px;
+      background: transparent;
+      border: none;
+      border-radius: 16px;
+      box-shadow: none;
+    }
+    .m-course-grid .m-course-card.is-selected {
+      background: var(--m-surface);
+      color: var(--m-primary);
+    }
+    .m-course-detail .m-card {
+      border: none;
+      box-shadow: none;
+      background: var(--m-surface);
+    }
+    .m-course-detail .m-detail-head {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+    }
+    .m-course-detail .m-start-class { grid-area: 1 / 2; }
+    .m-course-detail .m-detail-desc, .m-course-detail .m-capture-list { grid-column: 1 / -1; }
+    .m-course-detail .m-capture-list { gap: 16px; }
+
+    .m-courses-layout.m-list-detail {
+      grid-template-columns: minmax(0, min(36%, var(--m-side-pane))) minmax(0, 1fr);
+      align-items: start;
+      gap: var(--m-pane-gap);
+    }
+
+    .m-course-master {
+      position: sticky;
+      top: calc(var(--m-safe-top) + 16px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .m-workspace-host,
+    .m-state-loading-dots span {
+      animation: none;
+    }
+  }
+</style>

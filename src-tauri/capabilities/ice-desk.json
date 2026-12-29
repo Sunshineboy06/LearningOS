@@ -2,6 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "ice-desk",
   "description": "Minimal capabilities for the Ice pet and floating chat windows",
+  "platforms": ["linux", "macOS", "windows"],
   "windows": ["ice-pet", "ice-panel"],
   "permissions": [
     "core:default",

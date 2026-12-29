@@ -261,6 +261,8 @@ export function titleForAppRoute(r: AppRoute): string {
       return '隐私说明';
     case 'glass-lab':
       return '液态玻璃组件';
+    case 'android-motion-lab':
+      return '动效手感调试台';
   }
 }
 

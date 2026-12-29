@@ -1,0 +1,94 @@
+/* Android adaptive shell layout rules (single APK for phone & tablet, "晴空极简" skin).
+ * Strictly scoped under html[data-platform='android'] so desktop layouts remain 100% untouched.
+ */
+
+html[data-platform='android'] {
+  --android-top-bar-h: 52px;
+  --android-bottom-nav-h: 64px;
+  --android-rail-w: 76px;
+  --android-rail-expanded-w: 196px;
+  overscroll-behavior-y: none;
+}
+
+html[data-platform='android'] body {
+  -webkit-tap-highlight-color: transparent;
+  padding-top: var(--lo-safe-top);
+  padding-left: var(--lo-safe-left);
+  padding-right: var(--lo-safe-right);
+}
+
+/* Solid top status-bar shield so scrolled cards never bleed behind Android status bar icons */
+html[data-platform='android'] body::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--lo-safe-top, 0px);
+  background: var(--paper, #edf3f9);
+  z-index: 95;
+  pointer-events: none;
+}
+
+/* Keep main-area cleanly inset from adaptive navigation across all 3 breakpoints */
+html[data-platform='android'] .app-shell.is-android {
+  display: block;
+  min-height: 100dvh;
+  padding-left: 0;
+}
+
+html[data-platform='android'] .app-shell.is-android .main-area {
+  min-height: calc(100dvh - var(--lo-safe-top));
+  padding-top: calc(var(--android-top-bar-h) + 6px);
+  padding-bottom: calc(var(--android-bottom-nav-h) + var(--lo-safe-bottom) + 20px);
+}
+
+html[data-platform='android'] .app-shell.is-android.is-reader .main-area {
+  padding-top: 0;
+  padding-bottom: var(--lo-safe-bottom);
+}
+
+/* Keep ReaderView floating top bar strictly below Android status bar */
+html[data-platform='android'] .reader-topbar {
+  top: var(--lo-safe-top, 0px) !important;
+  padding-top: 6px;
+}
+
+html[data-platform='android'] .reader-page {
+  padding-top: var(--lo-safe-top, 0px);
+}
+
+/* Tablet portrait (600-839px): floating bottom pill needs generous bottom clearance */
+html[data-platform='android'][data-android-form='tablet-portrait'] .app-shell.is-android .main-area {
+  padding-bottom: calc(var(--android-bottom-nav-h) + var(--lo-safe-bottom) + 28px);
+}
+
+/* Tablet landscape (>= 840px): collapsible left navigation rail, full vertical viewport */
+html[data-platform='android'][data-android-form='tablet-landscape'] .app-shell.is-android .main-area {
+  margin-left: var(--android-rail-w);
+  padding-top: 12px;
+  padding-bottom: calc(var(--lo-safe-bottom) + 20px);
+  transition: transform var(--lo-dur-smooth) var(--lo-ease-smooth);
+}
+
+html[data-platform='android'][data-android-form='tablet-landscape'] .app-shell.is-android.is-rail-expanded .main-area {
+  margin-left: var(--android-rail-expanded-w);
+}
+
+html[data-platform='android'][data-android-form='tablet-landscape'] .app-shell.is-android.is-reader .main-area {
+  margin-left: 0;
+  padding-top: 0;
+}
+
+/* Enforce mobile WebView GPU budget: limit heavy blur layers inside scrolling cards */
+html[data-platform='android'] .glass-card {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: color-mix(in srgb, var(--paper-2, #ffffff) 90%, var(--paper, #edf3f9));
+  border: 1px solid color-mix(in srgb, var(--rule, #d5e0ec) 76%, transparent);
+}
+
+html[data-platform='android'][data-theme='dark'] .glass-card {
+  background: rgba(20, 30, 46, 0.88);
+  border-color: rgba(148, 179, 214, 0.16);
+}

@@ -1,0 +1,10 @@
+{
+  "identifier": "mobile",
+  "description": "Default mobile capabilities for Learning OS Android",
+  "platforms": ["android", "iOS"],
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "core:event:default"
+  ]
+}

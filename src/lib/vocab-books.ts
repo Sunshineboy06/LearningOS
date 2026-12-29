@@ -90,13 +90,29 @@ function metaFromRow(row: WordBookWordRow): VocabWordMeta {
 
 export async function getVocabGoalState(): Promise<VocabGoalState> {
   const row = await db.metadata.get(GOAL_STATE_KEY);
-  if (!row?.value) return { onboarded: false, goals: [] };
-  try {
-    const parsed = JSON.parse(row.value) as { onboarded?: unknown; goals?: unknown };
-    return { onboarded: parsed.onboarded === true, goals: normalizeGoals(parsed.goals) };
-  } catch {
-    return { onboarded: false, goals: [] };
+  if (row?.value) {
+    try {
+      const parsed = JSON.parse(row.value) as { onboarded?: unknown; goals?: unknown };
+      const goals = normalizeGoals(parsed.goals);
+      if (parsed.onboarded === true) {
+        return { onboarded: true, goals };
+      }
+    } catch {
+      // fall through to infer from synced vocabBooks
+    }
   }
+  // Fallback for cross-device sync: if vocabBooks already arrived from another device,
+  // treat onboarding as complete and infer goals from the synced books.
+  const books = await db.vocabBooks.toArray();
+  if (books.length > 0) {
+    const inferred: VocabGoal[] = [];
+    for (const stored of books) {
+      const info = BOOK_BY_ID.get(stored.id);
+      if (info && !inferred.includes(info.goal)) inferred.push(info.goal);
+    }
+    return { onboarded: true, goals: inferred };
+  }
+  return { onboarded: false, goals: [] };
 }
 
 export async function chooseVocabGoals(goals: VocabGoal[]): Promise<void> {

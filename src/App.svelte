@@ -1,11 +1,54 @@
 <script lang="ts">
+  import {
+    applyAndroidRootAttributes,
+    isAndroidShellActive,
+    resolveAndroidFormFactor,
+    type AndroidFormFactor
+  } from './android/platform';
+  import AndroidShellNav from './components/android/AndroidShellNav.svelte';
+
+  const androidShell = isAndroidShellActive();
+  const initialAndroidFormFactor: AndroidFormFactor =
+    typeof window !== 'undefined' ? resolveAndroidFormFactor(window.innerWidth) : 'phone';
+  let androidFormFactor = $state<AndroidFormFactor>(initialAndroidFormFactor);
+  let androidRailExpanded = $state(false);
+  if (typeof document !== 'undefined') {
+    applyAndroidRootAttributes(androidShell, initialAndroidFormFactor);
+  }
   $effect(() => {
+    applyAndroidRootAttributes(androidShell, androidFormFactor);
+    if (!androidShell || typeof window === 'undefined') return;
+    const onResize = () => {
+      androidFormFactor = resolveAndroidFormFactor(window.innerWidth);
+    };
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => window.removeEventListener('resize', onResize);
+  });
+
+  $effect(() => {
+    if (androidShell) {
+      let disposed = false;
+      let stopSync: (() => void) | undefined;
+      void import('./lib/light').then((m) => m.startAndroidRealtimeSync()).then((stop) => {
+        if (disposed) stop();
+        else stopSync = stop;
+      }).catch(() => {});
+      return () => {
+        disposed = true;
+        stopSync?.();
+      };
+    }
     let disposed = false;
     let stop: (() => void) | undefined;
+    let stopTaskRunner: (() => void) | undefined;
     void import('./components/ice/sceneVoice').then(m => {
       if (!disposed) stop = m.listenForScenes();
     }).catch(() => {});
-    return () => { disposed = true; stop?.(); };
+    void import('./lib/light').then(m => m.startCompanionTaskRunner()).then(stopFn => {
+      if (disposed) stopFn();
+      else stopTaskRunner = stopFn;
+    }).catch(() => {});
+    return () => { disposed = true; stop?.(); stopTaskRunner?.(); };
   });
   import { flushSync, untrack } from 'svelte';
   import {
@@ -142,9 +185,11 @@
   let iceHost = $state<ReturnType<typeof IceHostComponent>>();
   if (typeof window !== 'undefined') {
     const loadDeferred = () => {
-      void import('./components/ice/desk/IceDeskBridge.svelte')
-        .then((module) => { IceDeskBridge = module.default; })
-        .catch(() => {});
+      if (!androidShell) {
+        void import('./components/ice/desk/IceDeskBridge.svelte')
+          .then((module) => { IceDeskBridge = module.default; })
+          .catch(() => {});
+      }
       void import('./components/ice/host/IceHost.svelte')
         .then((module) => { IceHost = module.default; })
         .catch(() => {});
@@ -643,6 +688,7 @@
   let LoadedImport = $state<typeof import('./views/ImportView.svelte').default | null>(null);
   let LoadedPrivacy = $state<typeof import('./views/PrivacyView.svelte').default | null>(null);
   let LoadedGlassLab = $state<typeof import('./views/GlassLabView.svelte').default | null>(null);
+  let LoadedAndroidMotionLab = $state<typeof import('./views/AndroidMotionLabView.svelte').default | null>(null);
   let LoadedLesson = $state<typeof import('./views/LessonView.svelte').default | null>(null);
   let LoadedEnglish = $state<typeof import('./views/EnglishView.svelte').default | null>(null);
   let LoadedExam = $state<typeof import('./views/ExamPrepView.svelte').default | null>(null);
@@ -698,6 +744,8 @@
         return LoadedPrivacy !== null;
       case 'glass-lab':
         return LoadedGlassLab !== null;
+      case 'android-motion-lab':
+        return LoadedAndroidMotionLab !== null;
       case 'import':
         return LoadedImport !== null;
       case 'lesson':
@@ -771,6 +819,11 @@
           case 'glass-lab':
             if (import.meta.env.DEV) {
               LoadedGlassLab = (await import('./views/GlassLabView.svelte')).default;
+            }
+            break;
+          case 'android-motion-lab':
+            if (import.meta.env.DEV) {
+              LoadedAndroidMotionLab = (await import('./views/AndroidMotionLabView.svelte')).default;
             }
             break;
           case 'import':
@@ -1806,6 +1859,8 @@
   data-atlas={atlasSpace}
   data-study-page={atlas && !compact ? route.name : undefined}
   class:is-reader={isReader}
+  class:is-android={androidShell}
+  class:is-rail-expanded={androidShell && androidFormFactor === 'tablet-landscape' && androidRailExpanded}
   class:has-titlebar={desktopShell}
   class:focus-titlebar-hidden={desktopShell && isReader && readerFocusMode}
 >
@@ -1833,13 +1888,28 @@
   {/if}
 
   <!-- The page's own scrollbar gives way to a clear glass thumb at every width (not in the reader,
-       which scrolls its own panes). -->
-  {#if !isReader}
+       which scrolls its own panes, and not on Android where native touch scrolling is used). -->
+  {#if !isReader && !androidShell}
     {#await import('./components/glass/GlassScrollThumb.svelte') then thumb}
       <thumb.default bottom={compact ? 60 : 0} />
     {/await}
   {/if}
-  {#if !isReader && compact}
+  {#if !isReader && androidShell}
+    <AndroidShellNav
+      formFactor={androidFormFactor}
+      currentSection={route.name === 'android-motion-lab' ? 'android-motion-lab' : (route.name === 'notifications' ? 'notifications' : (currentSection ?? 'today'))}
+      {isMainPage}
+      online={offline.online}
+      {wordsDueBadgeText}
+      {cardsDueBadgeText}
+      {alertBadgeText}
+      {unreadAlerts}
+      railExpanded={androidRailExpanded}
+      onToggleRail={() => (androidRailExpanded = !androidRailExpanded)}
+      onBack={handleGlobalBack}
+      onWarm={(key) => warmNavKey(key)}
+    />
+  {:else if !isReader && compact}
     <header class="compact-top" data-tour="global-topbar">
       {#if isMainPage}
         <a href="#/" class="logo-ball" aria-label="Learning OS 首页" title="Learning OS" use:lazyLiquid={LOGO_BALL_GLASS}>
@@ -2140,6 +2210,8 @@
       <LoadedPrivacy onBack={() => navigate(privacyBackHash)} />
     {:else if route.name === 'glass-lab' && LoadedGlassLab}
       <LoadedGlassLab />
+    {:else if route.name === 'android-motion-lab' && LoadedAndroidMotionLab}
+      <LoadedAndroidMotionLab />
     {:else if route.name === 'lesson' && LoadedLesson}
       {#key route.id}
         <LoadedLesson

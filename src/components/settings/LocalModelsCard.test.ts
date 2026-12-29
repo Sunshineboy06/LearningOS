@@ -17,8 +17,12 @@ vi.mock('../../lib', () => api);
 
 const packs = (state: Partial<Record<string, string>> = {}): Status[] => [
   { pack: 'embedding', state: state.embedding ?? 'not-installed', modelId: 'Xenova/multilingual-e5-small', sizeBytes: 118e6 },
-  { pack: 'asr-base', state: state['asr-base'] ?? 'not-installed', modelId: 'Xenova/whisper-base', sizeBytes: 80e6 },
-  { pack: 'asr-small', state: state['asr-small'] ?? 'not-installed', modelId: 'Xenova/whisper-small', sizeBytes: 250e6 },
+  {
+    pack: 'asr-sensevoice',
+    state: state['asr-sensevoice'] ?? 'not-installed',
+    modelId: 'csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17',
+    sizeBytes: 239_549_735
+  },
   {
     pack: 'pronunciation-en',
     state: state['pronunciation-en'] ?? 'not-installed',
@@ -64,26 +68,27 @@ afterEach(async () => {
 
 async function render() {
   app = mount(LocalModelsCard, { target: document.body });
-  await vi.waitFor(() => expect(rows()).toHaveLength(4));
+  await vi.waitFor(() => expect(rows()).toHaveLength(3));
 }
 
 describe('LocalModelsCard', () => {
-  it('lists every pack with its size and downloads nothing until a click', async () => {
+  it('lists SenseVoiceSmall instead of legacy Whisper packs and downloads nothing until a click', async () => {
     await render();
     expect(body()).toContain('语义检索');
-    expect(body()).toContain('语音转写 · 标准');
-    expect(body()).toContain('约 250 MB');
+    expect(body()).toContain('语音转写（SenseVoiceSmall）');
+    expect(body()).toContain('约 240 MB');
+    expect(body()).not.toContain('语音转写 · 标准');
+    expect(body()).not.toContain('语音转写 · 高精度');
     expect(api.installLocalModel).not.toHaveBeenCalled();
   });
 
-  it('keeps only the four core packs and filters all TTS packs out of 数据 settings', async () => {
+  it('keeps only the three core packs and filters all TTS packs out of 数据 settings', async () => {
     await render();
     const core = Array.from(document.querySelectorAll('ul.packs > li.pack'));
-    expect(core).toHaveLength(4);
+    expect(core).toHaveLength(3);
     expect(core.map((node) => node.querySelector('strong')?.childNodes[0]?.textContent?.trim())).toEqual([
       '语义检索',
-      '语音转写 · 标准',
-      '语音转写 · 高精度',
+      '语音转写（SenseVoiceSmall）',
       '英语发音评分'
     ]);
     expect(document.querySelector('.voice-group')).toBeNull();
@@ -99,28 +104,28 @@ describe('LocalModelsCard', () => {
     expect(body()).not.toContain('tts-en-');
   });
 
-  it('shows progress while installing and lets the user cancel', async () => {
+  it('shows progress while installing SenseVoiceSmall and lets the user cancel', async () => {
     let signal: AbortSignal | undefined;
     api.installLocalModel.mockImplementation((_pack: string, opts: { signal: AbortSignal; onProgress: (p: unknown) => void }) => {
       signal = opts.signal;
-      opts.onProgress({ pack: 'asr-base', loadedBytes: 40e6, totalBytes: 80e6 });
+      opts.onProgress({ pack: 'asr-sensevoice', loadedBytes: 120e6, totalBytes: 240e6 });
       return new Promise((_res, rej) => opts.signal.addEventListener('abort', () => rej(new DOMException('aborted', 'AbortError'))));
     });
     await render();
     buttonIn(rows()[1], '安装').click();
     flushSync();
-    await vi.waitFor(() => expect(body()).toContain('40 MB / 80 MB（50%）'));
-    expect(api.installLocalModel).toHaveBeenCalledWith('asr-base', expect.anything());
+    await vi.waitFor(() => expect(body()).toContain('120 MB / 240 MB（50%）'));
+    expect(api.installLocalModel).toHaveBeenCalledWith('asr-sensevoice', expect.anything());
     buttonIn(rows()[1], '取消下载').click();
     expect(signal?.aborted).toBe(true);
-    await vi.waitFor(() => expect(body()).not.toContain('40 MB / 80 MB'));
+    await vi.waitFor(() => expect(body()).not.toContain('120 MB / 240 MB'));
     expect(document.querySelector('[role="alert"]')).toBeNull();
   });
 
   it('does not render or manage installed voice packs from 数据 settings', async () => {
     api.listLocalModels.mockResolvedValue(packs({ 'tts-std-female': 'installed', 'tts-natural': 'installed' }));
     await render();
-    expect(rows()).toHaveLength(4);
+    expect(rows()).toHaveLength(3);
     expect(body()).not.toContain('已内置');
     expect(body()).not.toContain('已安装 2 / 3');
     expect(body()).not.toContain('tts-en-ljspeech-medium-v1');

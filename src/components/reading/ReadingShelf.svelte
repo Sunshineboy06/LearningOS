@@ -75,6 +75,7 @@
     web: '网页',
     html: '网页',
     pdf: 'PDF',
+    image: '图片',
     text: '文本',
     sample: '示例',
     docx: 'Word',

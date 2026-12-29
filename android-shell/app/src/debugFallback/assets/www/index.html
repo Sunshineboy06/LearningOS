@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Learning OS · 原生壳自检</title>
+<style>
+:root{color-scheme:light dark;background:#edf3f9;color:#13396a;font:16px/1.6 system-ui;--card:white;--accent:#2b7fff}
+body{margin:0;padding:calc(var(--m-safe-top,0px) + 32px) 16px calc(var(--m-safe-bottom,0px) + 24px)}
+main{max-width:560px;margin:auto}h1{font-size:28px;margin:4px 0}h2{font-size:17px;margin:28px 0 12px}
+small{font-weight:bold;color:var(--accent);letter-spacing:1px}p{font-size:14px}section{padding:18px;background:var(--card);border-radius:18px}
+#patterns{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+button{font:inherit;font-size:14px;min-height:52px;background:var(--card);border:0;color:inherit;border-radius:16px;transition:transform .15s}
+button:active{background:var(--accent);color:white;transform:scale(.95)}output{display:block;margin-top:14px;font-size:14px}
+@media(min-width:600px){body{padding-inline:24px}}
+@media(prefers-color-scheme:dark){:root{background:#0d1522;color:#edf3f9;--card:#142033;--accent:#5aa0ff}}
+</style>
+</head>
+<body>
+<main>
+<small>Learning OS · DEBUG</small>
+<h1>原生壳自检</h1>
+<p>尚未同步移动端网页包。可在这里检查设备信息和触感。</p>
+<section id="info">正在读取设备信息…</section>
+<h2>触感测试</h2>
+<div id="patterns"></div>
+<output id="result" aria-live="polite"></output>
+</main>
+<script>
+const api = window.__LO_ANDROID__;
+const info = JSON.parse(api.getShellInfoJson());
+document.querySelector('#info').textContent = 'Android API ' + info.sdkInt + ' · ' + info.activeSlot + ' · ' +
+  (info.hasLinearMotor ? '支持振幅调节' : '流式微震已关闭');
+const patterns = {selection:'轻选',toggle:'开关',snap:'吸附',toast:'轻提示',press:'按下',tap:'确认',holdStart:'长按',holdCancel:'取消',streamFirstToken:'首字',streamPulse:'微脉搏',toolDone:'工具完成',streamDone:'回复完成',error:'出错'};
+for (const [name,label] of Object.entries(patterns)) {
+  const button = document.createElement('button');
+  button.textContent = label;
+  button.onclick = () => {
+    api.haptic(name);
+    document.querySelector('#result').textContent = label + ' · ' + name;
+  };
+  document.querySelector('#patterns').append(button);
+}
+api.markAppReady();
+</script>
+</body>
+</html>

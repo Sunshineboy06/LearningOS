@@ -1,0 +1,66 @@
+apply plugin: 'com.android.application'
+
+def publicKey = providers.gradleProperty('otaPublicKey').getOrElse('')
+if (publicKey && (!(publicKey ==~ /[A-Za-z0-9+\/]{43}=?/) || publicKey.decodeBase64().length != 32)) {
+    throw new GradleException('otaPublicKey 必须是 Base64 编码的 32 字节 Ed25519 公钥')
+}
+android {
+    namespace = 'com.learningos.android.v2'
+    compileSdk 36
+    useLibrary 'org.apache.http.legacy'
+    defaultConfig {
+        applicationId 'com.learningos.android.v2'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '1.0.0'
+        ndk { abiFilters 'arm64-v8a' }
+        buildConfigField 'String', 'OTA_KEY', '"' + publicKey + '"'
+        buildConfigField 'boolean', 'ALLOW_UNSIGNED', 'false'
+    }
+    if (!file('src/main/assets/www/index.html').isFile()) {
+        sourceSets.debug.assets.srcDir 'src/debugFallback/assets'
+    }
+    androidResources { noCompress += 'onnx' }
+    buildFeatures { buildConfig = true }
+    buildTypes {
+        debug {
+            buildConfigField 'boolean', 'ALLOW_UNSIGNED', (providers.gradleProperty('allowUnsignedDebug').orNull == 'true').toString()
+        }
+        release {
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'sherpa.pro'
+        }
+    }
+    packaging {
+        jniLibs { useLegacyPackaging = true; keepDebugSymbols += '**/libeasytier_core.so' }
+        resources.excludes += ['META-INF/versions/**', 'META-INF/*.SF', 'META-INF/*.DSA']
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+tasks.register('verifyReleaseInputs') {
+    doLast {
+        if (!publicKey || !file('src/main/assets/www/index.html').isFile()) {
+            throw new GradleException('Release 需要配置 otaPublicKey 并同步移动端网页包')
+        }
+    }
+}
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach { dependsOn 'verifyReleaseInputs' }
+
+dependencies {
+    implementation files('libs/sherpa-onnx-1.12.23.aar')
+    // JVM tests need the real codec behind Android's org.apache.http.legacy stubs.
+    testRuntimeOnly 'org.apache.httpcomponents:httpcore:4.4.16'
+    implementation 'androidx.activity:activity:1.10.1'
+    implementation 'androidx.webkit:webkit:1.14.0'
+    implementation 'androidx.lifecycle:lifecycle-process:2.10.0'
+    implementation 'org.bouncycastle:bcprov-jdk18on:1.80.2'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20250517'
+}
+

@@ -1,0 +1,5 @@
+dependencyResolutionManagement {
+    repositories { mavenCentral(); google() }
+}
+rootProject.name = 'LearningOSAndroid'
+include ':app'

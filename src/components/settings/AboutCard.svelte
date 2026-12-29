@@ -124,6 +124,10 @@
             随应用内置并离线播放。
           </li>
           <li>
+            <strong>离线语音转写（SenseVoiceSmall）</strong>：来源 FunAudioLLM / FunASR（Alibaba Group）及 sherpa-onnx ONNX 导出，
+            遵循 FunASR 模型开源许可 / MIT；不随安装包内置，由用户在设置中按需下载。
+          </li>
+          <li>
             <strong>自然语音（Kokoro-82M）</strong>：来源 onnx-community/Kokoro-82M-v1.0-ONNX，
             许可 <strong>Apache 2.0</strong>；音素化使用 eSpeak NG（GPLv3，仅用于本地离线处理）。
           </li>

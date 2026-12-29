@@ -97,7 +97,7 @@ for (const cf of svelteComponents) {
 }
 
 // 3. 根目录 HTML 白名单检查（防止设计原型稿误留根目录）
-const allowedRootHtml = new Set(['index.html', 'pet.html', 'panel.html']);
+const allowedRootHtml = new Set(['index.html', 'pet.html', 'panel.html', 'android.html']);
 for (const ent of fs.readdirSync(ROOT, { withFileTypes: true })) {
   if (ent.isFile() && ent.name.endsWith('.html') && !allowedRootHtml.has(ent.name)) {
     errors.push(`仓库根目录发现非入口 HTML 文件（原型稿请移入 legacy/）：${ent.name}`);

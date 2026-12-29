@@ -1,3 +1,5 @@
+import { isAndroidShellActive } from '../android/platform';
+
 // Reuse the public splash photo instead of bundling a second copy of the same 448 KB image.
 const todayScene = () =>
   typeof document === 'undefined' ? 'images/atlas-today.webp' : new URL('images/atlas-today.webp', document.baseURI).href;
@@ -40,7 +42,7 @@ export const UI_SKIN_OPTIONS: UiSkinOption[] = [
 ];
 
 export function isAtlasSkinAvailable(): boolean {
-  return true;
+  return !isAndroidShellActive();
 }
 
 /**

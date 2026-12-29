@@ -10,6 +10,9 @@ import './styles/tokens.css';
 import './styles/app.css';
 import './styles/glass.css';
 import './styles/material.css';
+import './styles/android-motion.css';
+import './styles/android-shell.css';
+import { isAndroidShellActive } from './android/platform';
 import { autoClaimGatewayCheckins, ensureBetaDefaultProvider, restoreGateways } from './lib/light';
 import { mount } from 'svelte';
 import { initTheme } from './components/theme';
@@ -35,9 +38,11 @@ if (isBrowserShell) {
 } else {
   initOffline();
   ensureBetaDefaultProvider();
-  void restoreGateways()
-    .then(() => autoClaimGatewayCheckins())
-    .catch(() => {});
+  if (!isAndroidShellActive()) {
+    void restoreGateways()
+      .then(() => autoClaimGatewayCheckins())
+      .catch(() => {});
+  }
 
   app = mount(App, { target: document.getElementById('app')! });
 

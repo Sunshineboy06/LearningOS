@@ -163,9 +163,10 @@
         if (!el) { root.classList.remove('lo-booting'); return; }
         var photo = 'images/air-sky-day.jpg';
         var useAtlas = false;
+        var isAndroidUa = /Android/i.test(navigator.userAgent || '') || /[?&]android=1(?:&|$)/.test(location.search || '');
         try {
           var atlasPref = localStorage.getItem('learningos.dev.atlas');
-          if (atlasPref !== 'off') {
+          if (!isAndroidUa && atlasPref !== 'off') {
             useAtlas = true;
             el.dataset.atlasSplash = '1';
             photo = 'images/atlas-today.webp';

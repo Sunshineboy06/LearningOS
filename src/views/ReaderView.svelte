@@ -1634,6 +1634,21 @@
   });
   let pdfBlob = $state<MaterialBlob | null>(null);
   let pdfData = $state<ArrayBuffer | null>(null);
+  let imageBlob = $state<MaterialBlob | null>(null);
+  let imageUrl = $state<string | null>(null);
+
+  $effect(() => {
+    const cur = imageBlob;
+    if (!cur?.data) {
+      imageUrl = null;
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([cur.data], { type: cur.mimeType || 'image/jpeg' }));
+    imageUrl = url;
+    return () => {
+      URL.revokeObjectURL(url);
+    };
+  });
   let pages = $state<MaterialPage[]>([]);
   let currentPage = $state(1);
   let pageCount = $state(0);
@@ -2732,6 +2747,7 @@
     pdfRestored: boolean;
     pdfBlob: MaterialBlob | null;
     pdfData: ArrayBuffer | null;
+    imageBlob: MaterialBlob | null;
     viewMode: ViewMode;
     lastNonAlignedView: Exclude<ViewMode, 'aligned'>;
     lastNonAlignedPage: number;
@@ -2759,6 +2775,7 @@
       pdfRestored,
       pdfBlob,
       pdfData,
+      imageBlob,
       viewMode,
       lastNonAlignedView,
       lastNonAlignedPage,
@@ -2836,6 +2853,7 @@
       skipAutoKbOnFocus = false;
       pdfBlob = null;
       pdfData = null;
+      imageBlob = null;
       pages = [];
       currentPage = 1;
       pageCount = 0;
@@ -2878,6 +2896,7 @@
         pdfRestored = cachedSnapshot.pdfRestored;
         pdfBlob = cachedSnapshot.pdfBlob;
         pdfData = cachedSnapshot.pdfData;
+        imageBlob = cachedSnapshot.imageBlob;
         viewMode = cachedSnapshot.viewMode;
         lastNonAlignedView = cachedSnapshot.lastNonAlignedView;
         lastNonAlignedPage = cachedSnapshot.lastNonAlignedPage;
@@ -3004,9 +3023,19 @@
       }
       const isPdfBlob =
         blob && (blob.mimeType === 'application/pdf' || /\.pdf$/i.test(blob.fileName ?? ''));
+      const isImageBlob =
+        blob &&
+        (loaded.kind === 'image' ||
+          blob.mimeType?.startsWith('image/') ||
+          /\.(?:jpe?g|png|webp|gif|bmp|avif|heic|heif)$/i.test(blob.fileName ?? ''));
       if (blob && isPdfBlob) {
         pdfBlob = blob;
         pdfData = blob.data;
+        imageBlob = null;
+      } else if (blob && isImageBlob) {
+        imageBlob = blob;
+        pdfBlob = null;
+        pdfData = null;
       }
       pages = loadedPages ?? [];
       const alignedCount = loaded.alignedPages?.length ?? 0;
@@ -6422,6 +6451,17 @@
                   <span>这份 PDF 的原件不在本机，现在显示的是提取出来的文字，上下标、公式和版式可能不准确。</span>
                   <button type="button" class="btn btn-sm" onclick={() => (attachOriginalOpen = true)}><Icon name="upload" size={16} />补回原件，按原版阅读</button>
                 </div>
+              {:else if article.kind === 'image'}
+                {#if imageUrl}
+                  <figure class="reader-image-stage">
+                    <img class="reader-image-img" src={imageUrl} alt={article.title} />
+                  </figure>
+                {:else}
+                  <div class="original-note" role="note">
+                    <span>这张图片的原件不在本机，请从电脑同步勾选下载，或手动补回原图。</span>
+                    <button type="button" class="btn btn-sm" onclick={() => (attachOriginalOpen = true)}><Icon name="upload" size={16} />补回原图</button>
+                  </div>
+                {/if}
               {/if}
 
               {#if inlineTranslationOn && !isDedicatedAlignedCopy && !hasPdfView}
@@ -10185,6 +10225,27 @@
     .pdf-exercises-body {
       padding: 4px 14px 18px;
     }
+  }
+
+  .reader-image-stage {
+    margin: 18px 0 24px;
+    padding: 12px;
+    border-radius: 14px;
+    border: 1px solid var(--rule);
+    background: var(--paper-2);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+
+  .reader-image-img {
+    display: block;
+    max-width: 100%;
+    max-height: 78vh;
+    width: auto;
+    height: auto;
+    border-radius: 8px;
+    object-fit: contain;
   }
 
   @media (prefers-reduced-motion:reduce) {

@@ -175,10 +175,10 @@
     const { listLocalModels } = await import('../lib');
     const models = await listLocalModels();
     const installed = models.some(
-      (model) => (model.pack === 'asr-base' || model.pack === 'asr-small') && model.state === 'installed'
+      (model) => model.pack === 'asr-sensevoice' && model.state === 'installed'
     );
     if (!installed) {
-      showNotice('语音转文字需要先安装本地语音转写功能包。', 'install');
+      showNotice('语音转文字需要先安装 SenseVoiceSmall 语音转写功能包。', 'install');
       return false;
     }
     return true;

@@ -17,7 +17,10 @@
     "website:dev": "vite --config website/vite.config.ts",
     "website:build": "vite build --config website/vite.config.ts",
     "beta:dev": "tauri dev --config src-tauri/tauri.beta.conf.json",
-    "beta:build": "tauri build --config src-tauri/tauri.beta.conf.json"
+    "beta:build": "tauri build --config src-tauri/tauri.beta.conf.json",
+    "android:dev": "vite --config vite.android.config.ts --port 5475 --strictPort",
+    "android:bundle": "node scripts/build-android-bundle.mjs",
+    "android:assets": "node scripts/prepare-android-assets.mjs"
   },
   "dependencies": {
     "@fontsource-variable/literata": "^5.3.0",

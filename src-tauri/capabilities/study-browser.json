@@ -2,6 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "study-browser",
   "description": "Capabilities for the standalone study browser shell window",
+  "platforms": ["linux", "macOS", "windows"],
   "windows": ["study-browser"],
   "permissions": [
     "core:default",

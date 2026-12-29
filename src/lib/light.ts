@@ -73,3 +73,13 @@ export async function saveBookshelfItem(
 ): ReturnType<BookshelfModule['saveBookshelfItem']> {
   return (await import('./ice/bookshelf')).saveBookshelfItem(...args);
 }
+
+// Lazy Android realtime lightweight sync lifecycle (kept out of first-screen desktop bundle).
+export async function startAndroidRealtimeSync(): Promise<() => void> {
+  return (await import('./storage/companion')).startAndroidRealtimeSync();
+}
+
+// Lazy desktop runner that executes mobile-delegated companion tasks.
+export async function startCompanionTaskRunner(): Promise<() => void> {
+  return (await import('./companion-tasks')).startCompanionTaskRunner();
+}

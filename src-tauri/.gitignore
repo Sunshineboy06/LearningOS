@@ -1,4 +1,8 @@
 /target
 /binaries/*.exe
+/binaries/*.dll
+/binaries/*.sys
 /resources/server
 /gen/schemas
+/gen/android/app/src/main/assets/server
+/gen/android/app/src/main/jniLibs/arm64-v8a/libeasytier_core.so

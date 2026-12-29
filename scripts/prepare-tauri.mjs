@@ -34,8 +34,9 @@ syncFile(gatewaySrc, gatewayDest);
 
 mkdirSync(serverOutDir, { recursive: true });
 const serverFiles = [
-  'index.mjs', 'store.mjs', 'files.mjs', 'knowledge.mjs', 'models.mjs', 'deps.mjs', 'proxy.mjs', 'packs.json',
-  'file-tools.mjs', 'kokoro.mjs', 'kokoro-worker.mjs'
+  'index.mjs', 'store.mjs', 'companion.mjs', 'p2p.mjs', 'files.mjs', 'knowledge.mjs', 'models.mjs', 'deps.mjs', 'proxy.mjs', 'packs.json',
+  'file-tools.mjs', 'kokoro.mjs', 'kokoro-worker.mjs', 'pronunciation-worker.mjs', 'sensevoice.mjs', 'sensevoice-worker.mjs', 'sensevoice-dsp.mjs',
+  'android-bundle.mjs', 'discovery.mjs'
 ];
 for (const existing of readdirSync(serverOutDir)) {
   if (!serverFiles.includes(existing) && existing !== 'node_modules') {
@@ -44,6 +45,23 @@ for (const existing of readdirSync(serverOutDir)) {
 }
 for (const file of serverFiles) {
   syncFile(join(root, 'server', file), join(serverOutDir, file));
+}
+
+// Keep Tauri debug sidecar server directory in sync when it already exists, so restarting Dev picks up server edits immediately.
+const debugServerDir = join(tauriDir, 'target', 'debug', 'server');
+if (existsSync(debugServerDir)) {
+  for (const file of serverFiles) {
+    syncFile(join(root, 'server', file), join(debugServerDir, file));
+  }
+}
+
+// Optional EasyTier P2P runtime binaries (placed under src-tauri/binaries/ for desktop P2P companion)
+const easyTierOptional = ['easytier-core.exe', 'Packet.dll', 'wintun.dll', 'WinDivert64.sys'];
+for (const binFile of easyTierOptional) {
+  const src = join(binariesDir, binFile);
+  if (existsSync(src)) {
+    syncFile(src, join(tauriDir, 'target', 'debug', binFile));
+  }
 }
 
 // Kokoro natural-voice runtime: only the Windows binding, ORT core, common JS API and the

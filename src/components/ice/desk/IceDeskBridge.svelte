@@ -6,11 +6,14 @@
   import {
     AiError,
     createChatSession,
+    describeChatSessionGroup,
     getChatSession,
     getIcePageContext,
     getIceUiHandler,
+    listChatFolders,
     listChatMessages,
     listChatSessions,
+    listSpaces,
     listIceCapabilities,
     onChatChanged,
     sendChatMessageStream,
@@ -267,7 +270,14 @@
 
   async function refreshHistory(): Promise<void> {
     try {
-      const rows = await listChatSessions({});
+      const [rows, folders, spaces] = await Promise.all([
+        listChatSessions({}),
+        listChatFolders().catch(() => []),
+        listSpaces().catch(() => [])
+      ]);
+      const spaceList = spaces
+        .filter((space) => space.deletedAt === undefined)
+        .map((space) => ({ id: space.id, name: space.name }));
       history = rows
         .filter((row) => !row.parentSessionId)
         .sort((a, b) => b.updatedAt - a.updatedAt)
@@ -275,7 +285,11 @@
         .map((row) => ({
           id: row.id,
           title: row.title || '未命名对话',
-          updatedAt: row.updatedAt
+          updatedAt: row.updatedAt,
+          ...(row.spaceId ? { spaceId: row.spaceId } : {}),
+          ...(row.folderId ? { folderId: row.folderId } : {}),
+          ...(row.client ? { client: row.client } : {}),
+          group: describeChatSessionGroup(row, { spaces: spaceList, folders })
         }));
     } catch {
       // History is best-effort; the current conversation still works.

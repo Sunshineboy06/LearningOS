@@ -23,7 +23,7 @@ function primaryKey(name:string,id:string) {
   return name === 'exerciseAttempts' ? Number(id) : id;
 }
 const localOnly = (name:string,id:unknown) => name === 'metadata' && String(id).startsWith(internalPrefix);
-const time = (row:Row,fallback:number) => Number(row.updatedAt ?? row.deletedAt ?? fallback);
+const time = (row:Row,fallback:number) => Number(row.updatedAt ?? row.deletedAt ?? row.lastUsed ?? fallback);
 function page(name:string,since:number,signal?:AbortSignal) {
   return api<Page>(endpoint(name)+'?since='+since+'&limit='+(name === 'backups' ? 1 : size),{signal});
 }
@@ -227,8 +227,9 @@ export function migrate(opts:MigrateOptions,report:MigrationReport,publish:Publi
   return serial(async () => {
     const { signal,onProgress } = opts;
     const previous = selected();
+    const migrateStartedAt = Date.now();
     const hashes = new Set<string>();
-    const expected = new Map<string,Map<string,string>>();
+    const expected = new Map<string,Map<string,{ hash:string; changedAt:number }>>();
     const tables = [...db.tables].sort((a,b) => Number(a.name==='knowledgeNotes')-Number(b.name==='knowledgeNotes'));
     observer = publish;
     watch(schedule);
@@ -239,7 +240,7 @@ export function migrate(opts:MigrateOptions,report:MigrationReport,publish:Publi
         onProgress?.({phase:'export',table:name,done:i,total:tables.length});
         // Report all tables, counting only transferable rows (as for internal metadata).
         const keys = localCache(name) ? [] : (await table.toCollection().primaryKeys()).filter(key=>!localOnly(name,key));
-        const signatures = new Map<string,string>();
+        const signatures = new Map<string,{ hash:string; changedAt:number }>();
         expected.set(name,signatures);
         report.tables[name] = {source:keys.length,target:0};
         const count = binaryField(name) || name === 'backups' ? 1 : size;
@@ -250,8 +251,12 @@ export function migrate(opts:MigrateOptions,report:MigrationReport,publish:Publi
           for (const [k,row] of source.entries()) {
             if (!row) throw new Error('迁移期间数据有变化，请重试。');
             const record = await upload(name,row,signal,report.objects,hashes);
-            signatures.set(rowId(part[k]),await fingerprint(record));
-            rows.push({ record,changedAt:time(row,Number(row.createdAt ?? 0)) });
+            // Tables without updatedAt/createdAt (e.g. readingRecords, readingDays, metadata)
+            // must not send changedAt=0 or an existing server record from a paired device blocks them.
+            const fallbackTime = Number(row.createdAt ?? migrateStartedAt);
+            const changedAt = time(row, Number.isFinite(fallbackTime) && fallbackTime > 0 ? fallbackTime : migrateStartedAt);
+            signatures.set(rowId(part[k]), { hash: await fingerprint(record), changedAt });
+            rows.push({ record, changedAt });
           }
           await put(name,rows,signal);
           onProgress?.({phase:'upload',table:name,done:j+part.length,total:keys.length});
@@ -259,16 +264,26 @@ export function migrate(opts:MigrateOptions,report:MigrationReport,publish:Publi
       }
       const counts = await api<Counts>('/counts',{signal});
       for (const [name,result] of Object.entries(report.tables)) result.target = counts[name] ?? 0;
+      const mergedTables = new Set(['words', 'readingDays', 'readingRecords']);
       for (const [i,[name,signatures]] of [...expected].entries()) {
         signal?.throwIfAborted();
         onProgress?.({phase:'verify',table:name,done:i,total:tables.length});
-        if (signatures.size !== report.tables[name].target) throw new Error(name+' 表行数不一致，请检查目标数据目录。');
+        // Target may already hold additional rows synced from another paired device,
+        // so require target >= source and verify every source record is present.
+        if (report.tables[name].target < signatures.size) throw new Error(name+' 表行数不一致，请检查目标数据目录。');
         let since = 0;
         while (signatures.size) {
           const data = await page(name,since,signal);
           for (const change of data.rows) {
             if (!change.record) continue;
-            if (await fingerprint(change.record) !== signatures.get(change.id)) throw new Error(name+' 表内容不一致，请检查目标数据目录。');
+            const expectedEntry = signatures.get(change.id);
+            if (!expectedEntry) continue;
+            // Allow server-merged tables (words FSRS, max reading counts) or newer records already
+            // pushed by another paired device (change.changedAt > uploaded changedAt).
+            const allowServerNewer = mergedTables.has(name) || change.changedAt > expectedEntry.changedAt;
+            if (!allowServerNewer && await fingerprint(change.record) !== expectedEntry.hash) {
+              throw new Error(name+' 表内容不一致，请检查目标数据目录。');
+            }
             signatures.delete(change.id);
           }
           if (!data.more) break;

@@ -9,8 +9,21 @@ export interface DesktopConfig {
 let configPromise: Promise<DesktopConfig | null> | null = null;
 let cachedConfig: DesktopConfig | null = null;
 
+export function isAndroidTauriShell(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    '__TAURI_INTERNALS__' in window &&
+    typeof navigator !== 'undefined' &&
+    /Android/i.test(navigator.userAgent)
+  );
+}
+
 export function isDesktopShell(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+  return (
+    typeof window !== 'undefined' &&
+    '__TAURI_INTERNALS__' in window &&
+    !isAndroidTauriShell()
+  );
 }
 
 export function isTauriOrigin(): boolean {

@@ -1,0 +1,67 @@
+/* Unified Android touch & motion tokens.
+ * Aligned with .agents/specs/android-eval-standard.md §2.1–2.2:
+ * - GPU-composited properties only (transform, opacity, clip-path)
+ * - 24px edge guard for Android predictive back gestures
+ * - Strict prefers-reduced-motion degradation
+ */
+
+:root {
+  --lo-ease-snappy: cubic-bezier(0.2, 0, 0, 1);
+  --lo-ease-smooth: cubic-bezier(0.32, 0.72, 0, 1);
+  --lo-ease-gentle: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --lo-dur-snappy: 130ms;
+  --lo-dur-smooth: 220ms;
+  --lo-dur-gentle: 260ms;
+
+  --lo-press-scale: 0.97;
+  --lo-touch-min: 44px;
+  --lo-touch-comfort: 48px;
+  --lo-edge-guard: 24px;
+
+  --lo-safe-top: env(safe-area-inset-top, 0px);
+  --lo-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --lo-safe-left: env(safe-area-inset-left, 0px);
+  --lo-safe-right: env(safe-area-inset-right, 0px);
+}
+
+.lo-pressable {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform var(--lo-dur-snappy) var(--lo-ease-snappy),
+    opacity var(--lo-dur-snappy) var(--lo-ease-snappy);
+  will-change: transform;
+}
+
+.lo-pressable:active {
+  transform: scale(var(--lo-press-scale));
+}
+
+.lo-motion-smooth {
+  transition:
+    transform var(--lo-dur-smooth) var(--lo-ease-smooth),
+    opacity var(--lo-dur-smooth) var(--lo-ease-smooth);
+}
+
+.lo-motion-gentle {
+  transition:
+    transform var(--lo-dur-gentle) var(--lo-ease-gentle),
+    opacity var(--lo-dur-gentle) var(--lo-ease-gentle);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --lo-dur-snappy: 60ms;
+    --lo-dur-smooth: 90ms;
+    --lo-dur-gentle: 100ms;
+    --lo-press-scale: 1;
+  }
+
+  .lo-pressable,
+  .lo-motion-smooth,
+  .lo-motion-gentle {
+    transition-property: opacity;
+    will-change: auto;
+  }
+}

@@ -8,6 +8,8 @@ let current: { pack: LocalModelPack; worker: Worker; reject?: (reason:Error)=>vo
 let queue = Promise.resolve();
 let speechJobs = 0;
 export const speechBusy = () => speechJobs>0;
+export function beginSpeechJob() { speechJobs++; }
+export function endSpeechJob() { speechJobs = Math.max(0, speechJobs - 1); }
 const aborted = () => new DOMException('已取消','AbortError');
 
 export function release(pack:LocalModelPack) {
@@ -17,14 +19,12 @@ export function release(pack:LocalModelPack) {
   current = undefined;
 }
 
-// Entire jobs (including all segments of one recording) hold the worker exclusively.
 export function run<T>(pack:LocalModelPack, payload:object, signal?:AbortSignal,
     onEvent?:(event:MessageEvent,worker:Worker)=>void):Promise<T> {
   return new Promise<T>((resolve,reject)=>{
     const stop = () => reject(aborted());
     if (signal?.aborted) return stop();
     signal?.addEventListener('abort',stop,{once:true});
-    if (pack!=='embedding') speechJobs++;
     const job = async () => {
       let cancel:()=>void = stop;
       try {
@@ -56,18 +56,12 @@ export function run<T>(pack:LocalModelPack, payload:object, signal?:AbortSignal,
         release(pack);
         reject(e);
       } finally {
-        if (pack!=='embedding') speechJobs--;
         signal?.removeEventListener('abort',stop);
         signal?.removeEventListener('abort',cancel);
       }
     };
     queue = queue.then(job,job);
   });
-}
-
-/** Loads the speech pack into the worker ahead of time so the next dictation is not delayed. */
-export function warm(pack:LocalModelPack) {
-  return run<boolean>(pack,{warm:true}).catch(()=>false);
 }
 
 export function embed(texts:string[],query:boolean,signal?:AbortSignal) {
