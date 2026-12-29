@@ -16,8 +16,9 @@
   import { mobileToast } from '../theme/toast.svelte';
   import { getCompanionConfig } from '../../lib';
   import type { CompanionClientConfig } from '../../lib';
+  import { DEFAULT_UPDATE_MANIFEST_URL } from './mobileUpdate';
 
-  const DEFAULT_PUBLIC_MANIFEST_URL = 'https://learningos2026.xyz/android-bundle/manifest.json';
+  const DEFAULT_PUBLIC_MANIFEST_URL = DEFAULT_UPDATE_MANIFEST_URL;
 
   interface Props {
     formFactor?: MobileFormFactor;

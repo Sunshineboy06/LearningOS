@@ -146,13 +146,25 @@ internal class UpdateSource(url: String, json: String) {
         out.toByteArray()
     }
 
-    private fun plan(u: HotUpdater): Plan {
+    private fun manifestAndSignature(): Pair<ByteArray, String> {
         val raw = read(uri, 4 * 1024 * 1024)
         val unsigned = BuildConfig.DEBUG && BuildConfig.ALLOW_UNSIGNED && BuildConfig.OTA_KEY.isEmpty()
         val sig = if (unsigned) "" else String(read(uri.resolve("manifest.sig"), 1024), StandardCharsets.US_ASCII)
+        return raw to sig
+    }
+
+    private fun sourceName() = if (privateIp(uri.host)) "companion" else "public"
+
+    private fun plan(u: HotUpdater): Plan {
+        val (raw, sig) = manifestAndSignature()
         return u.plan(raw, sig)
     }
-    fun check(u: HotUpdater) = plan(u).result(if (privateIp(uri.host)) "companion" else "public")
+    fun check(u: HotUpdater) = plan(u).result(sourceName())
+    /** 只校验清单签名并对比版本，不扫描本地文件，供后台更新提醒使用。 */
+    fun checkStatus(u: HotUpdater): JSONObject {
+        val (raw, sig) = manifestAndSignature()
+        return u.status(raw, sig, sourceName())
+    }
     fun apply(u: HotUpdater, base: String): JSONObject {
         val root = endpoint(base.trimEnd('/') + "/")
         require(root.query == null && root.scheme == uri.scheme && root.rawAuthority == uri.rawAuthority)

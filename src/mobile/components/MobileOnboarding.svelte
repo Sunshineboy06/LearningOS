@@ -47,8 +47,8 @@
       const res = await androidBridge.requestNotificationPermission();
       notifyGranted = res.granted;
       notifyHint = res.granted
-        ? '已允许通知，收到新的今日推送时会提醒你。'
-        : '未允许通知：仍可在「今天」页手动刷新查看今日推送。';
+        ? '已允许通知，新版本与今日推送发布时会提醒你。'
+        : '未允许通知：仍可在「今天」页手动刷新推送，在设置页检查更新。';
     } catch {
       notifyHint = '暂时无法申请通知权限，可在系统设置中允许 Learning OS 通知。';
     } finally {
@@ -85,7 +85,7 @@
 
       <div class="m-onboarding-title-block">
         <h1 id="m-onboarding-title">欢迎使用 Learning OS</h1>
-        <p>阅读、课程与英语都在这里；配对电脑伴侣后自动同步资料和今日推送。</p>
+        <p>阅读、课程、英语与电脑伴侣同步都在这里；有新版本或今日推送时会通知你。</p>
       </div>
 
       <ul class="m-onboarding-features" data-onboarding-features="true">
@@ -100,9 +100,9 @@
         {/each}
       </ul>
 
-      <section class="m-onboarding-push" data-onboarding-push="true" aria-label="今日推送与通知">
+      <section class="m-onboarding-push" data-onboarding-push="true" aria-label="今日推送与更新提醒">
         <div class="m-onboarding-push-head">
-          <strong>今日推送</strong>
+          <strong>今日推送与更新</strong>
           <button
             type="button"
             class="m-soft-btn m-pressable"
@@ -114,7 +114,7 @@
             {notifyGranted ? '已开启通知' : notifyBusy ? '请求中…' : '允许通知'}
           </button>
         </div>
-        <p>配对电脑伴侣后，「今天」页会自动接收电脑端的每日英文轻读；允许通知后，有新推送时会提醒你。</p>
+        <p>配对后「今天」页自动接收每日英文轻读；应用有新版本或热更新时会通知你。</p>
         {#if notifyHint}
           <p class="m-onboarding-hint" role="status" data-onboarding-notify-hint="true">{notifyHint}</p>
         {/if}

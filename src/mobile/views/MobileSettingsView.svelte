@@ -670,7 +670,7 @@
         <div class="m-card-head">
           <div>
             <h3 id="m-guide-title" class="m-card-title">新手引导</h3>
-            <p class="m-card-sub">重新查看最新版安卓功能与今日推送说明，不影响任何数据</p>
+            <p class="m-card-sub">重新查看最新版安卓功能、更新提醒与今日推送说明，不影响任何数据</p>
           </div>
           <button
             type="button"

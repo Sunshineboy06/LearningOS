@@ -28,6 +28,7 @@
     hasCompletedMobileOnboarding,
     resetMobileOnboarding
   } from './components/mobileOnboarding';
+  import { DEFAULT_UPDATE_MANIFEST_URL, runAutoUpdateCheck } from './components/mobileUpdate';
   import { startAndroidRealtimeSync } from '../lib/light';
 
   const THEME_STORAGE_KEY = 'lo.mobile.theme.v1';
@@ -94,6 +95,8 @@
   let companionOnline = $state(false);
   let wordsDueCount = $state(0);
   let hasUpdate = $state(false);
+  let updateChecking = false;
+  let updateCheckTimer: ReturnType<typeof setTimeout> | null = null;
   let voiceHoldEnabled = $state(false);
 
   let ActiveView = $state<Component<any> | null>(null);
@@ -253,11 +256,62 @@
     finishMobileOnboarding();
     onboardingOpen = false;
     if (next === 'sync') navigate('sync');
+    scheduleAutoUpdateCheck(400);
   }
 
   function replayOnboarding() {
+    if (updateCheckTimer != null) {
+      clearTimeout(updateCheckTimer);
+      updateCheckTimer = null;
+    }
     resetMobileOnboarding();
     onboardingOpen = true;
+  }
+
+  function scheduleAutoUpdateCheck(delayMs = 1500) {
+    if (updateCheckTimer != null) clearTimeout(updateCheckTimer);
+    updateCheckTimer = setTimeout(() => {
+      updateCheckTimer = null;
+      void checkForAppUpdate();
+    }, delayMs);
+  }
+
+  async function checkForAppUpdate() {
+    if (updateChecking) return;
+    updateChecking = true;
+    try {
+      const info = shellInfo ?? (await androidBridge.getShellInfo().catch(() => null));
+      if (!info?.isNativeAndroid) return;
+      let companion: { manifestUrl: string; headers: Record<string, string> } | null = null;
+      try {
+        const { getCompanionConfig } = await import('../lib');
+        const cfg = getCompanionConfig();
+        const base = (cfg?.activeEndpoint?.url || cfg?.endpoints?.[0]?.url || '').replace(/\/+$/, '');
+        if (base && cfg) {
+          companion = {
+            manifestUrl: `${base}/api/v1/companion/android-bundle/manifest.json`,
+            headers: {
+              Authorization: `Bearer ${cfg.deviceToken}`,
+              'X-LO-Device-Id': cfg.deviceId
+            }
+          };
+        }
+      } catch {
+        // 未配对或读取伴侣配置失败时走公网通道
+      }
+      const outcome = await runAutoUpdateCheck({
+        isNativeAndroid: true,
+        companion,
+        publicManifestUrl: DEFAULT_UPDATE_MANIFEST_URL,
+        check: (manifestUrl, headers) => androidBridge.checkBundleUpdate(manifestUrl, headers),
+        notify: (title, body, tag) => androidBridge.notify(title, body, tag)
+      });
+      if (outcome.result && !outcome.result.error) hasUpdate = outcome.hasUpdate;
+    } catch {
+      // 更新检查失败不影响启动与学习
+    } finally {
+      updateChecking = false;
+    }
   }
 
   function handleIceVoiceHoldStart() {
@@ -411,6 +465,16 @@
     });
     void androidBridge.markAppReady();
 
+    const onVisibility = () => {
+      if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+      if (onboardingOpen) return;
+      void checkForAppUpdate();
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibility);
+    }
+    if (!onboardingOpen) scheduleAutoUpdateCheck();
+
     try { railCompact = localStorage.getItem(railKey) === '1'; } catch { /* Default expanded. */ }
     let unsubscribeSync: (() => void) | undefined;
     let stopRealtimeSync: (() => void) | undefined;
@@ -436,6 +500,13 @@
       disposed = true;
       unsubscribeSync?.();
       stopRealtimeSync?.();
+      if (updateCheckTimer != null) {
+        clearTimeout(updateCheckTimer);
+        updateCheckTimer = null;
+      }
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibility);
+      }
       window.removeEventListener('resize', onResize);
       window.removeEventListener('hashchange', onHashChange);
       window.removeEventListener('lo:mobile-theme', onThemeEvent);

@@ -98,8 +98,7 @@ internal class HotUpdater(
     @Synchronized fun failTrial() { if (trial != null) commit(active) }
     @Synchronized fun reset() = commit("builtin")
 
-    @Synchronized fun plan(raw: ByteArray, signature: String): Plan {
-        require(trial == null)
+    private fun verify(raw: ByteArray, signature: String): JSONObject {
         if (key.isEmpty()) {
             require(allowUnsigned) { "未配置更新公钥" }
         } else {
@@ -111,6 +110,25 @@ internal class HotUpdater(
         require(m.getInt("schemaVersion") == 1 && m.getString("bundleVersion").isNotBlank())
         require(m.getInt("minShellVersionCode") > 0)
         require(m.getLong("builtAt") >= (metadata(active)?.optLong("builtAt") ?: 0L))
+        return m
+    }
+
+    /** 后台检查用：只验签与版本对比，不扫描或哈希本地文件。 */
+    @Synchronized fun status(raw: ByteArray, signature: String, source: String): JSONObject {
+        val m = verify(raw, signature)
+        val latest = m.getString("bundleVersion")
+        val minShell = m.getInt("minShellVersionCode")
+        val current = version(active)
+        return JSONObject()
+            .put("currentBundleVersion", current).put("latestBundleVersion", latest)
+            .put("hasUpdate", current != latest).put("requiresShellUpgrade", shell < minShell)
+            .put("minShellVersionCode", minShell).put("source", source)
+            .put("notes", m.optString("notes"))
+    }
+
+    @Synchronized fun plan(raw: ByteArray, signature: String): Plan {
+        require(trial == null)
+        val m = verify(raw, signature)
         val files = m.getJSONArray("files")
         val seen = mutableSetOf<String>()
         val stable = active

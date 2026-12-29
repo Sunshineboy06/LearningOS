@@ -51,6 +51,8 @@ class MainActivity : ComponentActivity() {
     private var web: WebView? = null
     private var bridge: NativeBridge? = null
     private var fetch: CompanionFetch? = null
+    private var pendingRoute: String? = null
+    private var pageReady = false
     @Volatile internal var safeArea = JSONObject()
     private val watchdog = Runnable { if (updater.trial != null) restart(false) }
 
@@ -92,14 +94,29 @@ class MainActivity : ComponentActivity() {
             Base64.getDecoder().decode(BuildConfig.OTA_KEY), BuildConfig.DEBUG && BuildConfig.ALLOW_UNSIGNED) { path ->
                 runCatching { assets.open("www/$path") }.getOrNull()
             }
+        pendingRoute = safeRoute(intent?.getStringExtra(EXTRA_OPEN_ROUTE))
         restart(false)
+        AppUpdatePush.schedule(applicationContext)
         if (savedInstanceState == null && intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0)
             imports.accept(intent)
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         imports.accept(intent)
+        safeRoute(intent.getStringExtra(EXTRA_OPEN_ROUTE))?.let(::openRoute)
+    }
+
+    private fun safeRoute(raw: String?): String? = raw?.takeIf { it in OPEN_ROUTES }
+
+    internal fun openRoute(route: String) {
+        val safe = safeRoute(route) ?: return
+        if (pageReady && web != null) {
+            evaluate("window.location.hash = ${JSONObject.quote("#/$safe")}")
+        } else {
+            pendingRoute = safe
+        }
     }
 
     internal fun immersive(enabled: Boolean) = statusMode.set(enabled)
@@ -137,6 +154,7 @@ class MainActivity : ComponentActivity() {
         permission.cancel()
         imports.page(false)
         bridge = null
+        pageReady = false
         fetch?.close()
         fetch = null
         val old = web
@@ -159,6 +177,9 @@ class MainActivity : ComponentActivity() {
     private fun show(slot: String) {
         val view = WebView(this)
         web = view
+        pageReady = false
+        val initialRoute = pendingRoute
+        pendingRoute = null
         val loader = BundleAssetLoader(this, slot)
         val requests = CompanionFetch(cacheDir)
         fetch = requests
@@ -195,7 +216,15 @@ class MainActivity : ComponentActivity() {
                 if (r.isForMainFrame && uri.path !in setOf("/", "/index.html")) return denied()
                 return loader.load(uri)
             }
-            override fun onPageFinished(v: WebView, url: String) { if (v === web) injectInsets() }
+            override fun onPageFinished(v: WebView, url: String) {
+                if (v !== web) return
+                pageReady = true
+                injectInsets()
+                pendingRoute?.let { route ->
+                    pendingRoute = null
+                    evaluate("window.location.hash = ${JSONObject.quote("#/$route")}")
+                }
+            }
             override fun onRenderProcessGone(v: WebView, detail: RenderProcessGoneDetail): Boolean {
                 if (v === web) {
                     if (slot == "builtin") {
@@ -222,7 +251,7 @@ class MainActivity : ComponentActivity() {
         if (updater.trial != null) {
             main.postAtTime(watchdog, updater.arm(SystemClock.uptimeMillis()))
         }
-        view.loadUrl("$ORIGIN/")
+        view.loadUrl(if (initialRoute != null) "$ORIGIN/#/$initialRoute" else "$ORIGIN/")
     }
 
     override fun onDestroy() {
@@ -230,8 +259,10 @@ class MainActivity : ComponentActivity() {
         imports.close()
         super.onDestroy()
     }
-    private companion object {
-        const val IMMERSIVE = "immersive"
-        var tunnel: EasytierManager? = null
+    companion object {
+        const val EXTRA_OPEN_ROUTE = "lo_open_route"
+        private const val IMMERSIVE = "immersive"
+        private val OPEN_ROUTES = setOf("settings")
+        private var tunnel: EasytierManager? = null
     }
 }

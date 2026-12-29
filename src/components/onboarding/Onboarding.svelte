@@ -288,7 +288,7 @@
       <div class="title-block">
         <h2 id="onboarding-title">欢迎使用 Learning OS</h2>
         <p class="subtitle">
-          阅读、课程、英语和电脑伴侣同步都在这里。新版不再播放桌宠选择动画，直接开始学习。
+          阅读、课程、英语和电脑伴侣同步都在这里。新版不再播放桌宠选择动画；有新版本时会推送应用更新提醒。
         </p>
       </div>
       <ul class="android-features">

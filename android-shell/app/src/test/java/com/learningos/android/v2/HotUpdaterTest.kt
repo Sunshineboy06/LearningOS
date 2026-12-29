@@ -148,4 +148,24 @@ class HotUpdaterTest {
         files["../bad"] = "escape"
         assertThrows(IllegalArgumentException::class.java) { plan(updater()) }
     }
+
+    @Test fun statusOnlyVerifiesSignatureAndComparesVersions() {
+        val u = updater()
+        val raw = JSONObject().put("schemaVersion", 1).put("bundleVersion", "v2")
+            .put("builtAt", version + 1).put("minShellVersionCode", 2).put("notes", "修复滚动")
+            .toString().toByteArray()
+        val sig = Signature.getInstance("Ed25519").run { initSign(pair.private); update(raw); sign() }
+        val status = u.status(raw, Base64.getEncoder().encodeToString(sig), "public")
+        assertEquals("builtin", status.getString("currentBundleVersion"))
+        assertEquals("v2", status.getString("latestBundleVersion"))
+        assertTrue(status.getBoolean("hasUpdate"))
+        assertTrue(status.getBoolean("requiresShellUpgrade"))
+        assertEquals(2, status.getInt("minShellVersionCode"))
+        assertEquals("修复滚动", status.getString("notes"))
+        assertEquals("public", status.getString("source"))
+        sig[0] = sig[0].inc()
+        assertThrows(IllegalArgumentException::class.java) {
+            u.status(raw, Base64.getEncoder().encodeToString(sig), "public")
+        }
+    }
 }
