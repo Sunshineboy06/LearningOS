@@ -30,7 +30,6 @@
   import { androidBridge, type MobileFormFactor } from '../../bridge';
   import Icon from '../../../components/Icon.svelte';
   import ParagraphIndex from './ParagraphIndex.svelte';
-  import MobileSwitch from '../MobileSwitch.svelte';
   import MobilePdfCanvas from './MobilePdfCanvas.svelte';
   import MobileImageCanvas from './MobileImageCanvas.svelte';
   import MobileHtmlReader from './MobileHtmlReader.svelte';
@@ -80,6 +79,8 @@
     onOpenSettings?: () => void;
     onSelectWord?: (selection: ReaderWordSelection | null) => void;
     onFocusParagraphChange?: (index: number) => void;
+    /** 顶/底栏显隐变化（滚动收起或轻点切换）时通知外层，用于同步收起阅读标签栏。 */
+    onChromeChange?: (visible: boolean) => void;
     /** Translate one English paragraph into Simplified Chinese. */
     translateParagraph?: (text: string, context?: string) => Promise<string> | string;
   }
@@ -165,6 +166,7 @@
     onOpenSettings,
     onSelectWord,
     onFocusParagraphChange,
+    onChromeChange,
     translateParagraph
   }: Props = $props();
 
@@ -175,8 +177,13 @@
   let stageEl = $state<HTMLDivElement | null>(null);
   let progress = $state(0);
   let lastScrollTop = 0;
+  let revealDelta = 0;
   let activeParagraph = $state(0);
   let selection = $state<ReaderWordSelection | null>(null);
+  let nearParagraphs = $state<Set<number>>(new Set());
+  let lazyReady = $state(false);
+  let highlightedWordEl: HTMLElement | null = null;
+  let articleEl = $state<HTMLElement | null>(null);
   let lookup = $state<ReaderLookupInfo | null>(null);
   let lookupPending = $state(false);
   let lookupToken = 0;
@@ -308,6 +315,19 @@
   }
 
   const hasIntersectionObserver = typeof IntersectionObserver !== 'undefined';
+  const LAZY_WORDIFY_MIN_PARAS = 24;
+  const LAZY_WORDIFY_SEED = 4;
+  const LAZY_WORDIFY_MARGIN = '600px 0px 600px 0px';
+  const lazyWordify = $derived(
+    !hasHtml && paragraphs.length > LAZY_WORDIFY_MIN_PARAS && hasIntersectionObserver
+  );
+  const progressPercent = $derived(Math.round(progress * 100));
+
+  function shouldWordify(index: number): boolean {
+    if (!lazyWordify) return true;
+    if (!lazyReady && index < LAZY_WORDIFY_SEED) return true;
+    return nearParagraphs.has(index);
+  }
 
   $effect(() => {
     const value = focusMode;
@@ -366,19 +386,59 @@
       },
       {
         root,
-        rootMargin: '-35% 0px -35% 0px',
-        threshold: [0, 0.15, 0.4, 0.7, 1]
+        rootMargin: '-40% 0px -40% 0px',
+        threshold: [0, 0.5]
       }
     );
     for (const node of paras) observer.observe(node);
     return () => observer.disconnect();
   });
 
+  $effect(() => {
+    const lazy = lazyWordify;
+    const count = paragraphs.length;
+    if (!lazy || !scrollEl || count === 0) {
+      lazyReady = false;
+      nearParagraphs = new Set();
+      return;
+    }
+    const root = scrollEl;
+    const observer = new IntersectionObserver(
+      (changes) => {
+        if (changes.length === 0) return;
+        lazyReady = true;
+        const next = new Set(nearParagraphs);
+        for (const change of changes) {
+          const target = change.target as HTMLElement;
+          const idx = Number(target.dataset.paraIndex ?? -1);
+          if (idx < 0) continue;
+          if (change.isIntersecting) next.add(idx);
+          else next.delete(idx);
+        }
+        nearParagraphs = next;
+      },
+      { root, rootMargin: LAZY_WORDIFY_MARGIN, threshold: 0 }
+    );
+    lazyReady = false;
+    nearParagraphs = new Set();
+    const paras = Array.from(root.querySelectorAll<HTMLElement>('.m-reader-para[data-para-index]'));
+    for (const node of paras) observer.observe(node);
+    return () => observer.disconnect();
+  });
+
+  $effect(() => {
+    const el = articleEl;
+    if (!el) return;
+    el.addEventListener('click', handleArticleClick);
+    return () => el.removeEventListener('click', handleArticleClick);
+  });
+
   function updateProgress() {
     const el = scrollEl;
     if (!el) return;
     const max = el.scrollHeight - el.clientHeight;
-    progress = max > 0 ? Math.min(1, Math.max(0, el.scrollTop / max)) : 0;
+    const next = max > 0 ? Math.min(1, Math.max(0, el.scrollTop / max)) : 0;
+    if (next !== progress) progress = next;
   }
 
   function updateActiveParagraphByScroll() {
@@ -409,8 +469,15 @@
     updateProgress();
     const delta = el.scrollTop - lastScrollTop;
     lastScrollTop = el.scrollTop;
-    if (Math.abs(delta) > 6 && chromeVisible) {
-      chromeVisible = false;
+    if (delta > 0) {
+      revealDelta = 0;
+      if (delta > 6 && chromeVisible) chromeVisible = false;
+    } else if (delta < 0 && !chromeVisible) {
+      revealDelta += delta;
+      if (revealDelta <= -12) {
+        revealDelta = 0;
+        chromeVisible = true;
+      }
     }
     if ((focusMode || indexed || (railAvailable && canRailOutline)) && !hasIntersectionObserver) {
       updateActiveParagraphByScroll();
@@ -419,8 +486,13 @@
 
   function toggleChrome() {
     chromeVisible = !chromeVisible;
+    revealDelta = 0;
     androidBridge.haptic('selection');
   }
+
+  $effect(() => {
+    onChromeChange?.(chromeVisible);
+  });
 
   function handleStageClick(e: MouseEvent) {
     const target = e.target as HTMLElement | null;
@@ -579,8 +651,10 @@
     speakingIndex = null;
   }
 
-  function handleFocusChange(next: boolean) {
-    if (next) onFocusParagraphChange?.(activeParagraph);
+  function toggleFocusMode() {
+    focusMode = !focusMode;
+    androidBridge.haptic('toggle');
+    if (focusMode) onFocusParagraphChange?.(activeParagraph);
   }
 
   function handleHtmlLink(href: string) {
@@ -604,6 +678,26 @@
       .catch(() => {});
   }
 
+  function setHighlightedWord(el: HTMLElement | null) {
+    if (highlightedWordEl && highlightedWordEl !== el) {
+      highlightedWordEl.classList.remove('is-selected');
+    }
+    highlightedWordEl = el;
+    if (el) el.classList.add('is-selected');
+  }
+
+  function handleArticleClick(event: MouseEvent) {
+    const target = event.target as HTMLElement | null;
+    const wordEl = target?.closest<HTMLElement>('.m-reader-word');
+    if (!wordEl) return;
+    const blockEl = wordEl.closest<HTMLElement>('[data-para-index]');
+    const index = Number(blockEl?.dataset.paraIndex ?? -1);
+    if (index < 0) return;
+    const word = wordEl.dataset.word ?? wordEl.textContent ?? '';
+    if (!word) return;
+    handleWordClick(event, word, paragraphs[index] ?? '', index);
+  }
+
   function handleWordClick(
     e: MouseEvent,
     word: string,
@@ -611,7 +705,9 @@
     paragraphIndex: number
   ) {
     e.stopPropagation();
-    const el = e.currentTarget as HTMLElement;
+    const target = e.target as HTMLElement | null;
+    const el = target?.closest<HTMLElement>('.m-reader-word') ?? (e.currentTarget as HTMLElement);
+    setHighlightedWord(el);
     const rect = el.getBoundingClientRect();
     const next: ReaderWordSelection = {
       word,
@@ -663,6 +759,7 @@
     lookupPending = false;
     selection = null;
     lookup = null;
+    setHighlightedWord(null);
     onSelectWord?.(null);
   }
 
@@ -782,6 +879,7 @@
     lookup = null;
     lookupPending = false;
     lookupToken += 1;
+    setHighlightedWord(null);
     onSelectWord?.(null);
     manualQuery = word;
     manualWord = word;
@@ -832,6 +930,9 @@
   $effect(() => {
     const key = `${articleId}|${title}|${paragraphs.length}`;
     if (articleKey && key !== articleKey) {
+      setHighlightedWord(null);
+      lazyReady = false;
+      nearParagraphs = new Set();
       translateOn = false;
       translations = {};
       translationPending = {};
@@ -854,6 +955,7 @@
   class="m-reader-shell"
   class:has-index={indexed}
   class:has-rail={useRail}
+  class:has-canvas={canvasActive}
   class:is-chrome-hidden={!chromeVisible}
   class:is-focus={focusMode}
   class:is-fit-width={fitWidth}
@@ -1032,7 +1134,11 @@
               >知道了</button>
             </div>
           {/if}
-          <article class="m-reader-article" class:is-html={hasHtml}>
+          <article
+            class="m-reader-article"
+            class:is-html={hasHtml}
+            bind:this={articleEl}
+          >
             {#if hasHtml}
               <MobileHtmlReader
                 {html}
@@ -1044,7 +1150,6 @@
                 {translationPending}
                 readingParagraph={speaking ? speakingIndex : null}
                 selectedParagraphIndex={selection?.paragraphIndex ?? null}
-                selectedWord={selection?.word ?? ''}
                 onWordClick={handleWordClick}
                 onLink={handleHtmlLink}
               />
@@ -1057,19 +1162,18 @@
                   class:has-translation={showTranslationFor(index)}
                   data-para-index={index}
                 >
-                  {#each tokenizeReaderParagraph(paragraph) as token, tokenIndex (tokenIndex)}
-                    {#if token.isWord}
-                      <button
-                        type="button"
-                        class="m-reader-word"
-                        class:space-before={token.before}
-                        class:space-after={token.after}
-                        class:is-selected={selection?.paragraphIndex === index &&
-                          selection.word.toLowerCase() === token.text.toLowerCase()}
-                        onclick={(e) => handleWordClick(e, token.text, paragraph, index)}
-                      >{token.text}</button>
-                    {:else}{token.text}{/if}
-                  {/each}
+                  {#if shouldWordify(index)}
+                    {#each tokenizeReaderParagraph(paragraph) as token, tokenIndex (tokenIndex)}
+                      {#if token.isWord}
+                        <span
+                          class="m-reader-word"
+                          data-word={token.text}
+                          class:space-before={token.before}
+                          class:space-after={token.after}
+                        >{token.text}</span>
+                      {:else}{token.text}{/if}
+                    {/each}
+                  {:else}{paragraph}{/if}
                 </p>
                 {#if translateOn && translatableSet.has(index)}
                   {#if translations[index]}
@@ -1095,27 +1199,44 @@
       {/if}
     </div>
 
-    <footer class="m-reader-bottombar m-glass-pill">
+    <footer class="m-reader-bottombar">
       {#if canvasActive}
-        <div class="m-reader-canvas-meta">
-          <span class="m-reader-focus-icon" aria-hidden="true">
-            <Icon name={originalKind === 'pdf' ? 'note' : 'image'} size={15} />
-          </span>
-          <span class="m-reader-bar-label">
-            {originalKind === 'pdf'
-              ? `原版 PDF · 第 ${canvasPage} / ${canvasTotal || '…'} 页`
-              : '高清原图'}
-          </span>
+        <div class="m-reader-canvas-bar m-glass-pill">
+          <div class="m-reader-canvas-meta">
+            <span class="m-reader-focus-icon" aria-hidden="true">
+              <Icon name={originalKind === 'pdf' ? 'note' : 'image'} size={15} />
+            </span>
+            <span class="m-reader-bar-label">
+              {originalKind === 'pdf'
+                ? `原版 PDF · 第 ${canvasPage} / ${canvasTotal || '…'} 页`
+                : '高清原图'}
+            </span>
+          </div>
+          <span class="m-reader-progress-text" aria-hidden="true">{progressPercent}%</span>
         </div>
       {:else}
-        <div class="m-reader-prose-controls">
-          <div class="m-reader-focus-toggle">
-            <span class="m-reader-bar-label">聚焦</span>
-            <MobileSwitch bind:checked={focusMode} label="聚焦阅读" onchange={handleFocusChange} />
-          </div>
-        </div>
+        <button
+          type="button"
+          class="m-reader-focus-ball m-glass-pill m-pressable"
+          class:is-on={focusMode}
+          data-action="toggle-focus"
+          aria-pressed={focusMode}
+          aria-label={`${focusMode ? '关闭聚焦阅读' : '开启聚焦阅读'}，已读 ${progressPercent}%`}
+          onclick={toggleFocusMode}
+        >
+          {#if progress > 0.001}
+            <svg class="m-reader-focus-ring" viewBox="0 0 44 44" aria-hidden="true">
+              <circle
+                cx="22"
+                cy="22"
+                r="20.5"
+                stroke-dasharray={`${(progress * 128.8).toFixed(1)} 128.8`}
+              />
+            </svg>
+          {/if}
+          <Icon name="eye" size={18} />
+        </button>
       {/if}
-      <span class="m-reader-progress-text" aria-hidden="true">{Math.round(progress * 100)}%</span>
     </footer>
   </div>
 
@@ -1332,6 +1453,7 @@
 
 <style>
   .m-reader-shell {
+    --m-reader-paper: var(--m-bg);
     position: relative;
     display: flex;
     width: 100%;
@@ -1351,11 +1473,13 @@
   }
 
   .m-reader-shell[data-paper-tone='sepia'] {
+    --m-reader-paper: #f5efe2;
     background: #f5efe2;
     color: #2c2419;
   }
 
   .m-reader-shell[data-paper-tone='night'] {
+    --m-reader-paper: #0d1218;
     background: #0d1218;
     color: #dce5f0;
   }
@@ -1396,46 +1520,88 @@
     border-radius: 26px;
     transition:
       transform 400ms var(--m-spring-smooth),
-      opacity 240ms ease;
+      opacity 240ms ease,
+      visibility 0s linear 0s;
   }
 
   .m-reader-bottombar {
     position: absolute;
-    left: 12px;
-    right: 12px;
-    bottom: calc(var(--m-reader-safe-bottom, 0px) + 12px);
-    max-width: 640px;
-    margin-inline: auto;
+    right: 24px;
+    bottom: calc(var(--m-reader-safe-bottom, 0px) + 16px);
     z-index: 20;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 8px 16px;
-    min-height: 50px;
-    border-radius: 26px;
+    justify-content: flex-end;
     transition:
       transform 400ms var(--m-spring-smooth),
-      opacity 240ms ease;
+      opacity 240ms ease,
+      visibility 0s linear 0s;
+  }
+
+  .m-reader-focus-ball {
+    width: var(--m-touch-min);
+    height: var(--m-touch-min);
+    padding: 0;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--m-ink-2);
+    cursor: pointer;
+    transition: color 180ms ease;
+  }
+
+  .m-reader-focus-ball.is-on {
+    color: var(--m-primary);
+  }
+
+  .m-reader-focus-ring {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+    pointer-events: none;
+  }
+
+  .m-reader-focus-ring circle {
+    fill: none;
+    stroke: var(--m-accent);
+    stroke-width: 2;
+    stroke-linecap: round;
+    transition: stroke-dasharray 120ms linear;
+  }
+
+  .m-reader-canvas-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: calc(100vw - 48px);
+    min-height: 40px;
+    padding: 5px 14px;
+    border-radius: 22px;
   }
 
   .m-reader-shell.is-chrome-hidden .m-reader-topbar {
     opacity: 0;
     transform: translate3d(0, -18px, 0) scale(0.97);
     pointer-events: none;
+    visibility: hidden;
+    transition:
+      transform 400ms var(--m-spring-smooth),
+      opacity 240ms ease,
+      visibility 0s linear 240ms;
   }
 
   .m-reader-shell.is-chrome-hidden .m-reader-bottombar {
     opacity: 0;
     transform: translate3d(0, 18px, 0) scale(0.97);
     pointer-events: none;
-  }
-
-  .m-reader-prose-controls {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
+    visibility: hidden;
+    transition:
+      transform 400ms var(--m-spring-smooth),
+      opacity 240ms ease,
+      visibility 0s linear 240ms;
   }
 
   .m-reader-icon-btn {
@@ -1525,6 +1691,34 @@
     overflow: hidden;
   }
 
+  .m-reader-stage::before,
+  .m-reader-stage::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 48px;
+    z-index: 12;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 240ms ease;
+  }
+
+  .m-reader-stage::before {
+    top: 0;
+    background: linear-gradient(to bottom, var(--m-reader-paper), transparent);
+  }
+
+  .m-reader-stage::after {
+    bottom: 0;
+    background: linear-gradient(to top, var(--m-reader-paper), transparent);
+  }
+
+  .m-reader-shell.is-focus:not(.has-canvas) .m-reader-stage::before,
+  .m-reader-shell.is-focus:not(.has-canvas) .m-reader-stage::after {
+    opacity: 1;
+  }
+
   /* 100% 满屏无边画布容器，彻底去除上下死板扣边 */
   .has-index .m-reader-stage {
     left: var(--index-width);
@@ -1581,6 +1775,7 @@
     width: 100%;
     height: 100%;
     overflow-y: auto;
+    overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
     padding: calc(var(--m-reader-safe-top, 0px) + 88px) var(--m-margin)
       calc(var(--m-reader-safe-bottom, 0px) + 96px);
@@ -1594,23 +1789,6 @@
 
   .m-reader-scroll::-webkit-scrollbar {
     display: none;
-  }
-
-  .m-reader-scroll.is-focus {
-    -webkit-mask-image: linear-gradient(
-      to bottom,
-      transparent 0,
-      #000 48px,
-      #000 calc(100% - 48px),
-      transparent 100%
-    );
-    mask-image: linear-gradient(
-      to bottom,
-      transparent 0,
-      #000 48px,
-      #000 calc(100% - 48px),
-      transparent 100%
-    );
   }
 
   .m-reader-article {
@@ -1663,6 +1841,8 @@
   }
 
   .m-reader-para {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 120px;
     margin: 0 0 24px;
     text-autospace: no-autospace;
     font-family: var(--m-font-serif);
@@ -1730,22 +1910,19 @@
     letter-spacing: inherit;
     line-height: inherit;
     cursor: pointer;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
     transition:
       background-color 160ms ease,
       color 160ms ease;
   }
 
-  .m-reader-word.is-selected,
-  .m-reader-word:focus-visible {
+  .m-reader-word:global(.is-selected) {
     background: var(--m-accent-wash);
     color: var(--m-primary);
     outline: none;
-  }
-
-  .m-reader-focus-toggle {
-    display: flex;
-    align-items: center;
-    gap: 8px;
   }
 
   .m-reader-focus-icon {
@@ -2144,8 +2321,16 @@
     .m-reader-bottombar,
     .m-reader-progress-fill,
     .m-reader-para,
-    .m-reader-translation {
+    .m-reader-translation,
+    .m-reader-stage::before,
+    .m-reader-stage::after {
       transition-duration: 1ms;
+      transition-delay: 0s;
+    }
+
+    .m-reader-shell.is-chrome-hidden .m-reader-topbar,
+    .m-reader-shell.is-chrome-hidden .m-reader-bottombar {
+      transition-delay: 0s;
     }
   }
 
@@ -2157,7 +2342,8 @@
     .m-reader-translate-toggle,
     .m-reader-read-toggle,
     .m-reader-fit-toggle {
-      width: 36px;
+      width: 44px;
+      min-height: 44px;
       justify-content: center;
       gap: 0;
       padding: 0;

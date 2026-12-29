@@ -183,8 +183,14 @@
   );
 
   let lruOrder = $state<string[]>([]);
+  let readerChromeVisible = $state(true);
 
   const mountedIds = $derived(canSplit ? lruOrder : primaryId ? [primaryId] : []);
+
+  $effect(() => {
+    primaryId;
+    readerChromeVisible = true;
+  });
 
   $effect(() => {
     if (articles.length === 0) {
@@ -247,15 +253,17 @@
 
 <div class="m-split-reader" class:is-split={splitEffective}>
   {#if tabList.length > 1}
-    <MobileReaderTabs
-      tabs={tabList}
-      activeId={primaryId}
-      {formFactor}
-      split={splitEffective}
-      onSelect={handleTabSelect}
-      onClose={onCloseTab}
-      onToggleSplit={handleToggleSplit}
-    />
+    <div class="m-tabs-host" class:is-collapsed={!readerChromeVisible} inert={!readerChromeVisible}>
+      <MobileReaderTabs
+        tabs={tabList}
+        activeId={primaryId}
+        {formFactor}
+        split={splitEffective}
+        onSelect={handleTabSelect}
+        onClose={onCloseTab}
+        onToggleSplit={handleToggleSplit}
+      />
+    </div>
   {/if}
 
   {#if splitEffective}
@@ -320,6 +328,7 @@
             {onOpenSettings}
             {onSelectWord}
             {translateParagraph}
+            onChromeChange={isPrimary ? (visible) => (readerChromeVisible = visible) : undefined}
           />
         </div>
       {/if}
@@ -337,6 +346,33 @@
     background: var(--m-bg-top-glow), var(--m-bg);
     background-repeat: no-repeat;
     color: var(--m-ink);
+  }
+
+  .m-tabs-host {
+    display: grid;
+    grid-template-rows: 1fr;
+    flex-shrink: 0;
+    transition: grid-template-rows 260ms var(--m-spring-smooth);
+  }
+
+  .m-tabs-host > :global(.m-tabs-bar) {
+    min-height: 0;
+    overflow: hidden;
+    transition:
+      padding-top 260ms var(--m-spring-smooth),
+      padding-bottom 260ms var(--m-spring-smooth),
+      border-bottom-width 260ms var(--m-spring-smooth);
+  }
+
+  .m-tabs-host.is-collapsed {
+    grid-template-rows: 0fr;
+    pointer-events: none;
+  }
+
+  .m-tabs-host.is-collapsed > :global(.m-tabs-bar) {
+    padding-top: 0;
+    padding-bottom: 0;
+    border-bottom-width: 0;
   }
 
   .m-split-bar {
@@ -428,6 +464,11 @@
   @media (prefers-reduced-motion: reduce) {
     .m-split-reader {
       scroll-behavior: auto;
+    }
+
+    .m-tabs-host,
+    .m-tabs-host > :global(.m-tabs-bar) {
+      transition-duration: 1ms;
     }
   }
 </style>

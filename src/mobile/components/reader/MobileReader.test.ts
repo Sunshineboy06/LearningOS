@@ -286,6 +286,16 @@ describe('MobileReaderShell', () => {
     expect(shell.classList.contains('is-chrome-hidden')).toBe(true);
     const fill = target.querySelector<HTMLElement>('.m-reader-progress-fill')!;
     expect(fill.style.transform).toBe('scaleX(0.5)');
+
+    scroll.scrollTop = 210;
+    scroll.dispatchEvent(new Event('scroll'));
+    flushSync();
+    expect(shell.classList.contains('is-chrome-hidden')).toBe(false);
+
+    scroll.scrollTop = 240;
+    scroll.dispatchEvent(new Event('scroll'));
+    flushSync();
+    expect(shell.classList.contains('is-chrome-hidden')).toBe(true);
   });
 
   it('dims non-focused paragraphs in focus mode and toggles fit width', () => {
@@ -298,13 +308,13 @@ describe('MobileReaderShell', () => {
 
     expect(paragraphs().every((p) => !p.classList.contains('is-dimmed'))).toBe(true);
 
-    const focusSwitch = target.querySelector<HTMLButtonElement>(
-      '.m-reader-bottombar [role="switch"]'
-    )!;
+    const focusSwitch = target.querySelector<HTMLButtonElement>('.m-reader-focus-ball')!;
+    expect(focusSwitch.getAttribute('aria-pressed')).toBe('false');
+    expect(focusSwitch.textContent?.trim()).toBe('');
     focusSwitch.click();
     flushSync();
 
-    expect(focusSwitch.getAttribute('aria-checked')).toBe('true');
+    expect(focusSwitch.getAttribute('aria-pressed')).toBe('true');
     expect(paragraphs()[0].classList.contains('is-dimmed')).toBe(false);
     expect(paragraphs()[1].classList.contains('is-dimmed')).toBe(true);
     expect(paragraphs()[2].classList.contains('is-dimmed')).toBe(true);
@@ -448,7 +458,7 @@ describe('MobileReaderShell', () => {
 });
 
 describe('阅读偏好与设置联动', () => {
-  it('底部栏只保留聚焦与进度，字号和纸张底色从设置偏好生效', () => {
+  it('底部栏只保留无文字的圆形聚焦按钮，字号和纸张底色从设置偏好生效', () => {
     localStorage.setItem('lo.mobile.reader.size.v1', '25');
     localStorage.setItem('lo.mobile.reader.paper.v1', 'sepia');
     const target = render(MobileReaderShell, {
@@ -457,11 +467,14 @@ describe('阅读偏好与设置联动', () => {
     });
 
     const bar = target.querySelector('.m-reader-bottombar')!;
-    expect(bar.querySelector('[role="switch"]')).not.toBeNull();
-    expect(bar.textContent).toContain('聚焦');
+    const focusBall = bar.querySelector('.m-reader-focus-ball')!;
+    expect(focusBall).not.toBeNull();
+    expect(bar.querySelector('[role="switch"]')).toBeNull();
+    expect(bar.textContent).not.toContain('聚焦');
+    expect(bar.querySelector('.m-reader-progress-text')).toBeNull();
+    expect(focusBall.getAttribute('aria-label')).toContain('0%');
     expect(bar.querySelector('.m-paper-dots')).toBeNull();
     expect(bar.querySelector('.m-font-stepper')).toBeNull();
-    expect(bar.querySelector('.m-reader-progress-text')?.textContent).toBe('0%');
 
     const shell = target.querySelector<HTMLElement>('.m-reader-shell')!;
     expect(shell.dataset.paperTone).toBe('sepia');
@@ -688,6 +701,32 @@ describe('MobileSplitReader', () => {
     }
     expect(order).toEqual(['e', 'd', 'c']);
     expect(evicted).toEqual(['a', 'b']);
+  });
+
+  it('阅读时向下滚动收起顶部标签栏，反向滚动重新展开', () => {
+    const target = render(MobileSplitReader, {
+      articles: buildArticles(),
+      formFactor: 'phone',
+      activeId: 'a'
+    });
+    const host = target.querySelector<HTMLElement>('.m-tabs-host')!;
+    expect(host).not.toBeNull();
+    expect(host.classList.contains('is-collapsed')).toBe(false);
+
+    const scroll = target.querySelector<HTMLElement>('.m-split-pane.is-primary .m-reader-scroll')!;
+    Object.defineProperty(scroll, 'scrollHeight', { configurable: true, value: 1000 });
+    Object.defineProperty(scroll, 'clientHeight', { configurable: true, value: 500 });
+    scroll.scrollTop = 300;
+    scroll.dispatchEvent(new Event('scroll'));
+    flushSync();
+    expect(host.classList.contains('is-collapsed')).toBe(true);
+    expect(host.hasAttribute('inert')).toBe(true);
+
+    scroll.scrollTop = 240;
+    scroll.dispatchEvent(new Event('scroll'));
+    flushSync();
+    expect(host.classList.contains('is-collapsed')).toBe(false);
+    expect(host.hasAttribute('inert')).toBe(false);
   });
 });
 
@@ -1449,7 +1488,7 @@ describe('Android 文件阅读器 HTML 富文本支持', () => {
     });
     const blocks = () => Array.from(target.querySelectorAll<HTMLElement>('.m-reader-para'));
     expect(blocks().every((node) => !node.classList.contains('is-dimmed'))).toBe(true);
-    target.querySelector<HTMLButtonElement>('.m-reader-bottombar [role="switch"]')!.click();
+    target.querySelector<HTMLButtonElement>('.m-reader-focus-ball')!.click();
     flushSync();
     expect(blocks()[0].classList.contains('is-dimmed')).toBe(false);
     expect(blocks()[1].classList.contains('is-dimmed')).toBe(true);

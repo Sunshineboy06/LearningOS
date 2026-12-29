@@ -22,7 +22,6 @@
     translationPending?: Record<number, boolean>;
     readingParagraph?: number | null;
     selectedParagraphIndex?: number | null;
-    selectedWord?: string;
     onWordClick: (event: MouseEvent, word: string, context: string, paragraphIndex: number) => void;
     onLink?: (href: string) => void;
   }
@@ -37,7 +36,6 @@
     translationPending = {},
     readingParagraph = null,
     selectedParagraphIndex = null,
-    selectedWord = '',
     onWordClick,
     onLink
   }: Props = $props();
@@ -48,15 +46,74 @@
   const TRANSLATE_BLOCK_TAGS = new Set([
     'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'li', 'blockquote'
   ]);
+  const LAZY_WORDIFY_MIN_BLOCKS = 24;
+  const LAZY_WORDIFY_SEED = 4;
+  const LAZY_WORDIFY_MARGIN = '600px 0px 600px 0px';
+  const hasIntersectionObserver = typeof IntersectionObserver !== 'undefined';
+
+  let rootEl = $state<HTMLElement | null>(null);
+  let nearBlocks = $state<Set<number>>(new Set());
+  let lazyReady = $state(false);
 
   const parsed = $derived(parseReadableHtml(html, title));
   const nodes = $derived(parsed.nodes);
+  const blockEntries = $derived(collectHtmlBlocks(nodes));
   const blockInfo = $derived.by(() => {
     const map = new Map<HtmlElementNode, BlockRef>();
-    collectHtmlBlocks(nodes).forEach((entry, index) => {
+    blockEntries.forEach((entry, index) => {
       map.set(entry.node, { index, text: entry.text });
     });
     return map;
+  });
+  const lazyWordify = $derived(
+    blockEntries.length > LAZY_WORDIFY_MIN_BLOCKS && hasIntersectionObserver
+  );
+
+  function shouldWordifyBlock(index: number): boolean {
+    if (!lazyWordify) return true;
+    if (!lazyReady && index < LAZY_WORDIFY_SEED) return true;
+    return nearBlocks.has(index);
+  }
+
+  $effect(() => {
+    const lazy = lazyWordify;
+    const entries = blockEntries;
+    if (!lazy || !rootEl || entries.length === 0) {
+      lazyReady = false;
+      nearBlocks = new Set();
+      return;
+    }
+    const root = rootEl.closest<HTMLElement>('.m-reader-scroll');
+    const observer = new IntersectionObserver(
+      (changes) => {
+        if (changes.length === 0) return;
+        lazyReady = true;
+        const next = new Set(nearBlocks);
+        for (const change of changes) {
+          const target = change.target as HTMLElement;
+          const idx = Number(target.dataset.paraIndex ?? -1);
+          if (idx < 0) continue;
+          if (change.isIntersecting) next.add(idx);
+          else next.delete(idx);
+        }
+        nearBlocks = next;
+      },
+      { root, rootMargin: LAZY_WORDIFY_MARGIN, threshold: 0 }
+    );
+    lazyReady = false;
+    nearBlocks = new Set();
+    const blocks = Array.from(
+      rootEl.querySelectorAll<HTMLElement>('.m-html-block[data-para-index]')
+    );
+    for (const block of blocks) observer.observe(block);
+    return () => observer.disconnect();
+  });
+
+  $effect(() => {
+    const el = rootEl;
+    if (!el) return;
+    el.addEventListener('click', handleRootClick);
+    return () => el.removeEventListener('click', handleRootClick);
   });
 
   function isBlockNode(node: HtmlElementNode): boolean {
@@ -92,21 +149,32 @@
     event.stopPropagation();
     onLink?.(href);
   }
+
+  function handleRootClick(event: MouseEvent) {
+    const target = event.target as HTMLElement | null;
+    const wordEl = target?.closest<HTMLElement>('.m-reader-word');
+    if (!wordEl || !rootEl?.contains(wordEl)) return;
+    const blockEl = wordEl.closest<HTMLElement>('[data-para-index]');
+    const index = Number(blockEl?.dataset.paraIndex ?? -1);
+    if (index < 0) return;
+    const word = wordEl.dataset.word ?? wordEl.textContent ?? '';
+    if (!word) return;
+    event.stopPropagation();
+    const context = blockEntries[index]?.text ?? blockEl?.textContent ?? '';
+    onWordClick(event, word, context, index);
+  }
 </script>
 
 {#snippet renderText(text: string, block: BlockRef | null, interactive: boolean)}
-  {#if interactive && block}
+  {#if interactive && block && shouldWordifyBlock(block.index)}
     {#each tokenizeReaderParagraph(text) as token, index (index)}
       {#if token.isWord}
-        <button
-          type="button"
+        <span
           class="m-reader-word"
+          data-word={token.text}
           class:space-before={token.before}
           class:space-after={token.after}
-          class:is-selected={selectedParagraphIndex === block.index &&
-            selectedWord.toLowerCase() === token.text.toLowerCase()}
-          onclick={(event) => onWordClick(event, token.text, block.text, block.index)}
-        >{token.text}</button>
+        >{token.text}</span>
       {:else}{token.text}{/if}
     {/each}
   {:else}{text}{/if}
@@ -189,7 +257,11 @@
   {/if}
 {/snippet}
 
-<div class="m-reader-html" data-reader-format="html">
+<div
+  class="m-reader-html"
+  data-reader-format="html"
+  bind:this={rootEl}
+>
   {#if nodes.length > 0}
     {#each nodes as node, index (index)}
       {@render renderNode(node, null, true)}
@@ -215,6 +287,11 @@
     text-autospace: no-autospace;
     opacity: 1;
     transition: opacity 320ms var(--m-ease-smooth);
+  }
+
+  .m-reader-html :global(.m-html-block[data-para-index]) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 96px;
   }
 
   .m-reader-html :global(.m-html-block.is-dimmed) {
@@ -411,6 +488,10 @@
     letter-spacing: inherit;
     line-height: inherit;
     cursor: pointer;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
     transition:
       background-color 160ms ease,
       color 160ms ease;
@@ -419,8 +500,7 @@
   .m-reader-html :global(.m-reader-word.space-before) { padding-inline-start: 0.25em; }
   .m-reader-html :global(.m-reader-word.space-after) { padding-inline-end: 0.25em; }
 
-  .m-reader-html :global(.m-reader-word.is-selected),
-  .m-reader-html :global(.m-reader-word:focus-visible) {
+  .m-reader-html :global(.m-reader-word.is-selected) {
     background: var(--m-accent-wash);
     color: var(--m-primary);
     outline: none;

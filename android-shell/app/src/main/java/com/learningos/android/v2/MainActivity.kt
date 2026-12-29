@@ -167,6 +167,7 @@ class MainActivity : ComponentActivity() {
         // 原生滚动条全部关闭：应用内只允许网页层绘制液态玻璃短小滑块。
         view.isVerticalScrollBarEnabled = false
         view.isHorizontalScrollBarEnabled = false
+        view.overScrollMode = View.OVER_SCROLL_NEVER
         view.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -174,6 +175,9 @@ class MainActivity : ComponentActivity() {
             allowContentAccess = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             cacheMode = WebSettings.LOAD_NO_CACHE
+            setSupportZoom(false)
+            builtInZoomControls = false
+            displayZoomControls = false
         }
         view.addJavascriptInterface(api, "__LO_ANDROID__")
         view.addJavascriptInterface(requests, "__LO_LAN__")
