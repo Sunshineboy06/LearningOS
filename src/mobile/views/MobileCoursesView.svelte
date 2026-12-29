@@ -1544,7 +1544,7 @@
     gap: 8px;
   }
 
-  @media (min-width: 840px) {
+  @media (min-width: 840px) and (min-aspect-ratio: 23/20) {
     .m-course-grid .m-course-card {
       flex-direction: row;
       align-items: center;

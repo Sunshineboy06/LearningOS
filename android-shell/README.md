@@ -1,6 +1,6 @@
 # Android v2 原生壳 · Stage 1 验收设计
 
-只维护本工程，沿用 src/mobile/bridge/types.ts 和 index.ts。独立构建 arm64，SDK 26–36。Stage 2 原生能力与最新验收见 [STAGE2.md](STAGE2.md)，下文保留 Stage 1 基线。
+只维护本工程，沿用 src/mobile/bridge/types.ts 和 index.ts。按 ABI 分别构建 arm64-v8a 与 armeabi-v7a 两个独立 APK，SDK 26–36。Stage 2 原生能力与最新验收见 [STAGE2.md](STAGE2.md)，下文保留 Stage 1 基线。
 
 |场景|预期|
 |---|---|
@@ -17,7 +17,7 @@
 .\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
-- 产物位于 app/build/outputs/apk/debug/app-debug.apk。未同步网页时仅 Debug 引入 src/debugFallback 的触感自检页。完整页面由仓库根目录的 node scripts/build-android-bundle.mjs --sync-shell 生成至 app/src/main/assets/www，重新构建后自检页自动退出。
+- 产物位于 app/build/outputs/apk/debug/app-arm64-v8a-debug.apk 与 app-armeabi-v7a-debug.apk（Gradle ABI splits 分别打包，不产 universal APK）。未同步网页时仅 Debug 引入 src/debugFallback 的触感自检页。完整页面由仓库根目录的 node scripts/build-android-bundle.mjs --sync-shell 生成至 app/src/main/assets/www，重新构建后自检页自动退出。
 - 签名采用原始 manifest.json 字节和 Base64 格式 manifest.sig。用 Gradle 属性 otaPublicKey 提供 32 字节裸公钥的 Base64 文本，不传私钥。Debug 默认拒绝无公钥更新。仅本地受控调试且公钥为空时可显式传 -PallowUnsignedDebug=true，仍校验文件大小及 SHA-256。Release 构建要求存在网页入口和公钥，忽略 Debug 开关。
 - HotUpdater 写入非活动目录，状态文件原子发布。启动时消费 pendingSlot，试运行期间 activeSlot 仍指向最后稳定版本。前端应在首屏挂载后调用 androidBridge.markAppReady()。超时或试运行渲染崩溃会重建 WebView，试运行进程被杀则下次冷启动回退。外置包在 filesDir/packs 下独立存放，当前仅按非空文件量列出状态，安装与校验见 Stage 2。
 - 虚拟域名为 https://appassets.learningos.local/ 。WebView 禁用混合内容，XML 默认拒绝明文并单列回环。Android XML 无法按 CIDR 匹配，companion.js 将 HTTP 的 /api/v1/ fetch 转到一次性同源请求，Transport 仅向 RFC1918 和 127/8 字面 IPv4 直连，使用系统 org.apache.http.legacy 解析分块响应，不接受重定向。公网更新仅走 HTTPS，文件与清单须同源。
@@ -33,7 +33,7 @@
 
 ## Stage 3 离线语音与伴侣
 
-[验收、接口和集成交接](STAGE3.md) 记录当前状态，优先于早期章节。实际使用 Groovy app/build.gradle，本地 AAR 为 [sherpa-onnx 1.12.23](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v1.12.23) 的 sherpa-onnx-1.12.23.aar，放在 app/libs，SHA-256 为 67aa920e08c6fb6d784009ae8c58f8a151c59041bdf77fd90bbbe56eb9522975。仅打入 arm64-v8a。JVM 测试用 HttpCore 4.4.16 实现 Android legacy HTTP 接口，APK 仍使用平台实现。
+[验收、接口和集成交接](STAGE3.md) 记录当前状态，优先于早期章节。实际使用 Groovy app/build.gradle，本地 AAR 为 [sherpa-onnx 1.12.23](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v1.12.23) 的 sherpa-onnx-1.12.23.aar，放在 app/libs，SHA-256 为 67aa920e08c6fb6d784009ae8c58f8a151c59041bdf77fd90bbbe56eb9522975。AAR 自带 arm64-v8a 与 armeabi-v7a 库，按 APK 架构分别打入；EasyTier `libeasytier_core.so` 也按架构分别放在 `jniLibs/arm64-v8a` 与 `jniLibs/armeabi-v7a`。JVM 测试用 HttpCore 4.4.16 实现 Android legacy HTTP 接口，APK 仍使用平台实现。
 
 语音资源来自 [sherpa-onnx TTS 模型发布页](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models)。运行时不下载资源。许可证文本在 app/src/main/assets/licenses，模型卡随对应语音分发。对外分发前需协调方复核 eSpeak NG 的 GPLv3 分发条件并同步主工程许可清单。
 

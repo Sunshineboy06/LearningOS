@@ -53,7 +53,7 @@ internal fun postSystemNotification(
         if (openRoute == AppUpdatePush.OPEN_ROUTE) putExtra(MainActivity.EXTRA_OPEN_ROUTE, openRoute)
     }
     val builder = Notification.Builder(context, channel)
-        .setSmallIcon(R.drawable.ic_book)
+        .setSmallIcon(R.drawable.ic_stat_learningos)
         .setContentTitle(cleanTitle)
         .setContentText(cleanBody)
         .setStyle(Notification.BigTextStyle().bigText(cleanBody))

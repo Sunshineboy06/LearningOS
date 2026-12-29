@@ -250,11 +250,13 @@ describe('T18 轻资产准备：Ice 3 形象 6 动作 / 词典紧包 / 精简 CM
         expect(skyFiles.sort()).toEqual(SKY_BACKDROPS.map((item) => item.output).sort());
       }
 
-      // 词典紧包：base.tsv.gz 为 gzip 紧凑 TSV，解压后保留查词字段且剥离英文释义与冗余词形
-      expect(files).toContain('dict-pack/base.tsv.gz');
-      expect(files).toContain('dict-pack/ext.json.gz');
-      expect(files).toContain('dict-pack/ranked.txt.gz');
-      const compactBytes = readFileSync(join(outDir, 'dict-pack', 'base.tsv.gz'));
+      // 词典紧包：base.tsv.gz.bin 为 gzip 紧凑 TSV，解压后保留查词字段且剥离英文释义与冗余词形
+      expect(files).toContain('dict-pack/base.tsv.gz.bin');
+      expect(files).toContain('dict-pack/ext.json.gz.bin');
+      expect(files).toContain('dict-pack/ranked.txt.gz.bin');
+      // AAPT2 会解压并去掉 .gz 后缀，任何以 .gz 结尾的 assets 都会在 APK 内损坏 gzip 文件
+      expect(files.some((f) => /\.gz$/i.test(f))).toBe(false);
+      const compactBytes = readFileSync(join(outDir, 'dict-pack', 'base.tsv.gz.bin'));
       expect(compactBytes[0]).toBe(0x1f);
       expect(compactBytes[1]).toBe(0x8b);
       const lines = gunzipSync(compactBytes).toString('utf8').split('\n');
@@ -275,9 +277,9 @@ describe('T18 轻资产准备：Ice 3 形象 6 动作 / 词典紧包 / 精简 CM
       expect(columns[4].length).toBeGreaterThan(0);
       const packMeta = JSON.parse(readFileSync(join(outDir, 'dict-pack', 'meta.json'), 'utf8'));
       expect(packMeta).toMatchObject({ format: 'lo-dict-pack', version: 1, encoding: 'gzip' });
-      expect(packMeta.basePack).toMatchObject({ path: 'base.tsv.gz', encoding: 'tsv-v1' });
+      expect(packMeta.basePack).toMatchObject({ path: 'base.tsv.gz.bin', encoding: 'tsv-v1' });
       expect(packMeta.strippedFields).toEqual(['enSenses', 'extraForms']);
-      const ext = JSON.parse(gunzipSync(readFileSync(join(outDir, 'dict-pack', 'ext.json.gz'))).toString('utf8'));
+      const ext = JSON.parse(gunzipSync(readFileSync(join(outDir, 'dict-pack', 'ext.json.gz.bin'))).toString('utf8'));
       expect(Object.keys(ext.entries).length).toBeGreaterThan(1000);
       expect(files).toContain('dict-pack/LICENSE-ECDICT.txt');
 
@@ -330,7 +332,7 @@ describe('T18 轻资产准备：Ice 3 形象 6 动作 / 词典紧包 / 精简 CM
       expect(manifest.bundleVersion).toBe('319.1.5-m.20261229.1');
       expect(manifest.files.some((f) => f.path === 'index.html')).toBe(true);
       expect(manifest.files.some((f) => f.path === 'ice/academy.webp')).toBe(true);
-      expect(manifest.files.some((f) => f.path === 'dict-pack/base.tsv.gz')).toBe(true);
+      expect(manifest.files.some((f) => f.path === 'dict-pack/base.tsv.gz.bin')).toBe(true);
       expect(manifest.files.map((f) => f.path)).toEqual([...manifest.files.map((f) => f.path)].sort());
       for (const entry of manifest.files) {
         const bytes = readFileSync(join(outDir, entry.path));
@@ -350,7 +352,7 @@ describe('Z4 体积预算与静态数据资产分类守门', () => {
     expect(MAX_BUNDLE_BYTES).toBe(Math.floor(3.5 * 1024 * 1024));
     expect(MAX_TOTAL_BUNDLE_BYTES).toBe(Math.floor(10.0 * 1024 * 1024));
     for (const staticAsset of [
-      'dict-pack/base.tsv.gz',
+      'dict-pack/base.tsv.gz.bin',
       'pdfjs/cmaps/UniGB-UCS2-H.bcmap',
       'assets/pdf.worker.min-abc.mjs',
       'assets/pdf-CSBJaSV9.js',

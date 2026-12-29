@@ -23,7 +23,7 @@ class PiperTest {
         var expire: (() -> Unit)? = null
         val released = mutableListOf<String>()
         val cache = VoiceCache<String>({ delay, action ->
-            assertEquals(30000L, delay)
+            assertEquals(180000L, delay)
             expire = action
             { expire = null }
         }, { released.add(it) })

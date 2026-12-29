@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createArticle, getArticle, getHomeStats, getSavedWord } from '../../../lib';
 import { db } from '../../../lib/db';
 import {
+  MOBILE_DICT_BASE_FILE,
+  MOBILE_DICT_EXT_FILE,
   createMobileDictPack,
   isLookupWordSaved,
   parseDictPackBase,
@@ -89,8 +91,8 @@ function createPackFetch(calls: string[]): typeof fetch {
   return vi.fn(async (input: RequestInfo | URL) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     calls.push(url);
-    if (url.endsWith('/dict-pack/base.tsv.gz')) return streamOnlyGzipResponse(BASE_TEXT);
-    if (url.endsWith('/dict-pack/ext.json.gz')) return streamOnlyGzipResponse(EXT_TEXT);
+    if (url.endsWith('/dict-pack/base.tsv.gz.bin')) return streamOnlyGzipResponse(BASE_TEXT);
+    if (url.endsWith('/dict-pack/ext.json.gz.bin')) return streamOnlyGzipResponse(EXT_TEXT);
     return new Response('not found', { status: 404 });
   }) as unknown as typeof fetch;
 }
@@ -123,7 +125,12 @@ afterEach(async () => {
   await db.delete({ disableAutoOpen: false });
 });
 
-describe('离线压缩词典包解析（base.tsv.gz + ext.json.gz）', () => {
+describe('离线压缩词典包解析（base.tsv.gz.bin + ext.json.gz.bin）', () => {
+  it('词典资产后缀不以 .gz 结尾，避免 AAPT2 打包 APK 时自动解压改名', () => {
+    expect(MOBILE_DICT_BASE_FILE.endsWith('.gz')).toBe(false);
+    expect(MOBILE_DICT_EXT_FILE.endsWith('.gz')).toBe(false);
+  });
+
   it('解析 #tags/#pos/#F/#E 段，还原词性、标签、词形与原大小写', () => {
     const parsed = parseDictPackBase(BASE_TEXT);
     expect(parsed.formatVersion).toBe('1');
@@ -218,7 +225,7 @@ describe('MobileWordLookupSheet 离线秒查', () => {
     expect(calls.length).toBe(2);
     const expectedDir = new URL('./dict-pack/', document.baseURI).href;
     expect(pack.baseUrl).toBe(expectedDir);
-    expect(calls).toEqual([`${expectedDir}base.tsv.gz`, `${expectedDir}ext.json.gz`]);
+    expect(calls).toEqual([`${expectedDir}base.tsv.gz.bin`, `${expectedDir}ext.json.gz.bin`]);
     expect(calls.every((url) => url.startsWith(expectedDir))).toBe(true);
     expect(calls.some((url) => /\/dict\/(?!-pack)/.test(url))).toBe(false);
 
@@ -276,7 +283,7 @@ describe('MobileWordLookupSheet 离线秒查', () => {
     expect(elapsed).toBeLessThan(50);
   });
 
-  it.skipIf(!existsSync(join(DIST_ANDROID, 'dict-pack', 'base.tsv.gz')))(
+  it.skipIf(!existsSync(join(DIST_ANDROID, 'dict-pack', 'base.tsv.gz.bin')))(
     '真实 dist-android/dict-pack 含 58,226 基础词并与扩展词典联动',
     async () => {
       const packDir = join(DIST_ANDROID, 'dict-pack');

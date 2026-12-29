@@ -1,0 +1,19 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- 与桌面品牌图标一致的单色 L + 太阳，适配通知栏小图标（20dp 视觉面积）。 -->
+    <group
+        android:scaleX="0.0297619"
+        android:scaleY="0.0297619"
+        android:translateX="-4.786"
+        android:translateY="-3.833">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M610,600m-172,0a172,172 0,1 0,344 0a172,172 0,1 0,-344 0z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M250,262 Q250,196 312,196 Q374,196 374,262 V736 H690 Q772,736 812,676 Q828,652 852,664 Q878,678 866,708 Q818,868 690,868 H312 Q250,868 250,806 Z" />
+    </group>
+</vector>

@@ -2,7 +2,8 @@
 /**
  * Android v2 轻资产准备（由 scripts/build-android-bundle.mjs 调用，也可单独运行）：
  * 1. Ice 3 形象 + 6 核心动作（idle/listen/think/talk/nod/jump）裁压至 160px 宽 WebP/PNG；
- * 2. public/dict 打包为紧凑单文件 gzip（base.json.gz / ext.json.gz / ranked.txt.gz）；
+ * 2. public/dict 打包为紧凑单文件 gzip（base.tsv.gz.bin / ext.json.gz.bin / ranked.txt.gz.bin；
+ *    后缀不能以 .gz 结尾，否则 AAPT2 打包 APK 时会自动解压并去掉 .gz，导致前端 gzip 解压失败）；
  * 3. 仅复制中文（简/繁）与英文必要 PDF CMap，排除韩/日冷僻字库与 ort-wasm。
  *
  * 路径约定与 src/mobile/components/IceFloatingOrb.svelte 一致：
@@ -310,8 +311,11 @@ function prepareDictPack({ root, outDir, log, warnings, report }) {
   const basePayload = baseLines.join('\n');
   const packed = [];
   const dictFiles = [];
-  writePackedFile(outDir, 'dict-pack/base.tsv.gz', Buffer.from(basePayload, 'utf8'), packed);
-  dictFiles.push('dict-pack/base.tsv.gz');
+  // AAPT2 会把以 .gz 结尾的 assets 自动解压并去掉后缀，因此保持 gzip 原字节需用非 .gz 后缀。
+  const DICT_BASE_FILE = 'base.tsv.gz.bin';
+  const DICT_EXT_FILE = 'ext.json.gz.bin';
+  writePackedFile(outDir, `dict-pack/${DICT_BASE_FILE}`, Buffer.from(basePayload, 'utf8'), packed);
+  dictFiles.push(`dict-pack/${DICT_BASE_FILE}`);
 
   // 2) 扩展词典（考研/四六级等补充词条），合并为单文件 gzip。
   const extDir = join(sourceDir, 'ext');
@@ -331,15 +335,15 @@ function prepareDictPack({ root, outDir, log, warnings, report }) {
       }
     }
     const extPayload = JSON.stringify({ version: extVersion, entries: merged });
-    writePackedFile(outDir, 'dict-pack/ext.json.gz', Buffer.from(extPayload, 'utf8'), packed);
-    dictFiles.push('dict-pack/ext.json.gz');
+    writePackedFile(outDir, `dict-pack/${DICT_EXT_FILE}`, Buffer.from(extPayload, 'utf8'), packed);
+    dictFiles.push(`dict-pack/${DICT_EXT_FILE}`);
   }
 
   // 3) 排名索引（词表浏览与形近词分组）。
   const rankedPath = join(sourceDir, 'ranked.txt');
   if (existsSync(rankedPath)) {
-    writePackedFile(outDir, 'dict-pack/ranked.txt.gz', readFileSync(rankedPath), packed);
-    dictFiles.push('dict-pack/ranked.txt.gz');
+    writePackedFile(outDir, 'dict-pack/ranked.txt.gz.bin', readFileSync(rankedPath), packed);
+    dictFiles.push('dict-pack/ranked.txt.gz.bin');
   }
 
   // 4) 许可证与包清单。
@@ -356,7 +360,7 @@ function prepareDictPack({ root, outDir, log, warnings, report }) {
     extEntryCount: extEntries,
     extVersion,
     basePack: {
-      path: 'base.tsv.gz',
+      path: DICT_BASE_FILE,
       encoding: 'tsv-v1',
       columns: ['word', 'phonetic', 'tagMask', 'flags', 'senses'],
       tags: tagList,

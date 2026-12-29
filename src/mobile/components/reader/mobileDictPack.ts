@@ -1,13 +1,16 @@
 /**
- * Compressed Android dictionary pack reader (`dict-pack/base.tsv.gz` + `ext.json.gz`).
+ * Compressed Android dictionary pack reader (`dict-pack/base.tsv.gz.bin` + `ext.json.gz.bin`).
  * Shared by the reader lookup sheet and the English vocabulary/host dictionary provider.
  * Format matches `scripts/prepare-android-assets.mjs`.
+ *
+ * The `.gz.bin` suffix is deliberate: AAPT2 unpacks assets ending in `.gz` and strips the
+ * extension, which breaks gzip decoding inside the APK; any other suffix keeps the bytes intact.
  */
 import type { DictionaryProvider, DictEntry, DictLearnerExtension, LookupResult } from '../../../lib';
 
 export const MOBILE_DICT_PACK_DIR = './dict-pack/';
-export const MOBILE_DICT_BASE_FILE = 'base.tsv.gz';
-export const MOBILE_DICT_EXT_FILE = 'ext.json.gz';
+export const MOBILE_DICT_BASE_FILE = 'base.tsv.gz.bin';
+export const MOBILE_DICT_EXT_FILE = 'ext.json.gz.bin';
 export const MOBILE_DICT_IDB_NAME = 'lo-mobile-dict-pack';
 export const MOBILE_DICT_IDB_STORE = 'packs';
 export const MOBILE_DICT_IDB_VERSION = 1;
@@ -113,7 +116,7 @@ function decodeSenses(raw: string, posList: string[]): DictEntry['senses'] {
   return senses;
 }
 
-/** 解析 `dict-pack/base.tsv.gz` 流式解压后的 TSV 文本（格式与 scripts/prepare-android-assets.mjs 一致）。 */
+/** 解析 `dict-pack/base.tsv.gz.bin` 流式解压后的 TSV 文本（格式与 scripts/prepare-android-assets.mjs 一致）。 */
 export function parseDictPackBase(text: string): ParsedDictPack {
   const entries = new Map<string, DictEntry>();
   const folded = new Map<string, string>();
@@ -194,7 +197,7 @@ export function parseDictPackBase(text: string): ParsedDictPack {
   };
 }
 
-/** 解析 `dict-pack/ext.json.gz` 解压后的 JSON（支持合并后的 `{ version, entries }` 与旧分片结构）。 */
+/** 解析 `dict-pack/ext.json.gz.bin` 解压后的 JSON（支持合并后的 `{ version, entries }` 与旧分片结构）。 */
 export function parseDictPackExt(text: string): ParsedDictExtPack {
   const entries = new Map<string, DictLearnerExtension>();
   const lowerIndex = new Map<string, string>();

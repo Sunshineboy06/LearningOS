@@ -58,6 +58,36 @@ describe('runCompanionTask', () => {
     });
   });
 
+  it('passes article context through so desktop Ice can read the current reading material', async () => {
+    let sent: any;
+    await runCompanionTask(
+      makeTask({
+        prompt: '帮我概括一下这篇文章',
+        kind: 'text',
+        context: {
+          label: '正在阅读《高等数学》',
+          articleId: 'art-9',
+          articleTitle: '高等数学',
+          detail: '极限描述变量趋近某一确定值的过程。'
+        }
+      }),
+      {
+        createSession: async () => ({ id: 'sess-read' }),
+        sendTurn: async (params) => {
+          sent = params;
+          return { content: '已概括' };
+        },
+        update: async (_id, patch) => makeTask({ status: patch.status ?? 'running' })
+      }
+    );
+    expect(sent.ice.context).toMatchObject({
+      page: 'reader',
+      articleId: 'art-9',
+      articleTitle: '高等数学'
+    });
+    expect(sent.ice.context.route).toContain('#/read/art-9');
+  });
+
   it('reports a Chinese error when the desktop AI is not configured', async () => {
     const patches: CompanionTaskUpdatePatch[] = [];
     await runCompanionTask(makeTask({ kind: 'local' }), {

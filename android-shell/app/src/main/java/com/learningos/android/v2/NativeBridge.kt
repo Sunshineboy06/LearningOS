@@ -132,14 +132,16 @@ internal class NativeBridge(private val activity: MainActivity, private val slot
     @JavascriptInterface fun speakEnglishAsync(id: String, text: String, opts: String) = ui {
         runCatching {
             val options = JSONObject(opts)
+            val prefetch = options.optString("prefetch", "").takeIf { it.isNotBlank() }
             NativeTtsEngine.speak(activity, text, options.optString("voiceId", "ljspeech"),
-                options.optDouble("rate", 1.0).toFloat()) { error, source ->
+                options.optDouble("rate", 1.0).toFloat(), prefetch) { error, source ->
                 resolve(id, JSONObject().put("ok", error == null).put("error", error)
                     .put("source", source).put("voiceId", if (source == "piper") options.optString("voiceId", "ljspeech") else null))
             }
         }.onFailure { outcome(id, "请检查朗读选项") }
     }
     @JavascriptInterface fun stopSpeaking() = ui { NativeTtsEngine.stop() }
+    @JavascriptInterface fun warmEnglishTts() = ui { NativeTtsEngine.warm(activity) }
     @JavascriptInterface fun requestNotificationPermissionAsync(id: String) = ui {
         activity.notifier.requestPermission { granted -> resolve(id, JSONObject().put("granted", granted)) }
     }

@@ -507,6 +507,24 @@
       align-items: start;
     }
     .and-dl-card { display: flex; flex-direction: column; gap: 18px; }
+    .and-dl-card .download-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .and-dl-card .sha-line { white-space: pre-line; word-break: break-all; }
+    .and-variant-list { display: flex; flex-direction: column; gap: 12px; }
+    .and-variant-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 16px;
+      border: 1px solid var(--mat-edge);
+      border-radius: 16px;
+      background: var(--mat-fill);
+    }
+    .and-variant-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .and-variant-info b { font-size: 14px; color: var(--ink); }
+    .and-variant-info small { font-size: 12px; color: var(--ink-2); }
+    .and-variant-row .and-dl-actions { display: flex; flex-wrap: wrap; gap: 8px; }
     .and-dl-actions [aria-disabled='true'] { pointer-events: none; }
     .and-dl-note { margin: 0; font-size: 12.5px; line-height: 1.68; color: var(--ink-2); }
     .and-dl-notes {
@@ -703,7 +721,7 @@
             </a>
             <a class="pill pill-outline pill-large" href="#features">先看看功能</a>
           </div>
-          <p class="and-hero-meta">Android 8.0+ · arm64-v8a · 免费 · 开源 · 未配 AI 也能读、查词、背词</p>
+          <p class="and-hero-meta">Android 8.0+ · 64 位 / 32 位 · 免费 · 开源 · 未配 AI 也能读、查词、背词</p>
         </div>
         <div class="and-hero-visual" aria-label="Learning OS Android 端今天页预览">
           <div class="and-phone and-phone-main">
@@ -884,7 +902,7 @@
           <div class="and-head" data-reveal>
             <span class="eyebrow"><i></i>手机 · 平板</span>
             <h2 id="tablet-title" class="and-title">平板横屏，<br>是一间完整书房。</h2>
-            <p class="and-sub">同一套应用会自动识别屏幕：手机是专注的单栏，平板横屏收起为左侧导航与右侧副栏，课程可以左边看资料右边做记录，阅读可以并排两篇，英语左边学右边看统计。</p>
+            <p class="and-sub">同一套应用会自动识别屏幕：手机是专注的单栏，平板横屏收起为左侧导航与右侧副栏，课程可以左边看资料右边做记录，阅读器支持点词查词、逐段翻译与朗读，英语左边学右边看统计。</p>
           </div>
           <figure class="and-tablet-figure" data-reveal>
             <div class="and-tablet-frame">
@@ -894,9 +912,9 @@
           </figure>
           <figure class="and-tablet-figure" data-reveal style="--d:100ms">
             <div class="and-tablet-frame">
-              <img src="/screenshots/android/tablet-reading.webp" width="2732" height="1536" alt="平板横屏阅读书架：左侧导航、中间多列书目网格、右侧本机缓存与继续阅读" loading="lazy" decoding="async">
+              <img src="/screenshots/android/tablet-reader.webp" width="2732" height="1536" alt="平板横屏阅读器：打开英文文章，点词弹出释义浮卡，可收入词本或向 Ice 提问，顶部可切换翻译与朗读" loading="lazy" decoding="async">
             </div>
-            <figcaption class="and-tablet-caption"><span>平板横屏 · 阅读</span><small>多列书架 · 右侧本机缓存与续读</small></figcaption>
+            <figcaption class="and-tablet-caption"><span>平板横屏 · 阅读器</span><small>点词查词 · 逐段翻译与朗读</small></figcaption>
           </figure>
         </section>
 
@@ -913,25 +931,44 @@
                 <img src="/favicon.svg" alt="" aria-hidden="true">
                 <div>
                   <h2>Learning OS for Android</h2>
-                  <span>Android 8.0 及以上 · arm64-v8a</span>
+                  <span>Android 8.0 及以上 · 64 位 / 32 位</span>
                 </div>
               </div>
               <div class="download-meta">
                 <div class="meta-box"><small>版本</small><strong data-android-version>1.0.0</strong></div>
                 <div class="meta-box"><small>发布日期</small><strong data-android-date>即将公布</strong></div>
-                <div class="meta-box"><small>安装包大小</small><strong data-android-size>—</strong></div>
+                <div class="meta-box"><small>64 位版大小</small><strong data-android-size="arm64-v8a">—</strong></div>
+                <div class="meta-box"><small>32 位版大小</small><strong data-android-size="armeabi-v7a">—</strong></div>
               </div>
               <div>
                 <small class="meta-box-label" style="display:block;font-size:11px;font-weight:700;letter-spacing:.04em;color:var(--ink-2);margin-bottom:3px;">SHA-256</small>
-                <div class="sha-line" data-android-sha>安装包发布后，这里会显示 SHA-256 校验值。</div>
+                <div class="sha-line" data-android-sha>安装包发布后，这里会显示两份 SHA-256 校验值。</div>
               </div>
-              <div class="download-actions and-dl-actions">
-                <a class="pill pill-primary pill-large is-disabled" data-android-download aria-disabled="true">内测中 · 即将开放下载</a>
-                <a class="pill pill-outline" data-android-backup hidden aria-disabled="true">备用下载</a>
+              <div class="and-variant-list">
+                <div class="and-variant-row" data-android-variant="arm64-v8a">
+                  <div class="and-variant-info">
+                    <b>64 位版（推荐）</b>
+                    <small>适用于绝大多数近年的手机与平板</small>
+                  </div>
+                  <div class="download-actions and-dl-actions">
+                    <a class="pill pill-primary pill-large is-disabled" data-android-download="arm64-v8a" aria-disabled="true">内测中 · 即将开放下载</a>
+                    <a class="pill pill-outline" data-android-backup="arm64-v8a" hidden aria-disabled="true">备用下载</a>
+                  </div>
+                </div>
+                <div class="and-variant-row" data-android-variant="armeabi-v7a">
+                  <div class="and-variant-info">
+                    <b>32 位版</b>
+                    <small>适用于只支持 32 位的旧机型</small>
+                  </div>
+                  <div class="download-actions and-dl-actions">
+                    <a class="pill pill-outline pill-large is-disabled" data-android-download="armeabi-v7a" aria-disabled="true">内测中 · 即将开放下载</a>
+                    <a class="pill pill-outline" data-android-backup="armeabi-v7a" hidden aria-disabled="true">备用下载</a>
+                  </div>
+                </div>
               </div>
               <p class="download-status" data-android-status role="status">正在准备 Android 安装包，稍后开放下载。</p>
               <p class="and-dl-notes" data-android-notes hidden></p>
-              <p class="and-dl-note">版本号、发布日期、大小与 SHA-256 读取自同源更新清单 <code>android/latest.json</code>。正式发布后同时提供 SHA-256 校验值，安装前可自行核对；应用内更新也会通过同一份签名清单检查。</p>
+              <p class="and-dl-note">两个架构分别提供独立安装包，请按设备选择 64 位或 32 位版本。版本号、发布日期、大小与 SHA-256 读取自同源更新清单 <code>android/latest.json</code>。正式发布后同时提供 SHA-256 校验值，安装前可自行核对；应用内更新也会通过同一份签名清单检查。</p>
             </div>
 
             <aside class="side-stack">
@@ -939,7 +976,7 @@
                 <h2>系统要求</h2>
                 <ul class="check-list">
                   <li>Android 8.0（API 26）及以上</li>
-                  <li>arm64-v8a（64 位）设备，手机与平板均可</li>
+                  <li>arm64-v8a（64 位）与 armeabi-v7a（32 位）设备，手机与平板均可</li>
                   <li>建议预留 200 MB 以上空间；扩展语音包与口语评分包可按需下载</li>
                   <li>无需注册，基础阅读、查词、背词与内置朗读离线可用</li>
                 </ul>
@@ -955,7 +992,7 @@
             </aside>
           </div>
           <div class="and-dl-strip" data-reveal>
-            <div class="meta-box"><small>安装包形态</small><strong>arm64-v8a APK</strong></div>
+            <div class="meta-box"><small>安装包形态</small><strong>64 位 / 32 位双 APK</strong></div>
             <div class="meta-box"><small>内置离线能力</small><strong>Piper 女声 · 60,000 词词典</strong></div>
             <div class="meta-box"><small>更新方式</small><strong>文件级差分热更新</strong></div>
           </div>
@@ -999,7 +1036,7 @@
             </details>
             <details class="and-faq-item">
               <summary>支持哪些设备？需要什么系统？</summary>
-              <p>支持 Android 8.0（API 26）及以上、arm64-v8a 的手机与平板。平板横屏会自动切换为左侧导航加右侧副栏布局，阅读支持双页对开或左右分屏；手机竖屏保持单栏专注布局。</p>
+              <p>支持 Android 8.0（API 26）及以上、arm64-v8a 与 armeabi-v7a 的手机与平板，两个架构分别提供独立安装包。平板横屏会自动切换为左侧导航加右侧副栏布局（接近方形的折叠屏内屏保持双列），阅读支持双页对开或左右分屏；手机竖屏保持单栏专注布局。</p>
             </details>
             <details class="and-faq-item">
               <summary>我的资料会上传到云端吗？</summary>
@@ -1081,8 +1118,11 @@
       const sizeEls = [...document.querySelectorAll('[data-android-size]')];
       const shaEls = [...document.querySelectorAll('[data-android-sha]')];
       const notesEl = document.querySelector('[data-android-notes]');
-      const primaryBtns = [...document.querySelectorAll('[data-android-download]')];
+      const downloadBtns = [...document.querySelectorAll('[data-android-download]')];
       const backupBtns = [...document.querySelectorAll('[data-android-backup]')];
+      const ARCHS = ['arm64-v8a', 'armeabi-v7a'];
+      const ARCH_LABEL = { 'arm64-v8a': '64 位版', 'armeabi-v7a': '32 位版' };
+      const formatSize = (bytes) => (bytes > 0 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : '—');
 
       const formatDate = (raw) => {
         if (!raw) return '即将公布';
@@ -1117,18 +1157,43 @@
         .then((data) => {
           const version = String(data.version || '').trim();
           const date = formatDate(data.pub_date);
-          const size = typeof data.size === 'number' && data.size > 0 ? data.size : 0;
-          const downloads = data.downloads && typeof data.downloads === 'object' ? data.downloads : {};
-          const url = typeof downloads.apk === 'string' ? downloads.apk.trim() : '';
-          const backupUrl = typeof downloads.backup_apk === 'string' ? downloads.backup_apk.trim() : '';
+          const legacySize = typeof data.size === 'number' && data.size > 0 ? data.size : 0;
+          const legacyDownloads = data.downloads && typeof data.downloads === 'object' ? data.downloads : {};
+          const legacySha = typeof data.sha256 === 'string' ? data.sha256.trim() : '';
+          const variantMap = new Map();
+          if (Array.isArray(data.variants)) {
+            for (const item of data.variants) {
+              if (item && typeof item.arch === 'string') variantMap.set(item.arch.trim(), item);
+            }
+          }
+          const variantFor = (arch) => {
+            const raw = variantMap.get(arch);
+            const downloads = raw && raw.downloads && typeof raw.downloads === 'object' ? raw.downloads : {};
+            const legacy = arch === 'arm64-v8a';
+            return {
+              size: raw && typeof raw.size === 'number' && raw.size > 0 ? raw.size : legacy ? legacySize : 0,
+              sha: raw && typeof raw.sha256 === 'string' ? raw.sha256.trim() : legacy ? legacySha : '',
+              apk: typeof downloads.apk === 'string' ? downloads.apk.trim()
+                : legacy && typeof legacyDownloads.apk === 'string' ? legacyDownloads.apk.trim() : '',
+              backup: typeof downloads.backup_apk === 'string' ? downloads.backup_apk.trim()
+                : legacy && typeof legacyDownloads.backup_apk === 'string' ? legacyDownloads.backup_apk.trim() : ''
+            };
+          };
+          const variants = Object.fromEntries(ARCHS.map((arch) => [arch, variantFor(arch)]));
 
           versionEls.forEach((el) => { el.textContent = version || '—'; });
           dateEls.forEach((el) => { el.textContent = date; });
-          sizeEls.forEach((el) => { el.textContent = size > 0 ? `${(size / 1024 / 1024).toFixed(1)} MB` : '—'; });
+          sizeEls.forEach((el) => {
+            const arch = el.getAttribute('data-android-size') || 'arm64-v8a';
+            el.textContent = formatSize(variants[arch] ? variants[arch].size : 0);
+          });
 
-          const sha = typeof data.sha256 === 'string' ? data.sha256.trim() : '';
+          const shaText = ARCHS
+            .filter((arch) => variants[arch].sha)
+            .map((arch) => `${ARCH_LABEL[arch]}：${variants[arch].sha}`)
+            .join('\n');
           shaEls.forEach((el) => {
-            el.textContent = sha || '安装包发布后，这里会显示 SHA-256 校验值。';
+            el.textContent = shaText || '安装包发布后，这里会显示两份 SHA-256 校验值。';
           });
           const notes = String(data.notes || '').trim();
           if (notesEl) {
@@ -1136,14 +1201,18 @@
             notesEl.hidden = !notes;
           }
 
-          const label = size > 0
-            ? `下载 Android 安装包（${(size / 1024 / 1024).toFixed(1)} MB）`
-            : '下载 Android 安装包';
-          primaryBtns.forEach((btn) => setButton(btn, url, label, '内测中 · 即将开放下载'));
+          downloadBtns.forEach((btn) => {
+            const arch = btn.getAttribute('data-android-download') || 'arm64-v8a';
+            const v = variants[arch];
+            const label = v.size > 0 ? `下载${ARCH_LABEL[arch]}（${formatSize(v.size)}）` : `下载${ARCH_LABEL[arch]}`;
+            setButton(btn, v.apk, label, '内测中 · 即将开放下载');
+          });
           backupBtns.forEach((btn) => {
-            if (url && backupUrl) {
+            const arch = btn.getAttribute('data-android-backup') || 'arm64-v8a';
+            const v = variants[arch];
+            if (v.apk && v.backup) {
               btn.hidden = false;
-              btn.href = backupUrl;
+              btn.href = v.backup;
               btn.removeAttribute('aria-disabled');
               btn.classList.remove('is-disabled');
             } else {
@@ -1153,14 +1222,14 @@
             }
           });
 
-          if (url) {
+          if (ARCHS.some((arch) => variants[arch].apk)) {
             setStatus('已读取最新版本信息。');
           } else {
             setStatus('Android 安装包正在准备中，正式发布后会在这里开放下载。');
           }
         })
         .catch(() => {
-          primaryBtns.forEach((btn) => setButton(btn, '', '', '内测中 · 即将开放下载'));
+          downloadBtns.forEach((btn) => setButton(btn, '', '', '内测中 · 即将开放下载'));
           backupBtns.forEach((btn) => { btn.hidden = true; });
           setStatus('暂时读取不到版本信息，请稍后再试；也可以先到 GitHub 查看项目进展。', true);
         });

@@ -284,6 +284,88 @@ it('reports a running launcher without signed-in accounts, without exposing acco
     expect(await response.json()).toMatchObject({ error: { code: 'GATEWAY_LOGIN' } });
   }, port)));
 
+it('injects the desktop-library article text when a phone request carries reading activity', async () => {
+  const seen = [];
+  await upstream(async (req, res) => {
+    const body = [];
+    for await (const part of req) body.push(part);
+    seen.push(JSON.parse(Buffer.concat(body)));
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ choices: [{ message: { content: '概括完成' } }] }));
+  }, port => withDevice(async ({ service, chat }) => {
+    service.store.setMeta('lo.ai', JSON.stringify({
+      baseUrl: 'http://127.0.0.1:' + port + '/v1', apiKey: 'desktop-secret', model: 'pc'
+    }));
+    service.store.upsert('articles', [{
+      id: 'art-read-1',
+      title: '高等数学讲义',
+      kind: 'text',
+      blocks: [
+        { type: 'p', text: '极限描述变量趋近某一确定值的过程。' },
+        { type: 'p', text: '导数刻画瞬时变化率。' }
+      ],
+      wordCount: 20,
+      createdAt: 1,
+      updatedAt: 2,
+      progress: 0
+    }]);
+    const response = await chat({
+      messages,
+      activity: {
+        kind: 'reading',
+        label: '正在阅读《高等数学讲义》',
+        articleId: 'art-read-1',
+        articleTitle: '高等数学讲义',
+        excerpt: '手机端节选'
+      }
+    });
+    expect(response.status).toBe(200);
+    expect(seen).toHaveLength(1);
+    expect(seen[0].activity).toBeUndefined();
+    const injected = seen[0].messages.find(
+      (m) => m.role === 'system' && m.content.includes('电脑端资料库中的当前阅读资料')
+    );
+    expect(injected).toBeTruthy();
+    expect(injected.content).toContain('极限描述变量趋近某一确定值的过程。');
+    expect(injected.content).toContain('导数刻画瞬时变化率。');
+    expect(injected.content).toContain('art-read-1');
+    expect(injected.content).not.toContain('手机端节选');
+  }));
+});
+
+it('validates activity payloads and falls back to the phone excerpt when the desktop lacks the article', async () => {
+  const seen = [];
+  await upstream(async (req, res) => {
+    const body = [];
+    for await (const part of req) body.push(part);
+    seen.push(JSON.parse(Buffer.concat(body)));
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }));
+  }, port => withDevice(async ({ service, chat }) => {
+    service.store.setMeta('lo.ai', JSON.stringify({
+      baseUrl: 'http://127.0.0.1:' + port + '/v1', apiKey: 'desktop-secret', model: 'pc'
+    }));
+    for (const activity of [{ kind: 'bad' }, { articleId: 5 }, { unknown: 1 }]) {
+      expect((await chat({ messages, activity })).status).toBe(400);
+    }
+    const res = await chat({
+      messages,
+      activity: {
+        kind: 'reading',
+        label: '正在阅读《缺失资料》',
+        articleId: 'missing-article',
+        excerpt: '手机端节选正文'
+      }
+    });
+    expect(res.status).toBe(200);
+    const injected = seen[0].messages.find(
+      (m) => m.role === 'system' && m.content.includes('手机端正在阅读')
+    );
+    expect(injected).toBeTruthy();
+    expect(injected.content).toContain('手机端节选正文');
+  }));
+});
+
 it('filters a key split between SSE frames and reports a broken stream without exposing details', () =>
   upstream((req, res) => {
     req.resume();

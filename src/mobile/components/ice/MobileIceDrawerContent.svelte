@@ -9,8 +9,10 @@
   import Icon from '../../../components/Icon.svelte';
   import { androidBridge, type HapticPattern, type IceOrbMood, type IceOrbScene } from '../../bridge';
   import { createStreamHapticController } from './streamHaptics';
+  import MobileIceMarkdown from './MobileIceMarkdown.svelte';
   import {
     createMobileIceRuntime,
+    type MobileIceActivity,
     type MobileIceMessage,
     type MobileIceRuntime
   } from './mobileIceRuntime';
@@ -39,6 +41,8 @@
   interface Props {
     scene?: IceOrbScene;
     contextRef?: ContextRef | null;
+    /** 用户当前正在做什么（例如正在阅读某篇资料），展示在对话顶部并随请求同步到电脑端。 */
+    activity?: MobileIceActivity | null;
     quickPrompts?: string[];
     messages?: IceChatMessage[];
     thinking?: boolean;
@@ -54,10 +58,22 @@
     onOpenSettings?: () => void;
   }
 
+  const DEFAULT_QUICK_PROMPTS = [
+    '帮我梳理这节的核心考点',
+    '用一句话解释没懂的地方',
+    '给我出 3 道自测题'
+  ];
+  const READING_QUICK_PROMPTS = [
+    '概括这篇资料的核心内容',
+    '解释我没懂的地方',
+    '帮我整理重点与考点'
+  ];
+
   let {
     scene = 'base',
     contextRef = null,
-    quickPrompts = ['帮我梳理这节的核心考点', '用一句话解释没懂的地方', '给我出 3 道自测题'],
+    activity = null,
+    quickPrompts,
     messages,
     thinking = false,
     busy = false,
@@ -70,6 +86,10 @@
     onMoodChange,
     onOpenSettings
   }: Props = $props();
+
+  const effectiveQuickPrompts = $derived(
+    quickPrompts ?? (activity?.kind === 'reading' ? READING_QUICK_PROMPTS : DEFAULT_QUICK_PROMPTS)
+  );
 
   let localMessages = $state<IceChatMessage[]>([]);
   let draft = $state('');
@@ -213,7 +233,19 @@
       !isVoicePrompt && contextRef && contextRef.label !== '语音提问'
         ? { contextLabel: contextRef.label, contextDetail: contextRef.detail }
         : undefined;
-    void runtime.send(text, context);
+    const activityPayload = activity
+      ? {
+          kind: activity.kind,
+          label: activity.label,
+          ...(activity.articleId ? { articleId: activity.articleId } : {}),
+          ...(activity.articleTitle ? { articleTitle: activity.articleTitle } : {}),
+          ...(activity.excerpt ? { excerpt: activity.excerpt } : {})
+        }
+      : undefined;
+    void runtime.send(text, {
+      ...(context ?? {}),
+      ...(activityPayload ? { activity: activityPayload } : {})
+    });
   }
 
   async function restoreLastSession(rt: MobileIceRuntime) {
@@ -600,6 +632,15 @@
       {/if}
     </div>
   {:else}
+  {#if activity?.label}
+    <div class="context-card m-card" data-ice-activity="true">
+      <span class="context-mark" aria-hidden="true"><Icon name="library" size={14} /></span>
+      <div class="context-body">
+        <div class="context-label">{activity.label}</div>
+      </div>
+    </div>
+  {/if}
+
   {#if contextRef}
     <div class="context-card m-card">
       <span class="context-mark" aria-hidden="true"><Icon name="sparkles" size={14} /></span>
@@ -648,12 +689,15 @@
         {/if}
         <div class="bubble" class:is-error={message.error} class:is-streaming={message.streaming}>
           {#if message.content}
-            <div class="bubble-text">{message.content}</div>
+            {#if message.role !== 'user' && !message.error && !message.needsSetup}
+              <div class="bubble-markdown">
+                <MobileIceMarkdown source={message.content} streaming={Boolean(message.streaming)} />
+              </div>
+            {:else}
+              <div class="bubble-text">{message.content}</div>
+            {/if}
           {:else if message.streaming}
             <div class="bubble-text is-shimmer">正在组织语言…</div>
-          {/if}
-          {#if message.streaming && message.content}
-            <span class="stream-caret" aria-hidden="true"></span>
           {/if}
           {#if message.toolNote}
             <div class="tool-note">
@@ -693,9 +737,9 @@
     {/if}
   </div>
 
-  {#if quickPrompts.length > 0}
+  {#if effectiveQuickPrompts.length > 0}
     <div class="quick-prompts" role="group" aria-label="快捷提问">
-      {#each quickPrompts as prompt}
+      {#each effectiveQuickPrompts as prompt}
         <button
           type="button"
           class="quick-pill m-pressable"
@@ -1120,6 +1164,7 @@
 
   .bubble {
     max-width: min(86%, 520px);
+    min-width: 0;
     font-size: var(--m-type-body);
     line-height: 1.65;
     word-break: break-word;
@@ -1127,10 +1172,18 @@
 
   /* 承袭桌面旧皮肤 ice-steward.jpg：Ice 回复以温润文楷落于净白纸面，不套厚重灰泡 */
   .chat-row.is-assistant .bubble {
+    flex: 1;
+    min-width: 0;
+    max-width: none;
     padding: 0 0 8px;
     background: transparent;
     color: var(--m-ink);
     font-family: var(--m-font-talk);
+  }
+
+  .bubble-markdown {
+    min-width: 0;
+    max-width: 100%;
   }
 
   /* 用户提问：清雅天蓝浅底 + 深墨字，与桌面端一致 */
@@ -1169,17 +1222,6 @@
     animation: ice-shimmer 1.8s linear infinite;
     font-family: var(--m-font-sans);
     font-size: var(--m-type-meta);
-  }
-
-  .stream-caret {
-    display: inline-block;
-    width: 2px;
-    height: 1em;
-    margin-left: 0;
-    vertical-align: -2px;
-    background: var(--m-accent);
-    border-radius: 1px;
-    animation: ice-caret-blink 0.95s steps(2, start) infinite;
   }
 
   .tool-note {
@@ -1298,17 +1340,6 @@
     }
   }
 
-  @keyframes ice-caret-blink {
-    0%,
-    50% {
-      opacity: 1;
-    }
-    50.1%,
-    100% {
-      opacity: 0;
-    }
-  }
-
   @keyframes ice-avatar-pulse {
     0%,
     100% {
@@ -1323,7 +1354,6 @@
 
   @media (prefers-reduced-motion: reduce) {
     .bubble-text.is-shimmer,
-    .stream-caret,
     .assistant-avatar.is-thinking {
       animation: none;
     }

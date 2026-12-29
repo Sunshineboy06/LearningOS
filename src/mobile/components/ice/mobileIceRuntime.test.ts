@@ -35,7 +35,15 @@ const libApi = vi.hoisted(() => ({
   groupChatHistory: vi.fn()
 }));
 
-vi.mock('../../../lib', () => libApi);
+vi.mock('../../../lib', async () => {
+  const markdown = await vi.importActual<typeof import('../../../lib/markdown')>('../../../lib/markdown');
+  const garble = await vi.importActual<typeof import('../../../lib/text-garble')>('../../../lib/text-garble');
+  return {
+    ...libApi,
+    parseMarkdown: markdown.parseMarkdown,
+    repairGarbledText: garble.repairGarbledText
+  };
+});
 
 function resetLibApi() {
   libApi.aiConfigured.mockReset();

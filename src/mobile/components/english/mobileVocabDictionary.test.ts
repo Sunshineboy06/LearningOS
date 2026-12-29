@@ -19,13 +19,13 @@ import {
 
 const ROOT = resolve(process.cwd());
 const PACK_DIR = join(ROOT, 'dist-android', 'dict-pack');
-const hasPack = existsSync(join(PACK_DIR, 'base.tsv.gz'));
+const hasPack = existsSync(join(PACK_DIR, 'base.tsv.gz.bin'));
 
 function createTestPack() {
   const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     const file = url.split('/').pop() ?? '';
-    if (file !== 'base.tsv.gz' && file !== 'ext.json.gz') {
+    if (file !== 'base.tsv.gz.bin' && file !== 'ext.json.gz.bin') {
       return new Response('not found', { status: 404 });
     }
     return new Response(readFileSync(join(PACK_DIR, file)), { status: 200 });

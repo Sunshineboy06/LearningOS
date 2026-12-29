@@ -2,7 +2,7 @@ import type { DictEntry, DictLearnerExtension, LookupResult } from '../types';
 
 /**
  * Optional dictionary source registered by a host that ships the compressed dict pack
- * (`dict-pack/base.tsv.gz` + `ext.json.gz`) instead of `public/dict/<letter>.json` shards.
+ * (`dict-pack/base.tsv.gz.bin` + `ext.json.gz.bin`) instead of `public/dict/<letter>.json` shards.
  * When registered it is the authoritative provider; desktop never registers one.
  */
 export interface DictionaryProvider {

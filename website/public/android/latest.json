@@ -9,5 +9,27 @@
   "downloads": {
     "apk": "",
     "backup_apk": ""
-  }
+  },
+  "variants": [
+    {
+      "arch": "arm64-v8a",
+      "label": "64 位版（推荐）",
+      "size": 0,
+      "sha256": "",
+      "downloads": {
+        "apk": "",
+        "backup_apk": ""
+      }
+    },
+    {
+      "arch": "armeabi-v7a",
+      "label": "32 位版",
+      "size": 0,
+      "sha256": "",
+      "downloads": {
+        "apk": "",
+        "backup_apk": ""
+      }
+    }
+  ]
 }

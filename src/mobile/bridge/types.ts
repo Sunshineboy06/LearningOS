@@ -217,8 +217,9 @@ export interface AndroidBridgeApi {
 
   // Stage 2 Native Audio / TTS / Camera / Packs
   listExternalPacks(): Promise<ExternalPackStatus[]>;
-  speakEnglish(text: string, opts?: { voiceId?: 'ljspeech' | 'joe'; rate?: number }): Promise<{ ok: boolean; error?: string }>;
+  speakEnglish(text: string, opts?: { voiceId?: 'ljspeech' | 'joe'; rate?: number; prefetch?: string }): Promise<{ ok: boolean; error?: string }>;
   stopSpeaking(): void;
+  warmEnglishTts(): void;
   startClassRecording(sessionId: string, opts?: { bitrateKbps?: 16 | 24 }): Promise<ClassRecordingStatus>;
   pauseClassRecording(): Promise<ClassRecordingStatus>;
   resumeClassRecording(): Promise<ClassRecordingStatus>;

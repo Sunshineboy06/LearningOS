@@ -40,7 +40,8 @@
 
   const HOLD_THRESHOLD_MS = 240;
   const CANCEL_DRAG_UP_PX = 56;
-  const DRAG_THRESHOLD_PX = 6;
+  // 触屏轻点常带 6–12px 手指抖动，阈值过小会把轻点误判成拖动。
+  const DRAG_THRESHOLD_PX = 12;
 
   const scaleX = createMobileSpring('bouncy', 1);
   const scaleY = createMobileSpring('bouncy', 1);

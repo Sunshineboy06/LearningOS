@@ -2,9 +2,9 @@
   /**
    * 空间物理因果悬浮对话卡（承袭桌面旧皮肤 Ice 面板纯净质感）：
    * - 手机 / 平板竖屏：四周留白、圆角 22px 居中悬浮卡片（max-width: 540px），
-   *   从底部正中 Ice 灵动球锚点展开与收起；
+   *   从打开它的 Ice 圆球所在位置展开与收回（无锚点时回退到底部正中）；
    * - 平板横屏：紧邻左侧栏、左下角对齐悬浮（width: min(420px, 42vw)），
-   *   以左下角 Ice 灵动球为锚点自然生长；
+   *   以 Ice 所在位置为锚点自然生长；
    * - 支持顶部抓手 1:1 跟手下拉收起 / 上拉全高 + snap 触觉 + 系统返回键自动关闭。
    */
   import type { Snippet } from 'svelte';
@@ -12,6 +12,7 @@
   import Icon from '../../components/Icon.svelte';
   import { androidBridge, type MobileFormFactor } from '../bridge';
   import { mobileFluidEase, mobileSpringEase, prefersReducedMotion } from '../theme/motion';
+  import { resolveSheetOrigin, type SheetAnchorPoint } from './sheetAnchor';
 
   interface Props {
     open?: boolean;
@@ -20,6 +21,8 @@
     initialSnap?: 'half' | 'full';
     openHaptic?: 'snap' | 'holdStart' | 'none';
     sideAnchor?: 'right' | 'left';
+    /** 打开它的 Ice 圆球中心（视口坐标）；聊天卡从该点展开并收回。 */
+    anchor?: SheetAnchorPoint | null;
     onClose?: () => void;
     headerExtra?: Snippet;
     children: Snippet;
@@ -32,6 +35,7 @@
     initialSnap = 'half',
     openHaptic = 'snap',
     sideAnchor = 'right',
+    anchor = null,
     onClose,
     headerExtra,
     children
@@ -47,8 +51,26 @@
   let keyboardInset = $state(0);
   let wasOpen = false;
 
-  function orbAnchoredOpen(_node: Element, params: { landscape: boolean }): TransitionConfig {
+  interface SheetTransitionParams {
+    landscape: boolean;
+    anchor?: SheetAnchorPoint | null;
+  }
+
+  function orbAnchoredOpen(node: Element, params: SheetTransitionParams): TransitionConfig {
     if (prefersReducedMotion()) return { duration: 1 };
+    const origin = resolveSheetOrigin(node.getBoundingClientRect?.(), params.anchor);
+    if (origin) {
+      return {
+        duration: 360,
+        easing: mobileSpringEase,
+        css: (t) => {
+          const sx = +(0.18 + 0.82 * t).toFixed(4);
+          const sy = +(0.14 + 0.86 * t).toFixed(4);
+          const opacity = Math.min(1, t * 1.8);
+          return `transform-origin: ${origin.ox}px ${origin.oy}px; transform: scale(${sx}, ${sy}); opacity: ${opacity};`;
+        }
+      };
+    }
     const startX = params.landscape ? 16 : 0;
     const startYOffset = params.landscape ? 18 : 24;
     return {
@@ -65,8 +87,20 @@
     };
   }
 
-  function orbAnchoredClose(_node: Element, params: { landscape: boolean }): TransitionConfig {
+  function orbAnchoredClose(node: Element, params: SheetTransitionParams): TransitionConfig {
     if (prefersReducedMotion()) return { duration: 1 };
+    const origin = resolveSheetOrigin(node.getBoundingClientRect?.(), params.anchor);
+    if (origin) {
+      return {
+        duration: 220,
+        easing: mobileFluidEase,
+        css: (t) => {
+          const sx = +(0.18 + 0.82 * t).toFixed(4);
+          const sy = +(0.14 + 0.86 * t).toFixed(4);
+          return `transform-origin: ${origin.ox}px ${origin.oy}px; transform: scale(${sx}, ${sy}); opacity: ${t};`;
+        }
+      };
+    }
     const endX = params.landscape ? 14 : 0;
     const endYOffset = params.landscape ? 14 : 20;
     return {
@@ -209,8 +243,8 @@
     style:bottom={isLandscape
       ? `calc(var(--m-safe-bottom) + ${Math.max(92, keyboardInset + 16)}px)`
       : `calc(var(--m-safe-bottom) + ${Math.max(14, keyboardInset + 10)}px)`}
-    in:orbAnchoredOpen={{ landscape: isLandscape }}
-    out:orbAnchoredClose={{ landscape: isLandscape }}
+    in:orbAnchoredOpen={{ landscape: isLandscape, anchor }}
+    out:orbAnchoredClose={{ landscape: isLandscape, anchor }}
   >
     {#if !isLandscape}
       <div

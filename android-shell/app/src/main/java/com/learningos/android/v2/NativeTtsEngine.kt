@@ -1,6 +1,7 @@
 package com.learningos.android.v2
 
 import android.app.*
+import android.content.Context
 import android.content.Intent
 import android.media.*
 import android.media.session.MediaSession
@@ -12,7 +13,14 @@ import java.io.File
 import java.util.Locale
 
 class NativeTtsEngine : Service() {
-    private class Request(val text: String, val voice: String, val rate: Float, var reply: ((String?, String?) -> Unit)?) {
+    private class Request(
+        val text: String,
+        val voice: String,
+        val rate: Float,
+        val prefetch: String?,
+        var reply: ((String?, String?) -> Unit)?
+    ) {
+        var started = false
         fun respond(error: String?, source: String? = null) {
             reply?.invoke(error, source)
             reply = null
@@ -22,11 +30,12 @@ class NativeTtsEngine : Service() {
         private const val CHANNEL = "english"
         private var active: NativeTtsEngine? = null
         private var pending: Request? = null
-        internal fun speak(host: MainActivity, text: String, voice: String, rate: Float, reply: (String?, String?) -> Unit) {
+        internal fun speak(host: MainActivity, text: String, voice: String, rate: Float,
+            prefetch: String? = null, reply: (String?, String?) -> Unit) {
             if (text.isBlank() || voice !in setOf("ljspeech", "joe") || !rate.isFinite())
                 return reply("请检查朗读文本和声音选项", null)
             pending?.respond("已切换朗读")
-            pending = Request(text, voice, rate.coerceIn(0.5f, 2f), reply)
+            pending = Request(text, voice, rate.coerceIn(0.5f, 2f), prefetch, reply)
             try { host.startForegroundService(Intent(host, NativeTtsEngine::class.java)) }
             catch (_: Exception) {
                 pending = null
@@ -37,6 +46,10 @@ class NativeTtsEngine : Service() {
             pending?.respond("已停止")
             pending = null
             active?.finish()
+            Piper.clearPrefetch()
+        }
+        internal fun warm(host: Context) {
+            Piper.warm(host.applicationContext)
         }
     }
 
@@ -57,6 +70,7 @@ class NativeTtsEngine : Service() {
     private var offset = 0
     private var spokenOffset = 0
     private var serial = 0L
+    private var source: String? = null
     override fun onBind(intent: Intent?) = null
 
     override fun onCreate() {
@@ -80,7 +94,7 @@ class NativeTtsEngine : Service() {
             android.graphics.drawable.Icon.createWithResource(this, icon), title,
             PendingIntent.getService(this, 0, Intent(this, NativeTtsEngine::class.java).setAction(action),
                 PendingIntent.FLAG_IMMUTABLE)).build()
-        val note = Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_book)
+        val note = Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_stat_learningos)
             .setContentTitle("英语朗读").setOnlyAlertOnce(true).setOngoing(true)
             .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
             .setStyle(Notification.MediaStyle().setMediaSession(session.sessionToken).setShowActionsInCompactView(0, 1))
@@ -108,15 +122,13 @@ class NativeTtsEngine : Service() {
         }
         session.isActive = true
         main.postDelayed({
-            if (current === request && request.reply != null && player == null && system == null) fallback(request)
-        }, 12000)
-        main.postDelayed({ if (current === request && request.reply != null) finish("语音引擎启动超时") }, 26000)
+            if (current === request && request.reply != null) finish("朗读超时，请重试")
+        }, 90_000)
         Piper.worker.execute {
             val result = runCatching {
                 val file = File.createTempFile("english", ".wav", cacheDir)
                 try {
-                    Piper.render(applicationContext, request.voice, request.text, request.rate, file)
-                    file
+                    Piper.acquire(applicationContext, request.voice, request.text, request.rate, file)
                 } catch (e: Throwable) { file.delete(); throw e }
             }.getOrNull()
             main.post {
@@ -124,6 +136,9 @@ class NativeTtsEngine : Service() {
                 else if (result == null) fallback(request)
                 else play(request, result)
             }
+        }
+        request.prefetch?.takeIf { it != request.text }?.let { next ->
+            Piper.prefetch(applicationContext, request.voice, next, request.rate)
         }
         return START_NOT_STICKY
     }
@@ -136,7 +151,7 @@ class NativeTtsEngine : Service() {
             audio.setAudioAttributes(attrs)
             audio.setDataSource(file.path)
             audio.setOnPreparedListener { if (player === it && current === request) startAudio(request) }
-            audio.setOnCompletionListener { if (player === it) finish() }
+            audio.setOnCompletionListener { if (player === it) finish(null) }
             audio.setOnErrorListener { source, _, _ ->
                 if (player === source) fallback(request)
                 true
@@ -174,7 +189,7 @@ class NativeTtsEngine : Service() {
                                 main.post {
                                     if (request === current && id == serial.toString() && !paused) {
                                         offset += chunk(request).length
-                                        if (offset >= request.text.length) finish() else startAudio(request)
+                                        if (offset >= request.text.length) finish(null) else startAudio(request)
                                     }
                                 }
                             }
@@ -200,16 +215,21 @@ class NativeTtsEngine : Service() {
     private fun startAudio(request: Request) {
         runCatching {
             val audio = player
-            if (audio != null) audio.start()
-            else check(system?.speak(chunk(request), TextToSpeech.QUEUE_FLUSH, null, (++serial).toString()) == TextToSpeech.SUCCESS)
+            if (audio != null) {
+                audio.start()
+                source = "piper"
+            } else {
+                check(system?.speak(chunk(request), TextToSpeech.QUEUE_FLUSH, null, (++serial).toString()) == TextToSpeech.SUCCESS)
+                source = "system"
+            }
             paused = false
+            request.started = true
             publish(PlaybackState.STATE_PLAYING)
-            request.respond(null, if (audio == null) "system" else "piper")
         }.onFailure { finish("无法播放英语语音") }
     }
     private fun toggle(pause: Boolean) {
         val request = current ?: return
-        if (request.reply != null || paused == pause) return
+        if (!request.started || paused == pause) return
         if (!pause) return startAudio(request)
         paused = true
         if (system != null && spokenOffset in offset until request.text.length) offset = spokenOffset
@@ -231,9 +251,11 @@ class NativeTtsEngine : Service() {
         offset = 0
         spokenOffset = 0
         paused = false
+        source = null
     }
-    private fun finish(error: String = "已停止") {
-        current?.respond(error)
+    private fun finish(error: String? = "已停止") {
+        val request = current
+        if (error == null) request?.respond(null, source ?: "piper") else request?.respond(error, null)
         clear()
         session.isActive = false
         manager.abandonAudioFocusRequest(focus)

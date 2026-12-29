@@ -584,7 +584,7 @@
     .mcr-anchor, .mcr-btn { min-height: 44px; }
   }
 
-  @media (min-width: 840px) {
+  @media (min-width: 840px) and (min-aspect-ratio: 23/20) {
     .mcr {
       grid-template-columns: auto minmax(0, 1.15fr) minmax(0, 1fr);
       gap: 8px;

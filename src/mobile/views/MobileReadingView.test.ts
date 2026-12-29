@@ -67,7 +67,7 @@ const plainSummary = {
 
 let app: ReturnType<typeof mount> | null = null;
 
-function render(articleId: string) {
+function render(articleId: string, extra: Record<string, unknown> = {}) {
   document.body.innerHTML = '';
   app = mount(MobileReadingView, {
     target: document.body,
@@ -75,7 +75,8 @@ function render(articleId: string) {
       formFactor: 'phone',
       onNavigate: vi.fn(),
       onOpenIce: vi.fn(),
-      initialArticleId: articleId
+      initialArticleId: articleId,
+      ...extra
     }
   });
 }
@@ -279,6 +280,24 @@ describe('MobileReadingView HTML reading', () => {
     expect(fetchMock.mock.calls.map((call) => String(call[0]))).toEqual([
       'http://192.168.1.20:5202/api/v1/companion/capabilities'
     ]);
+  });
+
+  it('打开沉浸阅读时上报当前阅读活动，卸载离开阅读页时清空', async () => {
+    const onActivityChange = vi.fn();
+    render('text-1', { onActivityChange });
+    await vi.waitFor(() => {
+      const last = onActivityChange.mock.calls.at(-1)?.[0];
+      expect(last).toMatchObject({
+        kind: 'reading',
+        label: '正在阅读《纯文本讲义》',
+        articleId: 'text-1',
+        articleTitle: '纯文本讲义'
+      });
+      expect(last.excerpt).toContain('普通纯文本正文。');
+    });
+    await unmount(app!);
+    app = null;
+    expect(onActivityChange).toHaveBeenLastCalledWith(null);
   });
 
   it('groups synced books by explicit folder namespace instead of the derived english role', async () => {

@@ -54,6 +54,7 @@ interface RawNativeAndroidBridge {
   listExternalPacksJson?: () => string;
   speakEnglishAsync?: (requestId: string, text: string, optsJson: string) => void;
   stopSpeaking?: () => void;
+  warmEnglishTts?: () => void;
   startClassRecordingAsync?: (requestId: string, sessionId: string, optsJson: string) => void;
   pauseClassRecordingAsync?: (requestId: string) => void;
   resumeClassRecordingAsync?: (requestId: string) => void;
@@ -413,13 +414,13 @@ export const androidBridge: AndroidBridgeApi = {
 
   async speakEnglish(
     text: string,
-    opts: { voiceId?: 'ljspeech' | 'joe'; rate?: number } = {}
+    opts: { voiceId?: 'ljspeech' | 'joe'; rate?: number; prefetch?: string } = {}
   ): Promise<{ ok: boolean; error?: string }> {
     const raw = getRawBridge();
     if (raw?.speakEnglishAsync) {
       return invokeNativeAsync<{ ok: boolean; error?: string }>((id) => {
         raw.speakEnglishAsync!(id, text, JSON.stringify(opts));
-      }, 30000);
+      }, 120000);
     }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
@@ -445,6 +446,10 @@ export const androidBridge: AndroidBridgeApi = {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
+  },
+
+  warmEnglishTts(): void {
+    getRawBridge()?.warmEnglishTts?.();
   },
 
   async startClassRecording(sessionId: string, opts: { bitrateKbps?: 16 | 24 } = {}) {

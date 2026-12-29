@@ -33,6 +33,7 @@
     ReaderWordSelection
   } from '../components/reader/MobileReaderShell.svelte';
   import type { IceWordQuestionContext } from '../components/reader/MobileWordLookupPopover.svelte';
+  import type { MobileIceActivity } from '../components/ice/mobileIceRuntime';
   import {
     LOCAL_IMPORT_ACCEPT,
     classifyMaterialKind,
@@ -58,6 +59,8 @@
     openArticleId?: string | null;
     initialArticleId?: string | null;
     onImmersiveChange?: (immersive: boolean) => void;
+    /** 把用户当前在做什么（正在阅读的资料）同步给宿主，随 Ice 请求发往电脑端。 */
+    onActivityChange?: (activity: MobileIceActivity | null) => void;
   }
 
   let {
@@ -66,7 +69,8 @@
     onOpenIce,
     openArticleId = null,
     initialArticleId = null,
-    onImmersiveChange
+    onImmersiveChange,
+    onActivityChange
   }: Props = $props();
 
   const isLandscape = $derived(formFactor === 'tablet-landscape');
@@ -130,6 +134,7 @@
 
   const requestedOpenId = $derived((openArticleId ?? initialArticleId ?? '').trim());
   let lastAutoOpenedId = '';
+  let reportedActivityKey = '';
 
   onMount(() => {
     void load();
@@ -143,6 +148,10 @@
     if (readerOpen) {
       androidBridge.setImmersiveMode(false);
       onImmersiveChange?.(false);
+    }
+    if (reportedActivityKey) {
+      reportedActivityKey = '';
+      onActivityChange?.(null);
     }
   });
 
@@ -255,6 +264,40 @@
     readerArticles.find((article) => article.id === activeReaderId) ?? null
   );
 
+  const ACTIVITY_EXCERPT_LIMIT = 6000;
+
+  function readingActivity(): MobileIceActivity | null {
+    if (!readerOpen) return null;
+    const article = currentArticle;
+    if (!article) return null;
+    const title = article.title?.trim() || '未命名资料';
+    const text = article.paragraphs
+      .map((paragraph) => paragraph.trim())
+      .filter(Boolean)
+      .join('\n')
+      .trim();
+    const excerpt =
+      text.length > ACTIVITY_EXCERPT_LIMIT ? `${text.slice(0, ACTIVITY_EXCERPT_LIMIT)}…` : text;
+    return {
+      kind: 'reading',
+      label: `正在阅读《${title}》`,
+      articleId: article.id,
+      articleTitle: title,
+      ...(excerpt ? { excerpt } : {})
+    };
+  }
+
+  $effect(() => {
+    if (!onActivityChange) return;
+    const activity = readingActivity();
+    const key = activity
+      ? `${activity.articleId ?? ''}|${activity.articleTitle ?? ''}|${(activity.excerpt ?? '').length}`
+      : '';
+    if (key === reportedActivityKey) return;
+    reportedActivityKey = key;
+    onActivityChange(activity);
+  });
+
   const vocabSaved = $derived(
     selectedWord ? savedWords.has(selectedWord.toLowerCase()) : false
   );
@@ -361,6 +404,7 @@
 
   function openReaderFor(article: ArticleSummary) {
     setReaderImmersive(true);
+    androidBridge.warmEnglishTts();
     const wasMounted = readerMounted;
     readerOpen = true;
     activeReaderId = article.id;

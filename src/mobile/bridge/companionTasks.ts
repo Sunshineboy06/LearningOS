@@ -71,7 +71,7 @@ export interface CompanionTaskCreateInput {
   kind: CompanionTaskKind;
   title?: string;
   sessionId?: string;
-  context?: { label?: string; detail?: string };
+  context?: { label?: string; detail?: string; articleId?: string; articleTitle?: string };
 }
 
 function baseUrl(config: CompanionClientConfig | null | undefined): string | null {

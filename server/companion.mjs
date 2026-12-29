@@ -964,9 +964,9 @@ const onlyFields = (value, keys) => value && typeof value === 'object' && !Array
   Object.keys(value).every(key => keys.includes(key));
 
 function chatInput(input) {
-  requireValid(onlyFields(input, ['messages', 'stream', 'temperature', 'maxTokens', 'model']),
+  requireValid(onlyFields(input, ['messages', 'stream', 'temperature', 'maxTokens', 'model', 'activity']),
     '对话仅支持消息、模型及生成参数', 400, 'INPUT');
-  const { messages, stream = false, temperature, maxTokens, model } = input;
+  const { messages, stream = false, temperature, maxTokens, model, activity: rawActivity } = input;
   requireValid(Array.isArray(messages) && messages.length && messages.every(m =>
     onlyFields(m, ['role', 'content']) && ['system', 'user', 'assistant'].includes(m.role) &&
     typeof m.content === 'string' && m.content.trim()), '请提供有效的文字对话消息', 400, 'INPUT');
@@ -974,7 +974,73 @@ function chatInput(input) {
     (temperature === undefined || (Number.isFinite(temperature) && temperature >= 0 && temperature <= 2)) &&
     (maxTokens === undefined || (Number.isSafeInteger(maxTokens) && maxTokens > 0 && maxTokens <= 2147483647)),
     '请检查对话模型、流式选项、温度和输出长度', 400, 'INPUT');
-  return { messages, stream, temperature, max_tokens: maxTokens, model: model?.trim() };
+  let activity;
+  if (rawActivity !== undefined) {
+    requireValid(onlyFields(rawActivity, ['kind', 'label', 'articleId', 'articleTitle', 'excerpt']),
+      '对话上下文无效', 400, 'INPUT');
+    const text = (value, max, label) => {
+      if (value === undefined) return '';
+      requireValid(typeof value === 'string', `对话上下文${label}无效`, 400, 'INPUT');
+      return value.trim().slice(0, max);
+    };
+    const kind = text(rawActivity.kind, 24, '类型');
+    requireValid(!kind || ['reading', 'lesson', 'english', 'other'].includes(kind), '对话上下文类型无效', 400, 'INPUT');
+    const label = text(rawActivity.label, 200, '标题');
+    const articleId = text(rawActivity.articleId, 256, '资料编号');
+    const articleTitle = text(rawActivity.articleTitle, 200, '资料标题');
+    const excerpt = text(rawActivity.excerpt, 8000, '节选');
+    requireValid(!articleId || !/[\x00-\x1f\x7f]/.test(articleId), '资料编号无效', 400, 'INPUT');
+    if (kind || label || articleId || articleTitle || excerpt) {
+      activity = { ...(kind ? { kind } : {}), ...(label ? { label } : {}),
+        ...(articleId ? { articleId } : {}), ...(articleTitle ? { articleTitle } : {}),
+        ...(excerpt ? { excerpt } : {}) };
+    }
+  }
+  return { messages, stream, temperature, max_tokens: maxTokens, model: model?.trim(),
+    ...(activity ? { activity } : {}) };
+}
+
+const MAX_ACTIVITY_ARTICLE_CHARS = 24000;
+
+function activityArticleText(row) {
+  if (!row || typeof row !== 'object' || row.deletedAt != null) return '';
+  if (Array.isArray(row.blocks)) {
+    const text = row.blocks.map(b => typeof b?.text === 'string' ? b.text.trim() : '')
+      .filter(Boolean).join('\n');
+    if (text) return text;
+  }
+  if (typeof row.rawMarkdown === 'string' && row.rawMarkdown.trim()) return row.rawMarkdown.trim();
+  if (typeof row.rawHtml === 'string' && row.rawHtml.trim()) {
+    return row.rawHtml.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+  return '';
+}
+
+/** Injects the reading context (preferring the desktop library copy) without leaking activity to upstream. */
+function injectActivityContext(payload, store) {
+  const { activity, ...rest } = payload;
+  if (!activity) return rest;
+  const articleId = typeof activity.articleId === 'string' ? activity.articleId : '';
+  let row;
+  if (articleId) {
+    try { row = store.row('articles', articleId); } catch { row = undefined; }
+  }
+  const desktopText = activityArticleText(row);
+  const excerpt = typeof activity.excerpt === 'string' ? activity.excerpt.trim() : '';
+  const body = desktopText || excerpt;
+  const title = [activity.articleTitle, row?.title, activity.label]
+    .map(value => typeof value === 'string' ? value.trim() : '').find(Boolean) ?? '';
+  if (!title && !body) return rest;
+  const header = desktopText
+    ? `电脑端资料库中的当前阅读资料《${title || '未命名资料'}》全文${articleId ? `（articleId: ${articleId}）` : ''}：`
+    : `手机端正在阅读《${title || '当前资料'}》的内容节选：`;
+  const clipped = body.length > MAX_ACTIVITY_ARTICLE_CHARS
+    ? `${body.slice(0, MAX_ACTIVITY_ARTICLE_CHARS)}…` : body;
+  const messages = Array.isArray(rest.messages) ? rest.messages.slice() : [];
+  let index = 0;
+  while (index < messages.length && messages[index]?.role === 'system') index += 1;
+  messages.splice(index, 0, { role: 'system', content: `${header}\n${clipped}` });
+  return { ...rest, messages };
 }
 
 function manualTarget(config, servicePorts) {
@@ -1102,8 +1168,11 @@ export function createCompanionChat({ store, companion, gatewayPort, servicePort
       active.set(res, deviceId);
       try {
         const target = configured() ?? await gatewayTarget(gatewayPort, payload.model);
-        payload.model ??= target.model;
-        if (!res.destroyed && !res.writableEnded) await relayChat(target, payload, res, json);
+        const outgoing = injectActivityContext(
+          { ...payload, model: payload.model ?? target.model },
+          store
+        );
+        if (!res.destroyed && !res.writableEnded) await relayChat(target, outgoing, res, json);
       } catch (error) {
         if (!res.destroyed && !res.writableEnded) throw error;
       } finally {
@@ -1311,10 +1380,13 @@ export function createCompanionTasks(store) {
     }
     let context;
     if (input.context !== undefined) {
-      requireValid(onlyFields(input.context, ['label', 'detail']), '任务上下文无效', 400, 'INPUT');
+      requireValid(onlyFields(input.context, ['label', 'detail', 'articleId', 'articleTitle']), '任务上下文无效', 400, 'INPUT');
       const label = typeof input.context.label === 'string' ? input.context.label.trim().slice(0, 200) : '';
       const detail = typeof input.context.detail === 'string' ? input.context.detail.trim().slice(0, 1000) : '';
-      context = { ...(label ? { label } : {}), ...(detail ? { detail } : {}) };
+      const articleId = typeof input.context.articleId === 'string' ? input.context.articleId.trim().slice(0, 256) : '';
+      const articleTitle = typeof input.context.articleTitle === 'string' ? input.context.articleTitle.trim().slice(0, 200) : '';
+      requireValid(!articleId || !/[\x00-\x1f\x7f]/.test(articleId), '资料编号无效', 400, 'INPUT');
+      context = { ...(label ? { label } : {}), ...(detail ? { detail } : {}), ...(articleId ? { articleId } : {}), ...(articleTitle ? { articleTitle } : {}) };
     }
     const existing = rowById(id);
     if (existing) {

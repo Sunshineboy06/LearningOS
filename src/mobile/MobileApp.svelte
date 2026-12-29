@@ -30,6 +30,7 @@
   } from './components/mobileOnboarding';
   import { DEFAULT_UPDATE_MANIFEST_URL, runAutoUpdateCheck } from './components/mobileUpdate';
   import { startAndroidRealtimeSync } from '../lib/light';
+  import type { MobileIceActivity } from './components/ice/mobileIceRuntime';
 
   const THEME_STORAGE_KEY = 'lo.mobile.theme.v1';
   const SKY_MOOD_KEY = 'lo.mobile.airSky.v1';
@@ -69,6 +70,7 @@
   let historyStack = $state<MobileTarget[]>([{ route: 'today' }]);
   let immersive = $state(false);
   let viewportWidth = $state(typeof window !== 'undefined' ? window.innerWidth : 390);
+  let viewportHeight = $state(typeof window !== 'undefined' ? window.innerHeight : 844);
   let themeMode = $state<MobileThemeMode>('auto');
   let resolvedTheme = $state<'light' | 'dark'>('light');
   let skyMoodOverride = $state<MobileSkyMood | null>(null);
@@ -81,6 +83,9 @@
   let iceOpen = $state(false);
   let iceMood = $state<IceOrbMood>('idle');
   let iceContext = $state<{ prompt?: string; label?: string } | null>(null);
+  let iceAnchor = $state<{ x: number; y: number } | null>(null);
+  let iceSide = $state<'left' | 'right'>('right');
+  let iceActivity = $state<MobileIceActivity | null>(null);
   let holdRecognition: any = null;
   let holdTranscript = '';
 
@@ -103,7 +108,7 @@
   let viewLoading = $state(false);
   let IceDrawerComp = $state<Component<any> | null>(null);
 
-  const formFactor = $derived<MobileFormFactor>(resolveMobileFormFactor(viewportWidth));
+  const formFactor = $derived<MobileFormFactor>(resolveMobileFormFactor(viewportWidth, viewportHeight));
   const isSecondaryRoute = $derived(
     route === 'footprints' || route === 'sync' || route === 'settings'
   );
@@ -246,10 +251,22 @@
     });
   });
 
-  function openIce(ctx?: { prompt?: string; label?: string }) {
+  function openIce(ctx?: { prompt?: string; label?: string }, anchor?: { x: number; y: number }) {
     iceContext = ctx ? { prompt: ctx.prompt, label: ctx.label } : null;
+    iceAnchor =
+      anchor && Number.isFinite(anchor.x) && Number.isFinite(anchor.y)
+        ? { x: anchor.x, y: anchor.y }
+        : null;
+    iceSide =
+      iceAnchor && typeof window !== 'undefined' && iceAnchor.x < window.innerWidth / 2
+        ? 'left'
+        : 'right';
     iceOpen = true;
     loadIceDrawer();
+  }
+
+  function handleActivityChange(next: MobileIceActivity | null) {
+    iceActivity = next;
   }
 
   function closeOnboarding(next?: 'sync') {
@@ -343,7 +360,7 @@
     }
   }
 
-  function handleIceVoiceHoldEnd(cancelled: boolean) {
+  function handleIceVoiceHoldEnd(cancelled: boolean, anchor?: { x: number; y: number }) {
     if (holdRecognition) {
       try {
         holdRecognition.stop();
@@ -360,9 +377,9 @@
     const spoken = holdTranscript.trim();
     holdTranscript = '';
     if (spoken) {
-      openIce({ label: '语音提问', prompt: spoken });
+      openIce({ label: '语音提问', prompt: spoken }, anchor);
     } else {
-      openIce({ label: 'Ice 伴学' });
+      openIce({ label: 'Ice 伴学' }, anchor);
     }
   }
 
@@ -427,7 +444,8 @@
 
     const onResize = () => {
       viewportWidth = window.innerWidth;
-      const ff = resolveMobileFormFactor(viewportWidth);
+      viewportHeight = window.innerHeight;
+      const ff = resolveMobileFormFactor(viewportWidth, viewportHeight);
       if (typeof document !== 'undefined') {
         document.documentElement.dataset.mobileForm = ff;
       }
@@ -539,7 +557,7 @@
     {iceMood}
     {voiceHoldEnabled}
     onNavigate={(r) => navigate(r)}
-    onIceTap={() => openIce()}
+    onIceTap={(anchor) => openIce(undefined, anchor)}
     onIceVoiceStart={handleIceVoiceHoldStart}
     onIceVoiceEnd={handleIceVoiceHoldEnd}
   />
@@ -574,6 +592,7 @@
           onThemeChange={applyTheme}
           onNavigate={navigate}
           onOpenIce={openIce}
+          onActivityChange={handleActivityChange}
           onWordsDueChange={(n: number) => (wordsDueCount = n)}
           onUpdateAvailable={(avail: boolean) => (hasUpdate = avail)}
           onReplayOnboarding={replayOnboarding}
@@ -601,6 +620,8 @@
     title={iceContext?.label ? `Ice · ${iceContext.label}` : 'Ice · 个人管家'}
     initialSnap="half"
     openHaptic="snap"
+    sideAnchor={iceSide}
+    anchor={iceAnchor}
     onClose={() => {
       iceMood = 'idle';
     }}
@@ -609,6 +630,7 @@
       <IceDrawerComp
         scene={iceScene}
         contextRef={iceContext?.label ? { label: iceContext.label, detail: iceContext.prompt } : null}
+        activity={iceActivity}
         onDismissContext={() => (iceContext = null)}
         onMoodChange={(m: IceOrbMood) => (iceMood = m)}
         onOpenSettings={() => {

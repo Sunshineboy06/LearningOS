@@ -39,13 +39,18 @@ export function mobileFluidEase(t: number): number {
 
 export const MOBILE_BREAKPOINTS = {
   mediumMin: 600,
-  expandedMin: 840
+  expandedMin: 840,
+  /** 平板横屏三栏需要足够宽且明显横向，近方形折叠屏内屏退回双列。 */
+  landscapeMinAspect: 1.15
 } as const;
 
-export function resolveMobileFormFactor(widthPx: number): MobileFormFactor {
-  if (widthPx >= MOBILE_BREAKPOINTS.expandedMin) return 'tablet-landscape';
-  if (widthPx >= MOBILE_BREAKPOINTS.mediumMin) return 'tablet-portrait';
-  return 'phone';
+export function resolveMobileFormFactor(widthPx: number, heightPx: number): MobileFormFactor {
+  if (widthPx < MOBILE_BREAKPOINTS.mediumMin) return 'phone';
+  const landscapeWide =
+    widthPx >= MOBILE_BREAKPOINTS.expandedMin &&
+    heightPx > 0 &&
+    widthPx / heightPx >= MOBILE_BREAKPOINTS.landscapeMinAspect;
+  return landscapeWide ? 'tablet-landscape' : 'tablet-portrait';
 }
 
 export function prefersReducedMotion(): boolean {

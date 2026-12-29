@@ -796,7 +796,7 @@
     cursor: pointer;
   }
 
-  @media (min-width: 840px) {
+  @media (min-width: 840px) and (min-aspect-ratio: 23/20) {
     .m-footprints-layout.m-list-detail {
       grid-template-columns: var(--m-side-pane) minmax(0, 1fr);
       align-items: start;

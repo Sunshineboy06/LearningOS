@@ -53,9 +53,9 @@
     immersive?: boolean;
     voiceHoldEnabled?: boolean;
     onNavigate: (route: MobileRoute) => void;
-    onIceTap: () => void;
+    onIceTap: (anchor?: { x: number; y: number }) => void;
     onIceVoiceStart: () => void;
-    onIceVoiceEnd: (cancelled: boolean) => void;
+    onIceVoiceEnd: (cancelled: boolean, anchor?: { x: number; y: number }) => void;
   }
 
   let {
@@ -104,10 +104,20 @@
   let topbarHidden = $state(false);
   let dockCollapsed = $state(false);
   let railPeek = $state(false);
+  let centerOrbSlotEl = $state<HTMLElement | null>(null);
+  let cornerOrbEl = $state<HTMLElement | null>(null);
 
   const dockHidden = $derived((dockCollapsed || immersive) && !iceOpen);
   const railHidden = $derived(immersive && !railPeek && !iceOpen);
   const readerDockActive = $derived(route === 'reading' && immersive);
+
+  /** Ice 圆球中心的视口坐标，供聊天框从圆球位置展开。 */
+  function orbAnchor(host: HTMLElement | null): { x: number; y: number } | undefined {
+    const el = host?.querySelector<HTMLElement>('.ice-orb') ?? host;
+    const rect = el?.getBoundingClientRect?.();
+    if (!rect || rect.width <= 0 || rect.height <= 0) return undefined;
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  }
 
   function revealDock(withHaptic = true) {
     if (dockCollapsed || topbarHidden) {
@@ -358,15 +368,15 @@
         {/each}
       </div>
 
-      <div class="m-center-orb-slot">
+      <div class="m-center-orb-slot" bind:this={centerOrbSlotEl}>
         <IceFloatingOrb
           scene={iceScene}
           mood={iceMood}
           active={iceOpen}
           {voiceHoldEnabled}
-          onTap={onIceTap}
+          onTap={() => onIceTap(orbAnchor(centerOrbSlotEl))}
           onVoiceHoldStart={onIceVoiceStart}
-          onVoiceHoldEnd={onIceVoiceEnd}
+          onVoiceHoldEnd={(cancelled) => onIceVoiceEnd(cancelled, orbAnchor(centerOrbSlotEl))}
         />
       </div>
 
@@ -468,15 +478,15 @@
   </aside>
 
   <!-- 平板横屏 Ice 灵动球移至右下角（右手拇指/手写笔自然落点，不挡左侧导航与主内容） -->
-  <div class="m-tablet-orb-corner" class:is-hidden={railHidden || readerDockActive}>
+  <div class="m-tablet-orb-corner" class:is-hidden={railHidden || readerDockActive} bind:this={cornerOrbEl}>
     <IceFloatingOrb
       scene={iceScene}
       mood={iceMood}
       active={iceOpen}
       {voiceHoldEnabled}
-      onTap={onIceTap}
+      onTap={() => onIceTap(orbAnchor(cornerOrbEl))}
       onVoiceHoldStart={onIceVoiceStart}
-      onVoiceHoldEnd={onIceVoiceEnd}
+      onVoiceHoldEnd={(cancelled) => onIceVoiceEnd(cancelled, orbAnchor(cornerOrbEl))}
     />
   </div>
 {/if}
@@ -486,7 +496,7 @@
     scene={iceScene}
     mood={iceMood}
     active={iceOpen}
-    onTap={onIceTap}
+    onTap={(anchor) => onIceTap(anchor)}
   />
 {/if}
 

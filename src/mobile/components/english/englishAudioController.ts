@@ -376,6 +376,12 @@ export class EnglishAudioController {
           void this.speakInternal(text);
         }
       }, LOOP_RESTART_DELAY_MS);
+      return { ok: true, cancelled: false, voiceId, rate };
+    }
+    if (this.playing && seq === this.seq) {
+      this.playing = false;
+      this.loopText = '';
+      this.emit();
     }
     return { ok: true, cancelled: false, voiceId, rate };
   }

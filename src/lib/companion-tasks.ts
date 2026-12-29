@@ -50,7 +50,17 @@ export async function updateCompanionTask(
 }
 
 function taskIceContext(task: CompanionTask): IcePageContext {
-  const title = task.context?.label?.trim() || '手机端委托';
+  const context = task.context;
+  if (context?.articleId) {
+    return {
+      page: 'reader',
+      route: `#/read/${encodeURIComponent(context.articleId)}`,
+      title: '阅读',
+      articleId: context.articleId,
+      ...(context.articleTitle ? { articleTitle: context.articleTitle } : {})
+    };
+  }
+  const title = context?.label?.trim() || '手机端委托';
   return { page: 'ice', route: '#/ice', title };
 }
 

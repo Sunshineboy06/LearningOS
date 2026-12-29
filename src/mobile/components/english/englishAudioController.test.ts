@@ -91,7 +91,33 @@ describe('EnglishAudioController TTS', () => {
       voiceId: 'ljspeech',
       rate: 1
     });
-    expect(ctrl.snapshot().playing).toBe(true);
+    // speak 在整句播完后才 resolve，播完即回到未播放状态
+    expect(ctrl.snapshot().playing).toBe(false);
+  });
+
+  it('keeps playing until native speech finishes, then resets to idle', async () => {
+    const resolvers: Array<(value: { ok: boolean }) => void> = [];
+    const speak = vi.fn(
+      () =>
+        new Promise<{ ok: boolean }>((resolve) => {
+          resolvers.push(resolve);
+        })
+    );
+    const ctrl = createEnglishAudioController({
+      deps: makeDeps({ speak, listPacks: vi.fn(async () => [PACK_JOE]) })
+    });
+
+    const pending = ctrl.playSentence('Wait for the audio.');
+    await Promise.resolve();
+    expect(ctrl.snapshot()).toMatchObject({ playing: true, notice: '' });
+
+    resolvers[0]({ ok: true });
+    await expect(pending).resolves.toMatchObject({ ok: true, cancelled: false });
+    expect(ctrl.snapshot()).toMatchObject({ playing: false, notice: '' });
+
+    ctrl.setRate(1.25);
+    await ctrl.selectVoice('joe');
+    expect(speak).toHaveBeenCalledTimes(1);
   });
 
   it('rejects empty text with a clear notice and never calls native TTS', async () => {
@@ -137,21 +163,35 @@ describe('EnglishAudioController TTS', () => {
   });
 
   it('updates rate and voice while playing and restarts the current sentence', async () => {
-    const speak = vi.fn(async () => ({ ok: true }));
+    const resolvers: Array<(value: { ok: boolean; error?: string }) => void> = [];
+    const speak = vi.fn(
+      () =>
+        new Promise<{ ok: boolean; error?: string }>((resolve) => {
+          resolvers.push(resolve);
+        })
+    );
     const ctrl = createEnglishAudioController({
       deps: makeDeps({ speak, listPacks: vi.fn(async () => [PACK_JOE]) })
     });
 
-    await ctrl.playSentence('Restart me.');
+    const first = ctrl.playSentence('Restart me.');
+    await Promise.resolve();
     expect(speak).toHaveBeenCalledTimes(1);
+    expect(ctrl.snapshot().playing).toBe(true);
 
     ctrl.setRate(1.25);
     await vi.waitFor(() => expect(speak).toHaveBeenCalledTimes(2));
     expect(speak).toHaveBeenLastCalledWith('Restart me.', { voiceId: 'ljspeech', rate: 1.25 });
+    resolvers[0]({ ok: false, error: '已停止' });
+    await expect(first).resolves.toMatchObject({ ok: false, cancelled: true });
 
-    await ctrl.selectVoice('joe');
-    expect(speak).toHaveBeenCalledTimes(3);
+    const changingVoice = ctrl.selectVoice('joe');
+    await vi.waitFor(() => expect(speak).toHaveBeenCalledTimes(3));
     expect(speak).toHaveBeenLastCalledWith('Restart me.', { voiceId: 'joe', rate: 1.25 });
+    resolvers[1]({ ok: false, error: '已停止' });
+    resolvers[2]({ ok: true });
+    await changingVoice;
+    expect(ctrl.snapshot()).toMatchObject({ playing: false, voiceId: 'joe', notice: '' });
   });
 
   it('loops the sentence with a 220ms gap only on the native shell and clears the timer on stop', async () => {
@@ -511,17 +551,33 @@ describe('EnglishAudioController speaking eval scheduling (J03)', () => {
 describe('MobileEnglishView wiring', () => {
   let app: ReturnType<typeof mount> | null = null;
   let speakCalls: Array<{ text: string; opts: Record<string, unknown> }>;
+  let pendingIds: string[];
   let stopSpeaking: ReturnType<typeof vi.fn>;
+  let warmEnglishTts: ReturnType<typeof vi.fn>;
   let packs: ExternalPackStatus[];
+
+  function settleNative(ok = true, extra: Record<string, unknown> = {}) {
+    const id = pendingIds.pop();
+    if (!id) throw new Error('no pending native TTS request');
+    window.__LO_ANDROID_RESOLVE__?.(id, true, JSON.stringify({ ok, ...extra }));
+  }
 
   function installBridge() {
     speakCalls = [];
-    stopSpeaking = vi.fn();
+    pendingIds = [];
+    warmEnglishTts = vi.fn();
+    stopSpeaking = vi.fn(() => {
+      while (pendingIds.length) {
+        const id = pendingIds.pop()!;
+        window.__LO_ANDROID_RESOLVE__?.(id, true, JSON.stringify({ ok: false, error: '已停止' }));
+      }
+    });
     window.__LO_ANDROID__ = {
       haptic: vi.fn(),
+      warmEnglishTts,
       speakEnglishAsync: (requestId: string, text: string, optsJson: string) => {
         speakCalls.push({ text, opts: JSON.parse(optsJson) as Record<string, unknown> });
-        window.__LO_ANDROID_RESOLVE__?.(requestId, true, JSON.stringify({ ok: true }));
+        pendingIds.push(requestId);
       },
       stopSpeaking,
       listExternalPacksJson: () => JSON.stringify(packs)
@@ -587,6 +643,7 @@ describe('MobileEnglishView wiring', () => {
 
     click('[data-english-segment="listen"]');
     await settle();
+    expect(warmEnglishTts).toHaveBeenCalled();
     await vi.waitFor(() =>
       expect(document.querySelector('[data-voice="joe"]')?.textContent).toContain('扩展')
     );
@@ -595,6 +652,7 @@ describe('MobileEnglishView wiring', () => {
     expect(speakCalls).toHaveLength(1);
     expect(speakCalls[0].text).toContain('Good listening starts');
     expect(speakCalls[0].opts).toEqual({ voiceId: 'ljspeech', rate: 1 });
+    expect(document.querySelector('.m-audio-play')?.getAttribute('aria-pressed')).toBe('true');
 
     const rate125 = [...document.querySelectorAll<HTMLButtonElement>('.m-audio-pill')].find(
       (node) => node.textContent?.trim() === '1.25x'
@@ -608,8 +666,13 @@ describe('MobileEnglishView wiring', () => {
     await settle();
     expect(speakCalls[speakCalls.length - 1].opts).toEqual({ voiceId: 'joe', rate: 1.25 });
 
+    settleNative();
+    await settle();
+    expect(document.querySelector('.m-audio-play')?.getAttribute('aria-pressed')).toBe('false');
+
     click('[data-english-segment="vocab"]');
     await settle();
     expect(stopSpeaking).toHaveBeenCalled();
+    expect(pendingIds).toHaveLength(0);
   });
 });

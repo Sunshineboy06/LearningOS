@@ -42,9 +42,20 @@ export interface MobileIceRuntimeState {
   sessionId: string | null;
 }
 
+export interface MobileIceActivity {
+  kind: 'reading' | 'lesson' | 'english' | 'other';
+  label: string;
+  articleId?: string;
+  articleTitle?: string;
+  /** 手机端已知的当前内容节选；电脑端资料库缺少该资料时作为兜底。 */
+  excerpt?: string;
+}
+
 export interface MobileIceSendOptions {
   contextLabel?: string;
   contextDetail?: string;
+  /** 用户当前正在做什么（如正在阅读某篇文章），随请求同步给电脑端。 */
+  activity?: MobileIceActivity | null;
 }
 
 export interface MobileIceChatHistory {
@@ -107,6 +118,7 @@ export interface CompanionStreamOptions {
   tools?: unknown[];
   temperature?: number;
   maxTokens?: number;
+  activity?: MobileIceActivity | null;
   signal?: AbortSignal;
 }
 
@@ -140,6 +152,49 @@ export function formatAiError(error: unknown): string {
   return '回复失败，请稍后重试。';
 }
 
+const MAX_ACTIVITY_EXCERPT_CHARS = 6000;
+
+function clipText(value: string, max: number): string {
+  return value.length > max ? `${value.slice(0, max)}…` : value;
+}
+
+export function serializeMobileActivity(
+  activity: MobileIceActivity | null | undefined
+): Record<string, string> | undefined {
+  if (!activity) return undefined;
+  const text = (value: unknown, max: number) =>
+    typeof value === 'string' ? value.trim().slice(0, max) : '';
+  const label = text(activity.label, 200);
+  const articleId = text(activity.articleId, 256);
+  const articleTitle = text(activity.articleTitle, 200);
+  const excerpt = text(activity.excerpt, MAX_ACTIVITY_EXCERPT_CHARS);
+  const kind = ['reading', 'lesson', 'english', 'other'].includes(activity.kind)
+    ? activity.kind
+    : 'other';
+  if (!label && !articleId && !articleTitle && !excerpt) return undefined;
+  return {
+    kind,
+    ...(label ? { label } : {}),
+    ...(articleId ? { articleId } : {}),
+    ...(articleTitle ? { articleTitle } : {}),
+    ...(excerpt ? { excerpt } : {})
+  };
+}
+
+function buildActivityContextLine(activity: MobileIceActivity | null | undefined): string {
+  if (!activity) return '';
+  const title = typeof activity.articleTitle === 'string' ? activity.articleTitle.trim() : '';
+  const label = (typeof activity.label === 'string' ? activity.label.trim() : '') || (title ? `正在阅读《${title}》` : '');
+  if (!label) return '';
+  const bits = [label];
+  const articleId = typeof activity.articleId === 'string' ? activity.articleId.trim() : '';
+  if (articleId) bits.push(`资料编号：${articleId}`);
+  let line = `当前用户状态：${bits.join(' · ')}`;
+  const excerpt = typeof activity.excerpt === 'string' ? activity.excerpt.trim() : '';
+  if (excerpt) line += `\n资料节选：${clipText(excerpt, MAX_ACTIVITY_EXCERPT_CHARS)}`;
+  return line;
+}
+
 function buildRequestMessages(
   history: MobileIceMessage[],
   text: string,
@@ -147,10 +202,15 @@ function buildRequestMessages(
   systemPrompt: string | undefined
 ): AiMessage[] {
   const out: AiMessage[] = [];
-  const contextLine = opts.contextLabel
-    ? `当前页面上下文：${opts.contextLabel}${opts.contextDetail ? ` · ${opts.contextDetail}` : ''}`
-    : '';
-  const system = [systemPrompt?.trim() ?? '', contextLine].filter(Boolean).join('\n\n');
+  const contextLines: string[] = [];
+  if (opts.contextLabel) {
+    contextLines.push(
+      `当前页面上下文：${opts.contextLabel}${opts.contextDetail ? ` · ${opts.contextDetail}` : ''}`
+    );
+  }
+  const activityLine = buildActivityContextLine(opts.activity);
+  if (activityLine) contextLines.push(activityLine);
+  const system = [systemPrompt?.trim() ?? '', ...contextLines].filter(Boolean).join('\n\n');
   if (system) out.push({ role: 'system', content: system });
   for (const msg of history) {
     if (msg.streaming || msg.error || msg.needsSetup) continue;
@@ -219,12 +279,14 @@ export function buildCompanionAiChatRequest(
   opts: {
     temperature?: number;
     maxTokens?: number;
+    activity?: MobileIceActivity | null;
     signal?: AbortSignal;
   } = {}
 ): CompanionAiForwardRequest | null {
   if (!config || !config.deviceToken) return null;
   const endpoint = selectCompanionEndpoint(config);
   if (!endpoint) return null;
+  const activity = serializeMobileActivity(opts.activity);
   return {
     url: `${endpoint.url.replace(/\/+$/, '')}${COMPANION_AI_CHAT_PATH}`,
     init: {
@@ -239,7 +301,8 @@ export function buildCompanionAiChatRequest(
         messages,
         stream: true,
         temperature: opts.temperature ?? 0.2,
-        maxTokens: opts.maxTokens ?? 2048
+        maxTokens: opts.maxTokens ?? 2048,
+        ...(activity ? { activity } : {})
       }),
       signal: opts.signal
     }
@@ -745,6 +808,24 @@ export function createMobileIceRuntime(
     if (delegation.delegate && companionConfig && caps?.desktopTasks === true) {
       starting = true;
       try {
+        const activity = sendOpts.activity;
+        const taskContext = activity
+          ? {
+              ...(activity.label || sendOpts.contextLabel
+                ? { label: (activity.label || sendOpts.contextLabel || '').slice(0, 200) }
+                : {}),
+              ...(activity.excerpt || sendOpts.contextDetail
+                ? { detail: String(activity.excerpt || sendOpts.contextDetail).slice(0, 1000) }
+                : {}),
+              ...(activity.articleId ? { articleId: activity.articleId.slice(0, 256) } : {}),
+              ...(activity.articleTitle ? { articleTitle: activity.articleTitle.slice(0, 200) } : {})
+            }
+          : sendOpts.contextLabel
+            ? {
+                label: sendOpts.contextLabel,
+                ...(sendOpts.contextDetail ? { detail: sendOpts.contextDetail } : {})
+              }
+            : undefined;
         delegatedTask = await createCompanionTask(
           companionConfig,
           {
@@ -752,14 +833,7 @@ export function createMobileIceRuntime(
             kind: delegation.kind === 'text' ? 'text' : 'local',
             title: trimmed.slice(0, 32),
             ...(mobileSessionId ? { sessionId: mobileSessionId } : {}),
-            ...(sendOpts.contextLabel
-              ? {
-                  context: {
-                    label: sendOpts.contextLabel,
-                    ...(sendOpts.contextDetail ? { detail: sendOpts.contextDetail } : {})
-                  }
-                }
-              : {})
+            ...(taskContext ? { context: taskContext } : {})
           },
           deps.fetchImpl
         );
@@ -932,6 +1006,7 @@ export function createMobileIceRuntime(
               signal: abort.signal,
               temperature: options.temperature,
               maxTokens: options.maxTokens,
+              activity: sendOpts.activity,
               onDelta,
               onToolDelta
             },

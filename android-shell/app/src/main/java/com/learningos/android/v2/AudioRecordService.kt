@@ -81,7 +81,7 @@ class AudioRecordService : Service() {
         val running = recorder != null
         val paused = running && clock.paused
         val builder = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_book).setOngoing(true).setOnlyAlertOnce(true)
+            .setSmallIcon(R.drawable.ic_stat_learningos).setOngoing(true).setOnlyAlertOnce(true)
             .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
             .setContentTitle("课堂录音")
         if (!running) return builder.setContentText("准备录音").build()

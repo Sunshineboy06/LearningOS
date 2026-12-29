@@ -1,0 +1,6 @@
+# Keep `tauri dev` from rebuilding when sidecar/resource sync or release tooling rewrites
+# these generated directories (other agents run prepare-tauri/build in the same workspace).
+resources/
+binaries/
+target/
+gen/

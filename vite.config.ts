@@ -320,7 +320,25 @@ export default defineConfig({
     host: tauriDevHost || false,
     hmr: tauriDevHost ? { protocol: 'ws', host: tauriDevHost, port: 5474 } : undefined,
     proxy: devProxy,
-    watch: { ignored: ['**/src-tauri/**', '**/android-shell/**', '**/dist-android/**'] }
+    watch: {
+      // Cargo/target and non-app trees must not trigger app HMR or crash the watcher on
+      // locked files written by other tools (e.g. Android screenshots, website builds).
+      ignored: [
+        '**/src-tauri/**',
+        '**/android-shell/**',
+        '**/dist-android/**',
+        '**/.team/**',
+        '**/.agents/**',
+        '**/website/**',
+        '**/docs/**',
+        '**/legacy/**',
+        '**/tools/**',
+        '**/dist/**',
+        '**/release/**',
+        '**/beta/**',
+        '**/_shot-*.png'
+      ]
+    }
   },
   preview: { proxy: devProxy },
   build: {

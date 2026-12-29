@@ -26,6 +26,15 @@ it('移动界面统一五档字阶、三档字重与 8px 外边距', () => {
   }
 });
 
+it('折叠屏按宽高比适配：840px 横屏布局必须同时满足宽高比 ≥ 23/20', () => {
+  for (const file of walk(MOBILE_ROOT).filter((path) => /\.(svelte|css)$/.test(path) && !/\.test\./.test(path))) {
+    const css = stripComments(readFileSync(file, 'utf8'));
+    for (const match of css.matchAll(/@media([^{;]*min-width:\s*840px[^{]*)\{/g)) {
+      expect(match[1], relMobile(file)).toMatch(/min-aspect-ratio:\s*23\/20/);
+    }
+  }
+});
+
 /** 仅导航胶囊 / 灵动球 / 浮层胶囊 / 沉浸阅读悬浮控条（与主 Dock 互斥）允许使用液态玻璃（m-glass-pill）。 */
 const ALLOWED_GLASS_FILES = new Set([
   'components/MobileNav.svelte',

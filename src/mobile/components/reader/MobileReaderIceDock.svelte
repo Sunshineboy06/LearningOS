@@ -11,7 +11,7 @@
     scene?: IceOrbScene;
     mood?: IceOrbMood;
     active?: boolean;
-    onTap: () => void;
+    onTap: (anchor?: { x: number; y: number }) => void;
   }
 
   let { scene = 'reading', mood = 'idle', active = false, onTap }: Props = $props();
@@ -25,6 +25,7 @@
   const EDGE_ZONE = 88;
   const VERTICAL_PAD = 16;
   const DEFAULT_RATIO = 0.42;
+  const TAP_SLOP_PX = 16;
 
   function clamp(value: number, min: number, max: number): number {
     return Math.min(max, Math.max(min, value));
@@ -107,6 +108,17 @@
     };
   });
 
+  function anchorAt(px: number, py: number): { x: number; y: number } {
+    return {
+      x: clamp(px + ORB_SIZE / 2, 0, viewportW),
+      y: clamp(py + ORB_SIZE / 2, 0, viewportH)
+    };
+  }
+
+  function handleTap() {
+    onTap?.(anchorAt(restX, restY));
+  }
+
   function handleDrag(info: { phase: 'move' | 'end' | 'cancel'; dx: number; dy: number }) {
     if (info.phase === 'move') {
       if (!dragging) {
@@ -123,6 +135,13 @@
       return;
     }
 
+    // 轻点时的轻微手指抖动仍按轻点直接打开聊天框，不改变圆球位置。
+    if (Math.hypot(info.dx, info.dy) <= TAP_SLOP_PX) {
+      dragging = false;
+      onTap?.(anchorAt(restX, restY));
+      return;
+    }
+
     const finalX = clamp(dragOriginX + info.dx, -HIDDEN_SHIFT, viewportW - ORB_SIZE + HIDDEN_SHIFT);
     const finalY = clamp(dragOriginY + info.dy, minTop, maxTop);
     const finalCenterX = finalX + ORB_SIZE / 2;
@@ -132,7 +151,7 @@
     side = finalCenterX < viewportW / 2 ? 'left' : 'right';
     save();
     androidBridge.haptic('snap');
-    if (!nearEdge) onTap();
+    if (!nearEdge) onTap?.(anchorAt(finalX, finalY));
   }
 </script>
 
@@ -151,7 +170,7 @@
     voiceHoldEnabled={false}
     ariaLabel="唤起 Ice（可拖动，轻点打开，拖出侧边松手直接打开）"
     onDrag={handleDrag}
-    {onTap}
+    onTap={handleTap}
   />
 </div>
 

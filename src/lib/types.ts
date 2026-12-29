@@ -3480,7 +3480,7 @@ export interface CompanionTask {
   kind: CompanionTaskKind;
   title?: string;
   sessionId?: string;
-  context?: { label?: string; detail?: string };
+  context?: { label?: string; detail?: string; articleId?: string; articleTitle?: string };
   status: CompanionTaskStatus;
   progress?: string;
   content?: string;

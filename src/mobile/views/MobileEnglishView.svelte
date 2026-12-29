@@ -237,6 +237,10 @@
     audio.dispose();
   });
 
+  $effect(() => {
+    if (segment === 'listen') androidBridge.warmEnglishTts();
+  });
+
   async function refreshVocab() {
     try {
       const today = await getVocabBookToday();
@@ -2204,7 +2208,7 @@
     top: calc(var(--m-safe-top) + 16px);
   }
 
-  @media (min-width: 840px) {
+  @media (min-width: 840px) and (min-aspect-ratio: 23/20) {
     .m-english-layout.m-supporting-layout {
       grid-template-columns: minmax(0, 1fr) var(--m-side-pane);
       align-items: start;

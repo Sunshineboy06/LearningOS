@@ -78,6 +78,32 @@ describe('MobileReaderIceDock', () => {
     expect(onTap).toHaveBeenCalledTimes(1);
   });
 
+  it('轻点时有手指小幅抖动仍一次打开聊天框并带上冰球位置，不改变停靠状态', () => {
+    const onTap = vi.fn();
+    const target = mountDock(onTap);
+    const dock = target.querySelector<HTMLElement>('[data-region="reader-ice-dock"]')!;
+    const before = parseTransform(dock);
+    const orb = setupOrb(target);
+
+    // 6px 以内：IceFloatingOrb 直接按轻点处理。
+    firePointer(orb, 'pointerdown', 372, 350);
+    firePointer(orb, 'pointermove', 368, 354);
+    firePointer(orb, 'pointerup', 368, 354);
+    flushSync();
+    expect(onTap).toHaveBeenCalledTimes(1);
+    expect(onTap.mock.calls[0]?.[0]).toMatchObject({ x: 386, y: expect.any(Number) });
+    expect(parseTransform(dock)).toEqual(before);
+
+    // 12–16px：已进入拖动判定，但仍在轻点容差内，同样一次打开。
+    firePointer(orb, 'pointerdown', 372, 350);
+    firePointer(orb, 'pointermove', 360, 354);
+    firePointer(orb, 'pointerup', 360, 354);
+    flushSync();
+    expect(onTap).toHaveBeenCalledTimes(2);
+    expect(parseTransform(dock)).toEqual(before);
+    expect(localStorage.getItem('lo.mobile.reader.iceDock.v1')).toBeNull();
+  });
+
   it('垂直拖动后松手仍吸附在最近侧边，并记住高度', () => {
     const onTap = vi.fn();
     const target = mountDock(onTap);

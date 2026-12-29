@@ -531,29 +531,40 @@
     speaking = true;
     const startAt = translatableIndexes.findIndex((index) => index >= activeParagraph);
     const order = startAt >= 0 ? translatableIndexes.slice(startAt) : translatableIndexes;
+    const chunks: Array<{ index: number; text: string }> = [];
     for (const index of order) {
-      if (token !== readToken) return;
       const source = (paragraphs[index] ?? '').trim();
       if (!source) continue;
-      speakingIndex = index;
-      activeParagraph = index;
-      onFocusParagraphChange?.(index);
-      scrollToParagraphCenter(index);
-      for (const sentence of splitReadableSentences(source)) {
-        if (token !== readToken) return;
-        let result: { ok: boolean; error?: string };
-        try {
-          result = await androidBridge.speakEnglish(sentence, { voiceId: 'ljspeech', rate: 1 });
-        } catch (error) {
-          result = { ok: false, error: error instanceof Error ? error.message : '朗读失败' };
-        }
-        if (token !== readToken) return;
-        if (!result?.ok) {
-          readError = result?.error?.trim() || '当前环境暂不支持朗读';
-          speaking = false;
-          speakingIndex = null;
-          return;
-        }
+      for (const sentence of splitReadableSentences(source)) chunks.push({ index, text: sentence });
+    }
+    for (let i = 0; i < chunks.length; i++) {
+      if (token !== readToken) return;
+      const chunk = chunks[i];
+      if (speakingIndex !== chunk.index) {
+        speakingIndex = chunk.index;
+        activeParagraph = chunk.index;
+        onFocusParagraphChange?.(chunk.index);
+        scrollToParagraphCenter(chunk.index);
+      }
+      const next = chunks[i + 1];
+      let result: { ok: boolean; error?: string };
+      try {
+        // 播当前句时让原生并行合成下一句，避免句间等待合成而“读一句停一下”
+        result = await androidBridge.speakEnglish(
+          chunk.text,
+          next
+            ? { voiceId: 'ljspeech', rate: 1, prefetch: next.text }
+            : { voiceId: 'ljspeech', rate: 1 }
+        );
+      } catch (error) {
+        result = { ok: false, error: error instanceof Error ? error.message : '朗读失败' };
+      }
+      if (token !== readToken) return;
+      if (!result?.ok) {
+        readError = result?.error?.trim() || '当前环境暂不支持朗读';
+        speaking = false;
+        speakingIndex = null;
+        return;
       }
     }
     if (token !== readToken) return;

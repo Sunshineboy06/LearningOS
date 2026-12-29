@@ -1638,6 +1638,13 @@ describe('安卓阅读器逐段翻译与朗读', () => {
       expect(readButton.getAttribute('aria-pressed')).toBe('false');
     });
     expect(speakSpy).toHaveBeenCalledTimes(3);
+    expect(speakSpy.mock.calls[0]?.[1]).toMatchObject({
+      voiceId: 'ljspeech',
+      rate: 1,
+      prefetch: 'Second sentence!'
+    });
+    expect(speakSpy.mock.calls[1]?.[1]).toMatchObject({ prefetch: 'Last sentence.' });
+    expect(speakSpy.mock.calls[2]?.[1]?.prefetch).toBeUndefined();
     expect(target.querySelector('.m-reader-para.is-reading')).toBeNull();
     expect(readButton.textContent).toContain('朗读');
   });

@@ -2285,7 +2285,7 @@
     }
   }
 
-  @media (min-width: 840px) {
+  @media (min-width: 840px) and (min-aspect-ratio: 23/20) {
     .m-stat-grid:not(.is-pair) {
       grid-template-columns: repeat(4, minmax(0, 1fr));
     }

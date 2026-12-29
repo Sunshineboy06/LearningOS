@@ -418,14 +418,22 @@ describe('T21 三档响应式重排与 Apple HIG 留白', () => {
     expect(onNavigate.mock.calls.flat()).toEqual(['today', 'courses', 'reading', 'english', 'sync', 'settings']);
   });
 
-  it('390px / 720px / 1024px 映射到 phone / tablet-portrait / tablet-landscape', () => {
-    expect(MOBILE_BREAKPOINTS).toEqual({ mediumMin: 600, expandedMin: 840 });
-    expect(resolveMobileFormFactor(390)).toBe('phone');
-    expect(resolveMobileFormFactor(599)).toBe('phone');
-    expect(resolveMobileFormFactor(600)).toBe('tablet-portrait');
-    expect(resolveMobileFormFactor(839)).toBe('tablet-portrait');
-    expect(resolveMobileFormFactor(840)).toBe('tablet-landscape');
-    expect(resolveMobileFormFactor(1024)).toBe('tablet-landscape');
+  it('宽度与宽高比共同决定形态：近方形折叠屏保持双列，不进入三栏', () => {
+    expect(MOBILE_BREAKPOINTS).toEqual({ mediumMin: 600, expandedMin: 840, landscapeMinAspect: 1.15 });
+    expect(resolveMobileFormFactor(390, 844)).toBe('phone');
+    expect(resolveMobileFormFactor(599, 1000)).toBe('phone');
+    expect(resolveMobileFormFactor(600, 960)).toBe('tablet-portrait');
+    expect(resolveMobileFormFactor(720, 1280)).toBe('tablet-portrait');
+    expect(resolveMobileFormFactor(839, 1200)).toBe('tablet-portrait');
+    expect(resolveMobileFormFactor(840, 700)).toBe('tablet-landscape');
+    expect(resolveMobileFormFactor(1024, 768)).toBe('tablet-landscape');
+    expect(resolveMobileFormFactor(1280, 800)).toBe('tablet-landscape');
+    // 折叠屏展开接近方形：宽 ≥840 仍按竖屏双列，避免 rail + 副栏挤压主栏。
+    expect(resolveMobileFormFactor(900, 850)).toBe('tablet-portrait');
+    expect(resolveMobileFormFactor(880, 892)).toBe('tablet-portrait');
+    expect(resolveMobileFormFactor(841, 735)).toBe('tablet-portrait');
+    expect(resolveMobileFormFactor(840, 730)).toBe('tablet-landscape');
+    expect(resolveMobileFormFactor(1024, 0)).toBe('tablet-portrait');
   });
 
   it('今天页：手机 16px 单栏、竖屏 24px 双列、横屏 360px 右侧栏 + 伴侣药丸跳转', async () => {
