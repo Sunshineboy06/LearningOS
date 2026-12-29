@@ -1,20 +1,38 @@
 <script lang="ts">
+  import SegmentedTabs from '../motion/SegmentedTabs.svelte';
+
   let { active, select }: {
     active: 'learn' | 'books' | 'saved';
     select?: (tab: 'learn' | 'books') => void;
   } = $props();
-  function follow(event: MouseEvent, tab: 'learn' | 'books') {
-    if (!select || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+
+  const items = [
+    { key: 'learn', label: '今日背词', href: '#/review' },
+    { key: 'saved', label: '生词本', href: '#/words' },
+    { key: 'books', label: '我的词书', href: '#/review?tab=books' }
+  ];
+
+  function follow(item: { key: string }, event: MouseEvent) {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    if (item.key !== 'learn' && item.key !== 'books') return;
+    if (!select) return;
     event.preventDefault();
-    select(tab);
+    select(item.key);
   }
 </script>
 
-<nav class="chapter-nav" aria-label="词汇学习" data-tour="vocab-tabs">
-  <a class="word-section" href="#/review" aria-current={active === 'learn' ? 'page' : undefined} onclick={e => follow(e,'learn')}>今日背词</a>
-  <a class="word-section" href="#/words" aria-current={active === 'saved' ? 'page' : undefined}>生词本</a>
-  <a class="word-section" href="#/review?tab=books" aria-current={active === 'books' ? 'page' : undefined} onclick={e => follow(e,'books')}>我的词书</a>
-</nav>
+<div class="word-sections-wrap">
+  <SegmentedTabs
+    {items}
+    value={active}
+    ariaLabel="词汇学习"
+    role="navigation"
+    dataTour="vocab-tabs"
+    class="chapter-nav"
+    itemClass="word-section"
+    onItemClick={(item, event) => follow(item, event)}
+  />
+</div>
 <style>
-  nav { margin-bottom: 18px; }
+  .word-sections-wrap { margin-bottom: 18px; }
 </style>

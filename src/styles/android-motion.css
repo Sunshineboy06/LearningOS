@@ -14,6 +14,26 @@
   --lo-dur-smooth: 220ms;
   --lo-dur-gentle: 260ms;
 
+  /* Mobile-shell spring curves (mobile-tokens.css), shared so desktop switches and
+   * press feedback match the Android shell's physical feel exactly. */
+  --lo-spring-snappy: linear(
+    0, 0.009, 0.035 2.1%, 0.141, 0.281 6.7%, 0.723 12.9%, 0.938 16.7%, 1.017,
+    1.041 21.8%, 1.037 25.4%, 1.006 32.9%, 0.996 38.4%, 1.001 49%, 1
+  );
+  --lo-spring-smooth: linear(
+    0, 0.006, 0.025 2.8%, 0.101 6.1%, 0.539 18.9%, 0.721 25.3%, 0.849 31.5%,
+    0.937 38.1%, 0.968 41.8%, 0.991 45.7%, 1.006 50.1%, 1.015 55%, 1.017 63.9%,
+    1.001 85.6%, 1
+  );
+  --lo-spring-bouncy: linear(
+    0, 0.004, 0.016, 0.035, 0.063 9.1%, 0.141, 0.25 18.8%, 0.568, 0.74 32.6%,
+    0.866, 0.942, 0.982, 1.005, 1.018, 1.022, 1.019, 1.011, 1.003, 0.998, 1
+  );
+  --lo-dur-spring-snappy: 180ms;
+  --lo-dur-spring-smooth: 320ms;
+  --lo-dur-spring-bouncy: 400ms;
+  --lo-dur-spring-gentle: 280ms;
+
   --lo-press-scale: 0.97;
   --lo-touch-min: 44px;
   --lo-touch-comfort: 48px;
@@ -56,6 +76,10 @@
     --lo-dur-smooth: 90ms;
     --lo-dur-gentle: 100ms;
     --lo-press-scale: 1;
+    --lo-dur-spring-snappy: 60ms;
+    --lo-dur-spring-smooth: 90ms;
+    --lo-dur-spring-bouncy: 100ms;
+    --lo-dur-spring-gentle: 100ms;
   }
 
   .lo-pressable,

@@ -28,6 +28,7 @@
   import Icon from '../components/Icon.svelte';
   import Guide from '../components/Guide.svelte';
   import SpotlightCard from '../components/motion/SpotlightCard.svelte';
+  import SegmentedTabs from '../components/motion/SegmentedTabs.svelte';
 
   interface Props {
     cardsDueTotal?: number;
@@ -173,6 +174,12 @@
     }
     return { active, favorite, archived };
   });
+
+  let statusTabItems = $derived([
+    { key: 'active', label: '进行中', count: counts.active },
+    { key: 'favorite', label: '已收藏', count: counts.favorite },
+    { key: 'archived', label: '已归档', count: counts.archived }
+  ]);
 
   let filteredSpaces = $derived.by(() => {
     const q = search.trim().toLowerCase();
@@ -450,38 +457,15 @@
   <!-- 状态标签与搜索过滤 -->
   {#if spaces.length}
   <div class="controls-bar" data-tour="spaces-controls">
-    <div class="status-tabs chapter-nav" role="tablist" aria-label="课程状态筛选">
-      <button
-        type="button"
-        role="tab"
-        aria-selected={activeTab === 'active'}
-        class="tab-pill"
-        class:is-active={activeTab === 'active'}
-        onclick={() => (activeTab = 'active')}
-      >
-        进行中 <span class="tab-count">{counts.active}</span>
-      </button>
-      <button
-        type="button"
-        role="tab"
-        aria-selected={activeTab === 'favorite'}
-        class="tab-pill"
-        class:is-active={activeTab === 'favorite'}
-        onclick={() => (activeTab = 'favorite')}
-      >
-        已星标 <span class="tab-count">{counts.favorite}</span>
-      </button>
-      <button
-        type="button"
-        role="tab"
-        aria-selected={activeTab === 'archived'}
-        class="tab-pill"
-        class:is-active={activeTab === 'archived'}
-        onclick={() => (activeTab = 'archived')}
-      >
-        已归档 <span class="tab-count">{counts.archived}</span>
-      </button>
-    </div>
+    <SegmentedTabs
+      items={statusTabItems}
+      value={activeTab}
+      ariaLabel="课程状态筛选"
+      role="tablist"
+      class="status-tabs"
+      itemClass="tab-pill"
+      onSelect={(key) => (activeTab = key as FilterTab)}
+    />
 
     <div class="filter-right">
       <select class="field-select cat-select" aria-label="按课程门类筛选" bind:value={categoryFilter}>
@@ -872,11 +856,6 @@
     border-radius: 99px;
     background: var(--paper-2);
     color: var(--ink-2);
-  }
-
-  .tab-pill.is-active .tab-count {
-    background: var(--card);
-    color: var(--green-800);
   }
 
   .filter-right {

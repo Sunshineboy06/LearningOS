@@ -3,7 +3,7 @@ import { tick } from 'svelte';
 import { flushSync, mount, unmount } from 'svelte';
 import HowTo from '../HowTo.svelte';
 import { getTour, TOURS } from './tours';
-import type { Feature } from './tours';
+import type { Feature, TourStep } from './tours';
 
 let app: ReturnType<typeof mount> | null = null;
 
@@ -36,6 +36,21 @@ describe('tour definitions', () => {
       expect(TOURS[id as Feature]).toBeTruthy();
       expect(TOURS[id as Feature].steps.length).toBeGreaterThanOrEqual(2);
     }
+  });
+
+  it('keeps desktop tours aligned with current surfaces and new features', () => {
+    const stepsOf = (id: Feature): readonly TourStep[] => TOURS[id].steps;
+    expect(stepsOf('vocab').some((step) => step.title.includes('随机与选词'))).toBe(true);
+    expect(stepsOf('vocab').some((step) => step.title.includes('本轮难词'))).toBe(true);
+    expect(stepsOf('settingsReading').some((step) => step.selector === '[data-tour="settings-reading-prefs"]')).toBe(true);
+    expect(stepsOf('settingsAppearance').some((step) => step.selector === '[data-tour="settings-skin"]')).toBe(true);
+    expect(stepsOf('settingsAi')[0].body).toContain('用账号登录');
+    expect(stepsOf('notifications').some((step) => step.selector === '[data-tour="notif-sections"]')).toBe(true);
+    expect(stepsOf('reader').some((step) => step.selector === '[data-tour="reader-practice"]')).toBe(true);
+    expect(stepsOf('readingDiscover').some((step) => step.body.includes('加入今日推送'))).toBe(true);
+    expect(stepsOf('english')[0].selector).toBe('[data-tour="english-home"]');
+    expect(stepsOf('lesson').some((step) => step.selector === '[data-tour="lesson-flow"]')).toBe(true);
+    expect(stepsOf('iceAppearance').some((step) => step.title.includes('自动换装'))).toBe(true);
   });
 
   it('keeps nested screen tours defined and playable', () => {

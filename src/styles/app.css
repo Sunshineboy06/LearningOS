@@ -539,6 +539,33 @@ body:has([role='dialog'][aria-modal='true']) {
   margin: 0 auto;
   padding: var(--page-top-pad) var(--page-gutter, 28px) 80px;
 }
+.view-loading {
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: 64px 24px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--ink-3);
+}
+@media (max-width: 760px) {
+  .tab-nav.motion-seg {
+    width: 100%;
+  }
+  .tab-nav.motion-seg .motion-seg-btn {
+    gap: 4px;
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+  .tab-nav.motion-seg .motion-seg-icon {
+    display: none;
+  }
+}
+@media (max-width: 480px) {
+  .material-tabs.motion-seg .motion-seg-btn {
+    padding-inline: 8px;
+    font-size: 12.5px;
+  }
+}
 .v-page.is-narrow { max-width: var(--content-document); }
 .v-head { margin-bottom: 26px; }
 .v-head-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }

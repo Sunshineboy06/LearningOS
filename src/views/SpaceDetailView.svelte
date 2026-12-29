@@ -30,6 +30,7 @@
   } from '../lib';
   import { readCourseReturn, rememberCourseReturn } from '../components/navigation';
   import Icon, { type IconName } from '../components/Icon.svelte';
+  import SegmentedTabs from '../components/motion/SegmentedTabs.svelte';
   import Guide from '../components/Guide.svelte';
   import { announceSubview } from '../components/tour/tour-events';
   import KnowledgeTab from '../components/spaces/KnowledgeTab.svelte';
@@ -173,6 +174,26 @@
   let overallMastery = $state<number>(0);
   let lessonCount = $state(0);
   let materialsTotal = $state(0);
+
+  let detailTabItems = $derived(
+    TABS.map((tab) => {
+      const count =
+        tab.id === 'lessons'
+          ? lessonCount
+          : tab.id === 'materials'
+            ? materialsTotal
+            : tab.id === 'knowledge'
+              ? (stats?.knowledgeCount ?? 0)
+              : (stats?.openWrongQuestionsCount ?? 0);
+      return {
+        key: tab.id,
+        label: tab.label,
+        icon: tab.icon,
+        count: count > 0 ? count : null,
+        countClass: 'tab-badge'
+      };
+    })
+  );
   let materialsCompleted = $state(0);
   let loading = $state(true);
   let loadError = $state('');
@@ -596,30 +617,17 @@
     {#if !atlas}{@render overview(space.name)}{/if}
 
     <!-- 四个分页导航：课堂 / 资料 / 知识 / 练习 -->
-    <div class="tab-nav v-tabs" role="tablist" aria-label="课程模块导航" data-tour="space-detail-tabs">
-      {#each TABS as tab (tab.id)}
-        <button
-          type="button"
-          role="tab"
-          aria-selected={!plannerOpen && activeTab === tab.id}
-          class="tab-btn v-tab"
-          class:is-active={!plannerOpen && activeTab === tab.id}
-          onclick={() => switchTab(tab.id)}
-        >
-          <Icon name={tab.icon} size={15} />
-          <span>{tab.label}</span>
-          {#if tab.id === 'lessons' && lessonCount > 0}
-            <span class="tab-badge">{lessonCount}</span>
-          {:else if tab.id === 'materials' && materialsTotal > 0}
-            <span class="tab-badge">{materialsTotal}</span>
-          {:else if tab.id === 'knowledge' && stats && stats.knowledgeCount > 0}
-            <span class="tab-badge">{stats.knowledgeCount}</span>
-          {:else if tab.id === 'practice' && stats && stats.openWrongQuestionsCount > 0}
-            <span class="tab-badge">{stats.openWrongQuestionsCount}</span>
-          {/if}
-        </button>
-      {/each}
-    </div>
+    <SegmentedTabs
+      items={detailTabItems}
+      value={plannerOpen ? '' : activeTab}
+      ariaLabel="课程模块导航"
+      role="tablist"
+      dataTour="space-detail-tabs"
+      class="tab-nav v-tabs"
+      itemClass="tab-btn v-tab"
+      iconSize={15}
+      onSelect={(key) => switchTab(key as DetailTab)}
+    />
 
     <!-- 分页内容 / 学习规划编辑页 -->
     {#if atlas}

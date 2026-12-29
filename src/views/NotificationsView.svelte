@@ -125,6 +125,7 @@
   import { formatRelativeTime } from '../components/format';
   import IceTasksPane from '../components/ice/IceTasksPane.svelte';
   import Icon from '../components/Icon.svelte';
+  import SegmentedTabs from '../components/motion/SegmentedTabs.svelte';
   import Guide from '../components/Guide.svelte';
 
   interface Props {
@@ -188,6 +189,20 @@
   }
 
   let unreadCount = $derived(items.filter((n) => !n.read).length);
+  let sectionTabItems = $derived([
+    {
+      key: 'alerts',
+      label: '提醒',
+      count: unreadCount > 0 ? unreadCount : null,
+      countClass: 'section-num'
+    },
+    {
+      key: 'tasks',
+      label: '任务',
+      count: activeTaskCount > 0 ? activeTaskCount : null,
+      countClass: 'section-num'
+    }
+  ]);
 
   let visibleItems = $derived.by(() => {
     return items.filter((n) => {
@@ -412,34 +427,16 @@
     {/if}
   </header>
 
-  <div class="section-switch v-tabs" role="tablist" aria-label="通知中心分区" data-tour="notif-sections">
-    <button
-      type="button"
-      role="tab"
-      aria-selected={section === 'alerts'}
-      class="section-tab v-tab"
-      class:is-active={section === 'alerts'}
-      onclick={() => switchSection('alerts')}
-    >
-      <span>提醒</span>
-      {#if unreadCount > 0}
-        <span class="section-num">{unreadCount}</span>
-      {/if}
-    </button>
-    <button
-      type="button"
-      role="tab"
-      aria-selected={section === 'tasks'}
-      class="section-tab v-tab"
-      class:is-active={section === 'tasks'}
-      onclick={() => switchSection('tasks')}
-    >
-      <span>任务</span>
-      {#if activeTaskCount > 0}
-        <span class="section-num">{activeTaskCount}</span>
-      {/if}
-    </button>
-  </div>
+  <SegmentedTabs
+    items={sectionTabItems}
+    value={section}
+    ariaLabel="通知中心分区"
+    role="tablist"
+    dataTour="notif-sections"
+    class="section-switch v-tabs"
+    itemClass="section-tab v-tab"
+    onSelect={(key) => switchSection(key as 'alerts' | 'tasks')}
+  />
 
   {#if section === 'tasks'}
     <IceTasksPane {onNavigate} onCountChange={(n) => (activeTaskCount = n)} />
@@ -457,30 +454,18 @@
 
   <!-- Filter toolbar -->
   <div class="toolbar" data-tour="notif-filters">
-    <div class="tab-group chapter-nav" role="tablist" aria-label="提醒状态筛选">
-      <button
-        type="button"
-        role="tab"
-        aria-selected={activeTab === 'all'}
-        class="tab-btn"
-        class:is-active={activeTab === 'all'}
-        onclick={() => (activeTab = 'all')}
-      >
-        全部
-        <span class="tab-count">{items.length}</span>
-      </button>
-      <button
-        type="button"
-        role="tab"
-        aria-selected={activeTab === 'unread'}
-        class="tab-btn"
-        class:is-active={activeTab === 'unread'}
-        onclick={() => (activeTab = 'unread')}
-      >
-        未读
-        <span class="tab-count" class:has-unread={unreadCount > 0}>{unreadCount}</span>
-      </button>
-    </div>
+    <SegmentedTabs
+      items={[
+        { key: 'all', label: '全部', count: items.length },
+        { key: 'unread', label: '未读', count: unreadCount }
+      ]}
+      value={activeTab}
+      ariaLabel="提醒状态筛选"
+      role="tablist"
+      class="tab-group"
+      itemClass="tab-btn"
+      onSelect={(key) => (activeTab = key as 'all' | 'unread')}
+    />
 
     <div class="type-filters" role="group" aria-label="按提醒类型筛选">
       <button

@@ -6,6 +6,7 @@
   import ReadingImport from '../components/reading/ReadingImport.svelte';
   import ReadingShelf from '../components/reading/ReadingShelf.svelte';
   import Icon, { type IconName } from '../components/Icon.svelte';
+  import SegmentedTabs from '../components/motion/SegmentedTabs.svelte';
   import Guide from '../components/Guide.svelte';
   import { announceSubview } from '../components/tour/tour-events';
   import type { Feature } from '../components/tour/tours';
@@ -181,25 +182,6 @@
     };
   });
 
-  function onTablistKeydown(e: KeyboardEvent) {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return;
-    e.preventDefault();
-    const current = TABS.findIndex((item) => item.id === tab);
-    const base = current < 0 ? 0 : current;
-    let nextIdx = base;
-    if (e.key === 'ArrowRight') nextIdx = (base + 1) % TABS.length;
-    else if (e.key === 'ArrowLeft') nextIdx = (base - 1 + TABS.length) % TABS.length;
-    else if (e.key === 'Home') nextIdx = 0;
-    else nextIdx = TABS.length - 1;
-    const next = TABS[nextIdx];
-    if (!next) return;
-    setTab(next.id);
-    const buttons = (e.currentTarget as HTMLElement | null)?.querySelectorAll<HTMLButtonElement>(
-      '[role="tab"]'
-    );
-    buttons?.[nextIdx]?.focus();
-  }
-
   function goEnglishFolder(e: MouseEvent) {
     if (!onNavigate) return;
     e.preventDefault();
@@ -344,31 +326,18 @@
   </header>
 
   <div class="rh-tabs-wrap" data-tour="reading-tabs">
-    <div
-      class="rh-tabs v-tabs"
+    <SegmentedTabs
+      items={TABS.map((item) => ({ key: item.id, label: item.label, icon: item.icon }))}
+      value={tab === 'import' ? '' : tab}
+      ariaLabel="阅读空间分区"
       role="tablist"
-      aria-label="阅读空间分区"
-      tabindex="-1"
-      onkeydown={onTablistKeydown}
-    >
-      {#each TABS as item (item.id)}
-        <button
-          type="button"
-          role="tab"
-          id={`rh-tab-${item.id}`}
-          class="rh-tab v-tab"
-          class:is-active={tab === item.id}
-          aria-selected={tab === item.id}
-          aria-controls={`rh-panel-${item.id}`}
-          tabindex={tab === item.id ? 0 : -1}
-          data-tab={item.id}
-          onclick={() => setTab(item.id)}
-        >
-          <Icon name={item.icon} size={15} />
-          <span>{item.label}</span>
-        </button>
-      {/each}
-    </div>
+      dataKey="tab"
+      class="rh-tabs v-tabs"
+      itemClass="rh-tab v-tab"
+      iconSize={15}
+      itemAttrs={(item) => ({ id: `rh-tab-${item.key}`, 'aria-controls': `rh-panel-${item.key}` })}
+      onSelect={(key) => setTab(key as ReadingHomeTab)}
+    />
   </div>
 
   {#if tab === 'shelf'}
@@ -591,11 +560,6 @@
 
 
 
-  .rh-tab:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-
   .rh-panel {
     min-width: 0;
     padding-top: 6px;
@@ -733,19 +697,8 @@
       padding: var(--page-top-pad, 16px) 16px 40px;
     }
 
-    .rh-tab {
-      padding: 7px 10px;
-      font-size: 13px;
-    }
-
     .rh-head-actions {
       width: 100%;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .rh-tab {
-      transition: none;
     }
   }
 </style>

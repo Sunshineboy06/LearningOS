@@ -256,6 +256,10 @@
       border: 1px solid #1a477b14;
       box-shadow: var(--study-shadow);
       gap: 4px;
+      --motion-seg-thumb-bg: #17457a;
+      --motion-seg-active-fg: #ffffff;
+      --motion-seg-thumb-shadow: 0 2px 6px #17457a2e;
+      --motion-seg-radius: 10px;
     }
     &[data-study-page="english"] .page-band.is-english .v-tab {
       border-radius: 10px;
@@ -263,9 +267,9 @@
       color: #2f4b6e;
     }
     &[data-study-page="english"] .page-band.is-english .v-tab[aria-current="page"] {
-      background: #17457a;
-      color: white;
-      box-shadow: 0 2px 6px #17457a2e;
+      background: transparent;
+      color: var(--motion-seg-active-fg, white);
+      box-shadow: none;
     }
     &[data-study-page="footprints"] .page-band .tabs-primary {
       background: #fffffff2;
@@ -274,6 +278,10 @@
       border: 1px solid #35306814;
       box-shadow: var(--study-shadow);
       gap: 4px;
+      --motion-seg-thumb-bg: #464372;
+      --motion-seg-active-fg: #ffffff;
+      --motion-seg-thumb-shadow: 0 2px 6px #2d295738;
+      --motion-seg-radius: 10px;
     }
     &[data-study-page="footprints"] .page-band .v-tab {
       border-radius: 10px;
@@ -281,9 +289,9 @@
       color: #3d3b62;
     }
     &[data-study-page="footprints"] .page-band .v-tab[aria-current="page"] {
-      background: #464372;
-      color: white;
-      box-shadow: 0 2px 6px #2d295738;
+      background: transparent;
+      color: var(--motion-seg-active-fg, white);
+      box-shadow: none;
     }
 
     /* One surface per task, with dividers inside lists. */
@@ -300,12 +308,21 @@
       border-radius: 17px;
     }
     & :is(.detail-page .tab-nav,.workspace .tabbar .v-tabs,.quick-anchors) {
-      padding: 5px; gap: 4px;
+      padding: 4px; gap: 0;
       background: #ffffffc9; border: 1px solid var(--study-line); border-radius: 14px;
       max-width: 100%; flex-wrap: wrap;
+      --motion-seg-thumb-bg: var(--study-accent);
+      --motion-seg-active-fg: #ffffff;
+      --motion-seg-radius: 10px;
     }
     & :is(.tab-nav,.tabbar,.quick-anchors) :is([aria-selected="true"],[aria-current="page"]) {
-      background: var(--study-accent); color: white; border-radius: 10px;
+      color: white; border-radius: 10px;
+    }
+    & :is(.tab-nav,.tabbar) :is([aria-selected="true"],[aria-current="page"]) {
+      background: transparent; box-shadow: none;
+    }
+    & .quick-anchors :is([aria-selected="true"],[aria-current="page"]) {
+      background: var(--study-accent);
     }
     & :is(.detail-page,.footprints) .v-row {
       padding: 15px 12px; gap: 14px; border-radius: 12px;
@@ -1056,6 +1073,9 @@
       border: 1px solid #7dd3fc20;
       box-shadow: var(--study-shadow);
       gap: 4px;
+      --motion-seg-thumb-bg: #2b6cb0;
+      --motion-seg-active-fg: #f8fbff;
+      --motion-seg-radius: 10px;
     }
     &[data-study-page="english"] .page-band.is-english .v-tab {
       border-radius: 10px;
@@ -1063,8 +1083,8 @@
       color: #b5cbe0;
     }
     &[data-study-page="english"] .page-band.is-english .v-tab[aria-current="page"] {
-      background: #2b6cb0;
-      color: #f8fbff;
+      background: transparent;
+      color: var(--motion-seg-active-fg, #f8fbff);
     }
     &[data-study-page="footprints"] .page-band .tabs-primary {
       background: #1b1a2ef2;
@@ -1073,6 +1093,9 @@
       border: 1px solid #b4a9f820;
       box-shadow: var(--study-shadow);
       gap: 4px;
+      --motion-seg-thumb-bg: #5a5296;
+      --motion-seg-active-fg: #ffffff;
+      --motion-seg-radius: 10px;
     }
     &[data-study-page="footprints"] .page-band .v-tab {
       border-radius: 10px;
@@ -1080,8 +1103,8 @@
       color: #c4c0e4;
     }
     &[data-study-page="footprints"] .page-band .v-tab[aria-current="page"] {
-      background: #5a5296;
-      color: #fff;
+      background: transparent;
+      color: var(--motion-seg-active-fg, #fff);
     }
     & :is(.detail-page .course-status, .detail-page .tab-body, .workspace > .rail,
       .workspace .notes, .workspace > .side, .review-card,
@@ -1094,11 +1117,20 @@
       border-radius: 17px;
     }
     & :is(.detail-page .tab-nav, .workspace .tabbar .v-tabs, .quick-anchors) {
-      padding: 5px; gap: 4px;
+      padding: 4px; gap: 0;
       background: #161f2be6; border: 1px solid var(--study-line); border-radius: 14px;
+      --motion-seg-thumb-bg: var(--study-accent);
+      --motion-seg-active-fg: #f8fbff;
+      --motion-seg-radius: 10px;
     }
     & :is(.tab-nav, .tabbar, .quick-anchors) :is([aria-selected="true"], [aria-current="page"]) {
-      background: var(--study-accent); color: #f8fbff; border-radius: 10px;
+      color: #f8fbff; border-radius: 10px;
+    }
+    & :is(.tab-nav, .tabbar) :is([aria-selected="true"], [aria-current="page"]) {
+      background: transparent; box-shadow: none;
+    }
+    & .quick-anchors :is([aria-selected="true"], [aria-current="page"]) {
+      background: var(--study-accent);
     }
     & .workspace .ws-head {
       padding: 14px 18px; margin-bottom: 14px; border-radius: 16px;
@@ -1119,7 +1151,13 @@
     &[data-study-page="lesson"] .btn-primary:hover:not(:disabled) {
       background: #9f7644; color: #ffffff;
     }
-    &[data-study-page="space-detail"] .detail-page .tab-nav [aria-selected="true"],
+    &[data-study-page="space-detail"] .detail-page .tab-nav {
+      --motion-seg-thumb-bg: #6b4e2b;
+      --motion-seg-active-fg: #fff9f0;
+    }
+    &[data-study-page="space-detail"] .detail-page .tab-nav [aria-selected="true"] {
+      background: transparent; color: var(--motion-seg-active-fg, #fff9f0);
+    }
     &[data-study-page="lesson"] .workspace .tabbar .v-tabs [aria-selected="true"] {
       background: #6b4e2b; color: #fff9f0;
     }

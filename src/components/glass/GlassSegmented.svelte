@@ -95,9 +95,9 @@
     border-radius: 999px;
     --lg-tint: color-mix(in srgb, #ffffff 16%, transparent);
     transition:
-      transform 0.5s cubic-bezier(0.2, 1.3, 0.35, 1),
-      width 0.5s cubic-bezier(0.2, 1.3, 0.35, 1),
-      scale 0.26s ease;
+      transform var(--lo-dur-spring-smooth, 320ms) var(--lo-spring-smooth, cubic-bezier(0.2, 1.3, 0.35, 1)),
+      width var(--lo-dur-spring-smooth, 320ms) var(--lo-spring-smooth, cubic-bezier(0.2, 1.3, 0.35, 1)),
+      scale var(--lo-dur-spring-snappy, 180ms) ease;
     z-index: 0;
   }
   .lens.moving { scale: 1.08 0.9; }

@@ -81,8 +81,8 @@
     --lg-tint: color-mix(in srgb, #ffffff 30%, transparent);
     translate: 0 0;
     transition:
-      translate 0.5s cubic-bezier(0.2, 1.35, 0.35, 1),
-      transform 0.55s cubic-bezier(0.18, 1.35, 0.35, 1);
+      translate var(--lo-dur-spring-smooth, 320ms) var(--lo-spring-bouncy, cubic-bezier(0.2, 1.35, 0.35, 1)),
+      transform var(--lo-dur-spring-bouncy, 400ms) var(--lo-spring-bouncy, cubic-bezier(0.18, 1.35, 0.35, 1));
   }
   .size-md .thumb { top: -3px; left: -2px; width: 40px; height: 36px; }
   .size-sm .thumb { top: -2px; left: -2px; width: 30px; height: 26px; }

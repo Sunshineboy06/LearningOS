@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import Icon from '../components/Icon.svelte';
+  import SegmentedTabs from '../components/motion/SegmentedTabs.svelte';
   import Guide from '../components/Guide.svelte';
   import { announceSubview } from '../components/tour/tour-events';
   import type { Feature } from '../components/tour/tours';
@@ -261,6 +262,11 @@
 
   let materialOpen = $state(false);
   let materialTab = $state<'articles' | 'paste' | 'generate'>('articles');
+  const materialTabItems = [
+    { key: 'articles', label: '英语阅读文章' },
+    { key: 'paste', label: '粘贴文本' },
+    { key: 'generate', label: '让 Coach 生成' }
+  ];
   let pickerLoading = $state(false);
   let pickerError = $state('');
   let pickerArticles = $state<ArticleSummary[]>([]);
@@ -2472,42 +2478,28 @@
     busy={pickerBusyId !== null || pasteBusy || pasteOcrBusy || generateBusy}
     wide
   >
-    <div class="material-tabs chapter-nav" role="tablist" aria-label="素材来源" data-tour="english-material-tabs">
-      <button
-        type="button"
-        role="tab"
-        class="material-tab"
-        class:is-active={materialTab === 'articles'}
-        aria-selected={materialTab === 'articles'}
-        onclick={() => {
+    <SegmentedTabs
+      items={materialTabItems}
+      value={materialTab}
+      ariaLabel="素材来源"
+      role="tablist"
+      dataTour="english-material-tabs"
+      class="material-tabs"
+      itemClass="material-tab"
+      onSelect={(key) => {
+        if (key === 'articles') {
           materialTab = 'articles';
           pickerError = '';
           void loadPickerArticles();
-        }}
-      >英语阅读文章</button>
-      <button
-        type="button"
-        role="tab"
-        class="material-tab"
-        class:is-active={materialTab === 'paste'}
-        aria-selected={materialTab === 'paste'}
-        onclick={() => {
+        } else if (key === 'paste') {
           materialTab = 'paste';
           pasteError = '';
-        }}
-      >粘贴文本</button>
-      <button
-        type="button"
-        role="tab"
-        class="material-tab"
-        class:is-active={materialTab === 'generate'}
-        aria-selected={materialTab === 'generate'}
-        onclick={() => {
+        } else {
           materialTab = 'generate';
           generateError = '';
-        }}
-      >让 Coach 生成</button>
-    </div>
+        }
+      }}
+    />
 
     {#if materialTab === 'articles'}
       {#if view === 'workspace' && detail && sessionMaterials.length > 1}
@@ -3338,8 +3330,7 @@
 
   .mode-pill:focus-visible,
   .clarify-chip:focus-visible,
-  .filter-chip:focus-visible,
-  .material-tab:focus-visible {
+  .filter-chip:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }

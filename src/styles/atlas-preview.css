@@ -481,8 +481,16 @@
       & .space-scene { background-position: center 26%; height: 304px; }
       & .reading-home { padding-top: 48px; gap: 20px; }
       & .rh-head { align-items: center; }
-      & .rh-tabs { background: #fffefaf5; margin-bottom: 0; padding: 4px; }
-      & .rh-tabs .rh-tab[aria-selected="true"], & .discover-pane .preset-chip.is-active {
+      & .rh-tabs {
+        background: #fffefaf5; margin-bottom: 0; padding: 4px;
+        --motion-seg-thumb-bg: #20564e;
+        --motion-seg-active-fg: #ffffff;
+        --motion-seg-radius: 10px;
+      }
+      & .rh-tabs .rh-tab[aria-selected="true"] {
+        background: transparent; color: var(--motion-seg-active-fg, white);
+      }
+      & .discover-pane .preset-chip.is-active {
         background: #20564e; color: white;
       }
       & .rh-panel { padding-top: 16px; }
@@ -612,6 +620,10 @@
         border: 1px solid #1a477b14;
         box-shadow: var(--paper-shadow);
         gap: 4px;
+        --motion-seg-thumb-bg: #17457a;
+        --motion-seg-active-fg: #ffffff;
+        --motion-seg-thumb-shadow: 0 2px 6px #17457a2e;
+        --motion-seg-radius: 10px;
       }
       & .page-band.is-english .v-tab {
         border-radius: 10px;
@@ -619,9 +631,9 @@
         color: #2f4b6e;
       }
       & .page-band.is-english .v-tab[aria-current="page"] {
-        background: #17457a;
-        color: white;
-        box-shadow: 0 2px 6px #17457a2e;
+        background: transparent;
+        color: var(--motion-seg-active-fg, white);
+        box-shadow: none;
       }
       & .english-home { padding-top: 16px; }
       & .coach-home { width: 100%; gap: 16px; }
@@ -684,33 +696,36 @@
         background: #0f2b5266;
         border-radius: 10px;
       }
-      & :is(.vocab, .words-page) > .chapter-nav[data-tour="vocab-tabs"] {
-        display: inline-flex;
-        gap: 4px;
+      & :is(.vocab, .words-page) .chapter-nav[data-tour="vocab-tabs"] {
+        display: grid;
+        gap: 0;
         padding: 4px;
         margin-bottom: 20px;
         background: #fffffff2;
         border: 1px solid #1a477b12;
         border-radius: 14px;
         box-shadow: var(--paper-shadow);
+        --motion-seg-thumb-bg: #17457a;
+        --motion-seg-active-fg: #ffffff;
+        --motion-seg-radius: 10px;
       }
-      & :is(.vocab, .words-page) > .chapter-nav .word-section {
+      & :is(.vocab, .words-page) .chapter-nav .word-section {
         padding: 7px 16px;
         border-radius: 10px;
         font-size: 14px;
         font-weight: 600;
         color: #3d5674;
         border-bottom: 0;
-        transition: background-color 140ms ease, color 140ms ease;
+        transition: color 140ms ease;
       }
-      & :is(.vocab, .words-page) > .chapter-nav .word-section::after { display: none; }
-      & :is(.vocab, .words-page) > .chapter-nav .word-section:hover {
-        background: #edf4fc;
+      & :is(.vocab, .words-page) .chapter-nav .word-section::after { display: none; }
+      & :is(.vocab, .words-page) .chapter-nav .word-section:hover {
+        background: transparent;
         color: #133863;
       }
-      & :is(.vocab, .words-page) > .chapter-nav .word-section[aria-current="page"] {
-        background: #17457a;
-        color: white;
+      & :is(.vocab, .words-page) .chapter-nav .word-section[aria-current="page"] {
+        background: transparent;
+        color: var(--motion-seg-active-fg, white);
       }
       & .vocab .study-mode-switch {
         padding: 12px 18px;
@@ -855,6 +870,10 @@
         border-radius: 14px;
         box-shadow: var(--paper-shadow);
         gap: 4px;
+        --motion-seg-thumb-bg: #464372;
+        --motion-seg-active-fg: #ffffff;
+        --motion-seg-thumb-shadow: 0 2px 6px #2d295738;
+        --motion-seg-radius: 10px;
       }
       & .page-band .v-tab {
         border-radius: 10px;
@@ -862,9 +881,9 @@
         color: #3d3b62;
       }
       & .page-band .v-tab[aria-current="page"] {
-        background: #464372;
-        color: white;
-        box-shadow: 0 2px 6px #2d295738;
+        background: transparent;
+        color: var(--motion-seg-active-fg, white);
+        box-shadow: none;
       }
       & .footprints { padding-top: 18px; }
       & .footprints-head {
@@ -1509,8 +1528,16 @@
       --shade: #081e1deb;
       & .space-scene { background-position: center 26%; height: 304px; opacity: 0.68; }
       & .reading-home { padding-top: 48px; gap: 20px; }
-      & .rh-tabs { background: #152120f2; border: 1px solid #ffffff14; margin-bottom: 0; padding: 4px; }
-      & .rh-tabs .rh-tab[aria-selected="true"], & .discover-pane .preset-chip.is-active {
+      & .rh-tabs {
+        background: #152120f2; border: 1px solid #ffffff14; margin-bottom: 0; padding: 4px;
+        --motion-seg-thumb-bg: #2b756a;
+        --motion-seg-active-fg: #f6fffd;
+        --motion-seg-radius: 10px;
+      }
+      & .rh-tabs .rh-tab[aria-selected="true"] {
+        background: transparent; color: var(--motion-seg-active-fg, #f6fffd);
+      }
+      & .discover-pane .preset-chip.is-active {
         background: #2b756a; color: #f6fffd;
       }
       & .btn-primary:not(:disabled) {
@@ -1582,9 +1609,12 @@
       & .page-band.is-english .tabs-primary {
         background: #162230f2; padding: 4px; border-radius: 14px;
         border: 1px solid #7dd3fc20; box-shadow: var(--paper-shadow); gap: 4px;
+        --motion-seg-thumb-bg: #2b6cb0;
+        --motion-seg-active-fg: #f8fbff;
+        --motion-seg-radius: 10px;
       }
       & .page-band.is-english .v-tab { border-radius: 10px; padding: 6px 14px; color: #b5cbe0; }
-      & .page-band.is-english .v-tab[aria-current="page"] { background: #2b6cb0; color: #f8fbff; }
+      & .page-band.is-english .v-tab[aria-current="page"] { background: transparent; color: var(--motion-seg-active-fg, #f8fbff); }
       & .english-home, & .vocab, & .words-page { padding-top: 16px; width: 100%; }
       & .coach-home { width: 100%; gap: 16px; }
       & :is(.vocab, .words-page) > .page-head {
@@ -1622,16 +1652,19 @@
       & .mode-card:hover:not(:disabled), & .vocab .goal-card:hover:not(:disabled) {
         background: #22344a; border-color: #7dd3fc40;
       }
-      & :is(.vocab, .words-page) > .chapter-nav[data-tour="vocab-tabs"] {
-        display: inline-flex; gap: 4px; padding: 4px; margin-bottom: 20px;
+      & :is(.vocab, .words-page) .chapter-nav[data-tour="vocab-tabs"] {
+        display: grid; gap: 0; padding: 4px; margin-bottom: 20px;
         background: #162230f2; border: 1px solid #ffffff12; border-radius: 14px;
+        --motion-seg-thumb-bg: #2b6cb0;
+        --motion-seg-active-fg: #f8fbff;
+        --motion-seg-radius: 10px;
       }
-      & :is(.vocab, .words-page) > .chapter-nav .word-section {
+      & :is(.vocab, .words-page) .chapter-nav .word-section {
         padding: 7px 16px; border-radius: 10px; color: #a9bfd6; border-bottom: 0;
       }
-      & :is(.vocab, .words-page) > .chapter-nav .word-section::after { display: none; }
-      & :is(.vocab, .words-page) > .chapter-nav .word-section[aria-current="page"] {
-        background: #2b6cb0; color: #f8fbff;
+      & :is(.vocab, .words-page) .chapter-nav .word-section::after { display: none; }
+      & :is(.vocab, .words-page) .chapter-nav .word-section[aria-current="page"] {
+        background: transparent; color: var(--motion-seg-active-fg, #f8fbff);
       }
       & .vocab .books-note, & .words-page .words-note {
         padding: 11px 16px; background: #162536cc; border: 1px solid #7dd3fc1c;
@@ -1675,9 +1708,12 @@
       & .page-band .tabs-primary {
         background: #1b1a2ef2; padding: 4px; border-radius: 14px;
         border: 1px solid #b4a9f820; box-shadow: var(--paper-shadow); gap: 4px;
+        --motion-seg-thumb-bg: #5a5296;
+        --motion-seg-active-fg: #ffffff;
+        --motion-seg-radius: 10px;
       }
       & .page-band .v-tab { border-radius: 10px; padding: 6px 14px; color: #c4c0e4; }
-      & .page-band .v-tab[aria-current="page"] { background: #5a5296; color: #fff; }
+      & .page-band .v-tab[aria-current="page"] { background: transparent; color: var(--motion-seg-active-fg, #fff); }
       & .footprints { padding-top: 18px; }
       & .footprints-head { min-height: 92px; margin-bottom: 18px; gap: 16px; }
       & .footprints-head .chapter-nav {

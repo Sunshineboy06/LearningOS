@@ -50,7 +50,7 @@ export const TOURS = {
       },
       {
         title: '六个空间：各安其位的学习路径',
-        body: '课程承载课堂、资料、知识图谱与练习；阅读是独立书架、今日推送与学习浏览器；英语整合 Coach 陪练与词汇词书；备考串联范围与冲刺阶段；足迹沉淀提问、知识库与成长记忆。',
+        body: '课程承载课堂、资料、知识与练习；阅读有书架、今日推送、发现与学习浏览器；英语整合 Coach 陪练、听说读写与词汇词书；备考串联范围、考点梳理与冲刺阶段；足迹沉淀提问、知识库、盲区成长与学习记忆。',
         selector: '[data-tour="global-nav"]',
         selectors: ['.side-nav'],
         placement: 'right'
@@ -72,20 +72,20 @@ export const TOURS = {
       {
         title: '检索：跨资料、错题和问答一起找',
         body: '全局检索支持关键词、语义和混合模式，还能按课程与数据类型过滤。它检索的是本机里的资料、摘录、知识卡点、错题、生词和伴学记录。',
-        selector: '[data-tour="global-search"]',
-        selectors: ['.side-nav a[href="#/search"]', '[data-tour="bottom-more"]'],
+        selector: '.side-nav a[href="#/search"]',
+        selectors: ['[data-tour="bottom-more"]'],
         placement: 'right'
       },
       {
-        title: '消息与设置：提醒、主题、AI、备份都在这里',
-        body: '消息提醒会汇总复习到期、任务截止、考试倒计时和预算预警；设置里可以配置 AI 服务商与本地功能包、切换明暗主题与称呼、管理数据备份和回收站。',
+        title: '消息与设置：提醒、任务、主题、AI、备份都在这里',
+        body: '消息提醒会汇总复习到期、任务截止、考试倒计时和预算预警，并可在「任务」分区查看 Ice 后台计划与可续做任务；设置里可以配置 AI 服务商与本地功能包、切换明暗主题与称呼、管理数据备份、局域网伴侣和回收站。',
         selector: '[data-tour="global-utilities"]',
         selectors: ['.utilities', '.tool-pill'],
         placement: 'right'
       },
       {
         title: '阅读工作台：文章、浏览器、问答同屏',
-        body: '打开任意文章后，工具栏可切换单栏 / 双栏 / 三栏，自由拖拽调宽、左右交换；学习浏览器支持地址栏与常用站点，并能提取视频字幕或导入网页。想重看某页导览时，点页头的「怎么用」即可。',
+        body: '打开任意文章后，工具栏可切换单栏 / 双栏 / 三栏，自由拖拽调宽、左右交换；学习浏览器支持地址栏与常用站点，并能提取视频字幕或导入网页；右下角「用这篇练」可把文章送进英语翻译、精听、跟读或写作。想重看某页导览时，点页头的「怎么用」即可。',
         selector: '[data-tour="global-nav"]',
         selectors: ['.side-nav a[href="#/reading"]'],
         placement: 'right',
@@ -107,7 +107,7 @@ export const TOURS = {
       },
       {
         title: '学习浏览器与添加资料',
-        body: '点「学习浏览器」可输入网址或从 B 站、MOOC、找书快捷进入；「添加资料」可粘贴正文、上传文件或导入网页。入口都在右上角，随手可用。',
+        body: '点「学习浏览器」可输入网址或从 B 站、MOOC、找书快捷进入；「添加资料」可粘贴正文、上传文件或导入网页；「英语资料」则一键进入英语资料文件夹。入口都在右上角，随手可用。',
         selector: '[data-tour="reading-browser"]',
         selectors: ['.rh-browser-btn'],
         placement: 'bottom'
@@ -135,7 +135,7 @@ export const TOURS = {
       },
       {
         title: '发现与导入：让材料自然进来',
-        body: '发现页只放适合精读的英文来源；右上角「添加资料」打开导入页，可粘贴正文、链接或点「导入文件」。所有内容先进入本机，之后可随时在阅读器里做译文、双语和问答。',
+        body: '发现页收录适合精读的英文与学术来源，每个源站可一键「加入今日推送」或「内置浏览」；右上角「添加资料」打开导入页，可粘贴正文、链接或点「导入文件」。所有内容先进入本机，之后可随时在阅读器里做译文、双语和问答。',
         selector: '[data-tour="reading-import"]',
         selectors: ['.rh-import-btn'],
         placement: 'bottom'
@@ -231,7 +231,7 @@ export const TOURS = {
       },
       {
         title: '学习工具：视图、字号、双语、学习状态',
-        body: '「学习工具」集中切换对齐视图 / PDF / 文本 / 原排版，调整字号、行距与字体，打开实时双语栏和对齐译文，还能标记「已学习」、重新学习或导出译文文件。',
+        body: '「学习工具」集中切换对齐视图 / PDF / 文本 / 原排版，调整字号、行距与字体（纸张底色在设置 › 阅读与语音 › 阅读偏好里设置），打开实时双语栏和对齐译文，还能标记「已学习」、重新学习或导出译文文件。',
         selector: '[data-tour="reader-tools"]',
         selectors: ['.floating-tools-trigger'],
         placement: 'bottom'
@@ -241,6 +241,13 @@ export const TOURS = {
         body: '点右下角「专注」进入沉浸模式，其他段落会调淡，当前段落保持清晰；可切换调淡强度，按 J / K 换段，按 Esc 或移动鼠标到左上角退出。',
         selector: '[data-tour="reader-focus"]',
         selectors: ['.reader-dock .dock-btn[aria-label^="专注模式"]'],
+        placement: 'top'
+      },
+      {
+        title: '用这篇练：把文章变成练习素材',
+        body: '阅读器右下角「用这篇练」可把当前英文文章送进英语 Coach，按翻译、精听、跟读或写作练习；课程模式下不显示这个入口。',
+        selector: '[data-tour="reader-practice"]',
+        selectors: ['.reader-dock .dock-btn[aria-label="用这篇练"]', '[data-tour="reader-focus"]'],
         placement: 'top'
       },
       {
@@ -379,6 +386,13 @@ export const TOURS = {
         placement: 'left'
       },
       {
+        title: '当前题目与错因画像',
+        body: '工作区顶部是这次要写的题目，可「换一题」、按读过的文章出题，配了 AI 还能让 AI 出题；每次批改后，常见错误会汇总成错因画像，下一次出题会参考这些薄弱点。',
+        selector: '[data-tour="english-draft-prompt"]',
+        selectors: ['[data-tour="english-draft-profile"]', '.draft-workbench'],
+        placement: 'left'
+      },
+      {
         title: '写作文并保存草稿',
         body: '在草稿框里按题目要求写英文作文，留意词数；草稿自动保存，可以切到翻译或精听后回来继续。',
         selector: '[data-tour="english-draft-textarea"]',
@@ -403,6 +417,13 @@ export const TOURS = {
         body: '进入翻译模式后，右侧显示翻译草稿工作区；可以在顶部切换目标水平，或让 Coach 换一段中文题目。',
         selector: '[data-tour="english-translate"]',
         selectors: ['.draft-workbench', '.work-panel', '.coach-home'],
+        placement: 'left'
+      },
+      {
+        title: '当前翻译题与错因画像',
+        body: '工作区顶部是这次要翻译的中文题目，可「换一题」、按读过的文章出题或让 AI 出题；批改后的常见错误会汇总成错因画像，之后出题会参考这些错因。',
+        selector: '[data-tour="english-draft-prompt"]',
+        selectors: ['[data-tour="english-draft-profile"]', '.draft-workbench'],
         placement: 'left'
       },
       {
@@ -509,44 +530,51 @@ export const TOURS = {
     steps: [
       {
         title: '英语练 · Coach 首页',
-        body: '英语空间把四六级和长期听说读写放在一起。你可以直接对 Coach 说想练什么，或从下面选一种工具；Coach 会结合真实练习记录推荐下一步。',
+        body: '英语空间把四六级和长期听说读写放在一起。你可以直接对 Coach 说想练什么，或从专项练习里选一种工具；Coach 会结合真实练习记录推荐下一步。',
+        selector: '[data-tour="english-home"]',
         selectors: ['.coach-home', '.home-head', '.coach-panel'],
         placement: 'bottom'
       },
       {
         title: '一句话开始，或粘贴素材',
-        body: '输入框支持直接描述目标，输入 @ 可选一篇英语阅读文章；下方还能粘贴文本、上传图片识字或从英语阅读文章选文。',
+        body: '输入框支持直接描述目标，输入 @ 可选一篇英语阅读文章；下方快捷按钮可粘贴文本、上传图片识字或从英语阅读文章选文，也可以直接说一个主题让 Coach 生成材料。',
+        selector: '[data-tour="english-home-composer"]',
         selectors: ['.home-composer', '.coach-composer-wrap'],
         placement: 'bottom'
       },
       {
         title: '示例起手式',
         body: '不知道怎么说时点一个示例，例如「把这篇文章最后两段做成听力」「批改我的作文」；Coach 会自动切换到对应模式。',
+        selector: '[data-tour="english-home-examples"]',
         selectors: ['.home-examples', '.coach-home'],
         placement: 'bottom'
       },
       {
-        title: '工具模式与真实记录推荐',
-        body: '写作、翻译、精听、精读、口语跟读、表达库和背单词都在一个工作区里；有练习记录后，首页会基于真实作答给出建议，也可展开「查看依据」。',
+        title: '专项练习与真实记录推荐',
+        body: '写作、翻译、精听、口语跟读和表达库都收在专项练习入口里；有练习记录后，首页会基于真实作答给出建议并支持继续上次练习，也可展开「查看依据」。',
+        selector: '[data-tour="english-home-modes"]',
         selectors: ['.mode-grid', '.profile-card', '.coach-home'],
         placement: 'top'
       },
       {
         title: '工作区：素材、模式与练习',
         body: '进入练习后，左侧是 Coach 对话与当前素材，右侧是练习工作区；顶部模式胶囊随时切换，也可以直接说「换听力」或「回到刚才的翻译」。',
+        selector: '[data-tour="english-work"]',
         selectors: ['.work-panel', '.coach-panel', '.coach-home'],
         placement: 'left'
       },
       {
         title: '换素材、待确认与偏好',
-        body: '「换素材」切换文章或粘贴文本；涉及保存表达、替换草稿等操作会先请你确认；「偏好」控制是否参考历史、是否写入成长记录和口语引导。',
-        selectors: ['.material-bar', '.coach-nav-buttons', '.home-composer'],
+        body: '「换素材」切换文章或粘贴文本；涉及保存表达、替换草稿等操作会先请你确认；「更多 › 偏好」控制是否参考历史、是否写入成长记录和口语引导。',
+        selector: '[data-tour="english-material"]',
+        selectors: ['[data-tour="english-nav"]', '[data-tour="english-composer"]'],
         placement: 'bottom'
       },
       {
         title: '历史、词本与听读工具',
-        body: '顶部的「历史」保留每次练习；点「词」可切换今日背词、生词本和我的词书。练习工作区里的跟读录音、草稿、精听和表达库都会自动保存。',
-        selectors: ['.coach-nav-buttons', '.home-top-actions', '.reading-tabs'],
+        body: '顶部的「历史」保留每次练习（在「更多」菜单或首页右上角）；点顶部「词」可切换今日背词、生词本和我的词书。练习工作区里的跟读录音、草稿、精听和表达库都会自动保存。',
+        selector: '[data-tour="english-nav"]',
+        selectors: ['.coach-nav-buttons', '.home-top-actions', '.page-band'],
         placement: 'bottom'
       }
     ]
@@ -593,16 +621,16 @@ export const TOURS = {
     steps: [
       {
         title: '课程头部与数据',
-        body: '这里显示课程门类、目标分和描述；展开「课程数据与工具」能看到资料、薄弱点、待办、闪卡和错题统计，也可校准掌握度。',
+        body: '这里显示课程门类、目标分和描述；展开「课程数据与工具」能看到资料、薄弱点、待办、到期闪卡和未掌握错题统计，也可校准掌握度。',
         selector: '[data-tour="space-detail-head"]',
         selectors: ['.space-header'],
         placement: 'bottom'
       },
       {
-        title: '学习规划',
-        body: '课程的时间线、目标与本周任务在这里安排；首页「接着来」会同步显示本周任务。',
+        title: '课程概览与学习规划',
+        body: '「课程概览」汇总掌握度、目标考试与本周任务，点「本周任务」进入学习规划；规划好的本周任务也会同步到首页「接着来」。',
         selector: '[data-tour="space-detail-stats"]',
-        selectors: ['.space-header .summary'],
+        selectors: ['.space-header .summary', '.course-overview > summary'],
         placement: 'bottom'
       },
       {
@@ -641,10 +669,17 @@ export const TOURS = {
         placement: 'right'
       },
       {
-        title: '四个内容分区',
-        body: '「课中」记录课上的追问与标记；「课后素材」收集板书照片、录音、转写文本和课件；「板书对照」校对公式；「课堂笔记」汇总本讲内容。',
+        title: '五个内容分区',
+        body: '「课中」记录课上的追问与标记；「课后素材」收集板书照片、录音、转写文本和课件；「板书对照」校对公式；「课堂笔记」汇总本讲内容；「网页资料」内置学习浏览器方便边听课边查资料。',
         selector: '[data-tour="lesson-tabs"]',
         selectors: ['.tabbar .v-tabs'],
+        placement: 'bottom'
+      },
+      {
+        title: '课后整理进度与下一步',
+        body: '打开课中、课后素材、板书对照或课堂笔记时，顶部会出现整理进度条，标出每一步是否完成；点「下一步」可直接跳到下一环节。',
+        selector: '[data-tour="lesson-flow"]',
+        selectors: ['.flow-strip', '[data-tour="lesson-tabs"]'],
         placement: 'bottom'
       },
       {
@@ -684,7 +719,7 @@ export const TOURS = {
     steps: [
       {
         title: '今日背词、生词本、我的词书',
-        body: '在今日背词学新词或复习到期单词，生词本保留原句，我的词书管理学习计划。顶部标题旁的「怎么用」可以随时重看这份导览。',
+        body: '顶部可在今日背词、生词本和我的词书之间切换；今日背词里还能在「学新词」与「今日复习」之间快速切换，生词本保留原句，我的词书管理学习计划。标题旁的「怎么用」可以随时重看这份导览。',
         selector: '[data-tour="vocab-tabs"]',
         selectors: ['.v-tabs'],
         placement: 'bottom'
@@ -708,6 +743,20 @@ export const TOURS = {
         body: '看到释义后按实际回忆程度评分（忘记 / 模糊 / 记得 / 熟悉），系统会把单词安排到之后的复习队列里。',
         selector: '[data-tour="vocab-ratings"]',
         selectors: ['.ratings', '.study-card', '[data-tour="vocab-tabs"]'],
+        placement: 'top'
+      },
+      {
+        title: '随机与选词：按自己的节奏背',
+        body: '词书下方可以设置每日新词数量；「随机」会打乱剩余单词顺序，「选词」打开当前词书的检索面板，挑一组新词或复习词单独背，适合考前或针对薄弱主题集中过词。',
+        selector: '.study-tools',
+        selectors: ['.study-tools', '[data-tour="vocab-daily"]', '.study-toolbar'],
+        placement: 'bottom'
+      },
+      {
+        title: '本轮难词与回背',
+        body: '评分「忘记 / 模糊」的词会进入「本轮难词」，可以点开看释义，结束后一键「回背」这些词，不用整本重来。',
+        selector: '[data-recall-list="true"]',
+        selectors: ['[data-tour="vocab-learn"]', '[data-tour="vocab-card"]'],
         placement: 'top'
       },
       {
@@ -838,7 +887,7 @@ export const TOURS = {
     steps: [
       {
         title: '问题、知识库与成长',
-        body: '足迹保存你问过的每一个问题、沉淀下来的知识库，以及根据真实记录生成的成长洞察。',
+        body: '足迹保存你问过的每一个问题、沉淀下来的知识库，以及根据真实记录生成的盲区与成长、学习记忆、时间线和学习数据。',
         selector: '[data-tour="footprints-head"]',
         selectors: ['.v-head', '.reading-tabs'],
         placement: 'bottom'
@@ -858,8 +907,8 @@ export const TOURS = {
         placement: 'bottom'
       },
       {
-        title: '成长：盲区、记忆与时间线',
-        body: '成长页用真实记录展示盲区洞察、学习记忆、时间线和学习数据；数据不足时会保持安静，不凭空下结论。',
+        title: '成长：盲区、记忆、时间线与学习数据',
+        body: '成长页用真实记录展示盲区洞察与学习记忆，并在「时间线 / 学习数据」里回看每一次阅读、复习、测验与投入；数据不足时会保持安静，不凭空下结论。',
         selector: '[data-tour="footprints-growth"]',
         selectors: ['.growth', '.reading-tabs', '.v-page'],
         placement: 'bottom'
@@ -997,8 +1046,15 @@ export const TOURS = {
         placement: 'bottom'
       },
       {
+        title: '提醒与任务两个分区',
+        body: '在顶部切换「提醒」与「任务」：「提醒」汇总本地自动监测的到期与预警；「任务」集中查看 Ice 后台单次 / 周期计划，以及可继续的课程、备考、英语练习与中断任务。',
+        selector: '[data-tour="notif-sections"]',
+        selectors: ['.section-switch', '[data-tour="notif-filters"]'],
+        placement: 'bottom'
+      },
+      {
         title: '状态与类型筛选',
-        body: '按全部 / 未读切换，再按提醒类型过滤；未读数量会同步显示在导航铃铛上。',
+        body: '在提醒分区按全部 / 未读切换，再按提醒类型过滤；未读数量会同步显示在导航铃铛上。',
         selector: '[data-tour="notif-filters"]',
         selectors: ['.toolbar'],
         placement: 'bottom'
@@ -1102,7 +1158,7 @@ export const TOURS = {
     steps: [
       {
         title: '书架工具栏：搜索、文件夹与整理',
-        body: '新建时选择课程、英语或个人专题。课程文件夹与课程一一对应，英语专题也会出现在英语阅读中。打开个人专题后可转为课程，遇到同名课程需确认并入。',
+        body: '新建文件夹时选择「课程学习资料（同步建课）」「英语学习资料」或「自由阅读 / 个人专题」：课程文件夹与课程一一对应，空课程也会显示在书架；个人专题可转为课程，遇到同名课程会先确认并入，删除文件夹时资料回到未分类或英语资料。',
         selector: '[data-tour="reading-shelf-toolbar"]',
         selectors: ['.shelf-toolbar', '[data-tour="reading-shelf"]'],
         placement: 'bottom'
@@ -1158,7 +1214,7 @@ export const TOURS = {
     steps: [
       {
         title: '发现好文章',
-        body: '发现页收集适合精读的英文与学术来源，显示站点访问条件、难度和是否支持一键导入，避免点开才发现读不了。',
+        body: '发现页收录今日推送各备考方向的源站与精选外刊，显示站点访问条件、难度和是否支持每日推送，避免点开才发现读不了。',
         selector: '[data-tour="discover-head"]',
         selectors: ['.discover-head', '[data-tour="reading-discover"]'],
         placement: 'bottom'
@@ -1172,7 +1228,7 @@ export const TOURS = {
       },
       {
         title: '分类导航与站点卡片',
-        body: '左侧分类切换不同主题，右侧点站点会在浏览器打开；想保存到阅读空间，复制链接到「导入 › 网页导入」，或使用小书签。',
+        body: '左侧分类切换不同主题；右侧站点卡片可一键「加入今日推送」或「内置浏览」，网站名单与今日推送源站保持同步。想保存单篇文章到书架，可在阅读空间「添加资料」里粘贴正文或导入网页。',
         selector: '[data-tour="discover-cats"]',
         selectors: ['.cat-nav', '.site-list', '[data-tour="reading-discover"]'],
         placement: 'right'
@@ -1200,7 +1256,7 @@ export const TOURS = {
       },
       {
         title: '网页链接与书签导入',
-        body: '展开「网页导入」可粘贴网页或文件链接由本机读取；浏览器版还能安装小书签，在外部浏览器里一键把正文送进来。',
+        body: '展开「网页导入」可粘贴网页或文件链接，由本机读取后放进书架（支持网页正文、PDF、DOCX、PPTX、XLSX、CSV、TXT、Markdown）。旧版浏览器版仍可用小书签；遇到需要登录或付费的网页，复制正文粘贴即可。',
         selector: '[data-tour="reading-import-web"]',
         selectors: ['.web-import', '.import-sub', '.import-wrap'],
         placement: 'top'
@@ -1738,10 +1794,10 @@ export const TOURS = {
         placement: 'bottom'
       },
       {
-        title: '每日新词数量',
-        body: '「每日新词」控制每天安排的新词数量（1–200）；保存后会重新计算今天剩余的新词和待复习量。',
-        selector: '[data-tour="vocab-daily"]',
-        selectors: ['.daily-form', '.study-toolbar', '[data-tour="vocab-learn"]'],
+        title: '每日新词、随机与选词',
+        body: '「每日新词」控制每天安排的新词数量（1–200），保存后会重新计算今天剩余的新词和待复习量；旁边「随机」打乱剩余单词顺序，「选词」可从当前词书里挑一组词单独背。',
+        selector: '.study-tools',
+        selectors: ['.study-tools', '.study-toolbar', '[data-tour="vocab-daily"]'],
         placement: 'bottom'
       },
       {
@@ -1774,7 +1830,7 @@ export const TOURS = {
       },
       {
         title: '评分进入复习队列',
-        body: '看到释义后按回忆程度评分；新词会同步到所有词书和总词库，之后按 FSRS 间隔出现在「今日复习」。',
+        body: '看到释义后按回忆程度评分；新词会同步到所有词书和总词库，之后按 FSRS 间隔出现在「今日复习」。评分「忘记 / 模糊」的词会进入「本轮难词」，结束后可一键回背。',
         selector: '[data-tour="vocab-ratings"]',
         selectors: ['.ratings', '.vocab-immersive', '[data-tour="vocab-learn"]'],
         placement: 'top'
@@ -2166,23 +2222,23 @@ export const TOURS = {
     steps: [
       {
         title: '核心学情指标',
-        body: '学习数据汇总阅读量、学习时长、复习量、正确率和课程掌握度等指标；可在近 7 / 30 / 90 天之间切换。',
+        body: '学习数据汇总活跃课程、平均掌握度、练习正确率、错题分布与连续学习等核心指标；可在近 7 / 30 / 90 天之间切换。',
         selector: '[data-tour="stats-kpi"]',
         selectors: ['.analytics-page .kpi-grid', '.kpi-grid'],
         placement: 'bottom'
       },
       {
-        title: '趋势、课程与错题分布',
-        body: '趋势图显示每天的学习与正确率变化；下方按课程列出掌握度和薄弱点，也能查看错题状态分布。',
-        selector: '[data-tour="stats-trend"]',
+        title: '课程掌握度与「更多数据」',
+        body: '上方按课程列出掌握度和薄弱点；每日学习趋势与学习周报安静收在「更多数据」折叠区里，点开即可查看。',
+        selector: '[data-tour="stats-more"]',
         selectors: ['.analytics-page .section-card', '.section-card'],
         placement: 'top'
       },
       {
         title: '一键生成学习周报',
-        body: '周报会总结这段时间的投入、产出和下一步建议，可选择是否使用 AI 和指定课程；生成后可以复制或保存。',
-        selector: '[data-tour="stats-report"]',
-        selectors: ['.analytics-page .report-card', '.report-card', '.analytics-page'],
+        body: '展开「更多数据」后，周报会总结这段时间的投入、产出和下一步建议，可选择本地规则或 AI 深度总结并指定课程；生成后可以复制或保存。',
+        selector: '.analytics-page .report-card',
+        selectors: ['[data-tour="stats-more"]', '.analytics-page'],
         placement: 'top'
       }
     ]
@@ -2193,8 +2249,15 @@ export const TOURS = {
     kicker: '设置 / 外观',
     steps: [
       {
-        title: '空间风格与明暗配色',
-        body: '可以在「画境书房」与「晴空极简」之间随时切换（会同步切换界面、启动动画与功能导览），也可以为外观配色选择跟随系统、明亮或深色主题。',
+        title: '学习空间风格：画境书房与晴空极简',
+        body: '在「学习空间风格」里可以在「画境书房」与「晴空极简」之间随时切换，界面、启动动画与功能导览会一并生效；切换只影响外观，不影响任何学习数据。',
+        selector: '[data-tour="settings-skin"]',
+        selectors: ['.skin-setting-grid', '[data-tour="settings-appearance"]'],
+        placement: 'bottom'
+      },
+      {
+        title: '外观配色、称呼与问候',
+        body: '为外观配色选择跟随系统、明亮或深色主题；上方还能设置怎么称呼你，以及是否用 AI 生成首页问候。',
         selector: '[data-tour="settings-theme"]',
         selectors: ['.settings-card .theme-grid', '[data-tour="settings-appearance"]'],
         placement: 'bottom'
@@ -2214,6 +2277,13 @@ export const TOURS = {
     kicker: '设置 / 阅读与语音',
     steps: [
       {
+        title: '阅读偏好：字号与纸张底色',
+        body: '在「阅读偏好」里从五档字号中选择正文大小，并切换晴空、羊皮纸或墨黑三种纸张底色；修改后下次进入阅读器生效，正文与课件都会沿用。',
+        selector: '[data-tour="settings-reading-prefs"]',
+        selectors: ['[data-tour="settings-reading"]', '.settings-card'],
+        placement: 'bottom'
+      },
+      {
         title: '语音朗读与语音输入',
         body: '这里选择朗读音色、语速和语音输入相关选项；音色和模型安装后可在本机离线使用，也可以试听后再决定。',
         selector: '[data-tour="settings-voice"]',
@@ -2221,15 +2291,15 @@ export const TOURS = {
         placement: 'bottom'
       },
       {
-        title: '伴学默认开关与桌宠大小',
-        body: '可以设置打开课堂、阅读和备考时是否自动展开伴学面板，以及桌面 Ice 桌宠的显示大小；面板仍可随时收起。',
+        title: '伴学与回忆',
+        body: '控制阅读、课堂和备考的伴学栏与适时提示是否默认开启；关闭后仍可随时手动展开伴学或发起「试着回忆 / 考考我」，你收起过的侧栏会继续保持收起。',
         selector: '[data-tour="settings-companion"]',
         selectors: ['[data-tour="settings-reading"]', '.settings-card'],
         placement: 'bottom'
       },
       {
-        title: '网页导入小书签',
-        body: '在外部浏览器里一键把网页正文导入阅读空间的小书签入口；把按钮拖到书签栏，或复制脚本手动添加。',
+        title: '网页导入与说明',
+        body: '桌面安装版在这里提供「去书架网页导入」入口：到书架粘贴网页或文件链接即可由本机读取；旧版浏览器版仍可用下面的小书签。',
         selector: '[data-tour="settings-bookmarklet"]',
         selectors: ['#bookmarklet-section', '[data-tour="settings-reading"]'],
         placement: 'bottom'
@@ -2242,15 +2312,15 @@ export const TOURS = {
     kicker: '设置 / 网页导入',
     steps: [
       {
-        title: '安装网页导入小书签',
-        body: '把「导入 Learning OS」按钮拖到浏览器书签栏，或复制脚本后新建书签；在外部浏览器读网页时点一下即可把正文送进阅读空间。',
+        title: '桌面端网页导入入口',
+        body: '桌面安装版点「去书架网页导入」，在书架粘贴网页或文件链接即可由本机读取后放进书架（支持网页正文、PDF、DOCX、PPTX、XLSX、CSV、TXT、Markdown）。遇到需要登录或付费的网页，复制正文粘贴到书架的文本导入框即可。',
         selector: '[data-tour="settings-bookmarklet"]',
         selectors: ['#bookmarklet-section', '[data-tour="settings-reading"]'],
         placement: 'bottom'
       },
       {
-        title: '书签没有反应时',
-        body: '部分网站会阻止脚本跨窗口发送，这时直接复制网页正文，到阅读空间「导入」里粘贴即可；桌面安装版也可直接粘贴网页链接由本机读取。',
+        title: '旧版小书签与书签没有反应时',
+        body: '旧版浏览器版仍可把「导入 Learning OS」拖到书签栏或复制脚本；部分网站会阻止脚本跨窗口发送，这时回到桌面版直接用网页链接导入，或复制正文到书架粘贴即可。',
         selector: '[data-tour="settings-bookmarklet"]',
         selectors: ['#bookmarklet-section', '[data-tour="settings-reading"]'],
         placement: 'top'
@@ -2263,8 +2333,8 @@ export const TOURS = {
     kicker: '设置 / AI',
     steps: [
       {
-        title: 'AI 服务商与模型配置',
-        body: '配置你自己的 AI 服务商、接口地址、密钥和默认模型；支持不同任务使用不同能力档位，不配置也能使用本地查词、朗读和离线功能。',
+        title: '用账号登录或自己填 API Key',
+        body: '可以直接「用账号登录」已支持的账号服务，登录后就能用，不用自己找密钥；也可以展开「自己填 API Key」配置服务商、接口地址、密钥和默认模型。不配置也能使用本地查词、朗读和离线功能。',
         selector: '[data-tour="settings-ai-setup"]',
         selectors: ['[data-tour="settings-ai"]', '.settings-card'],
         placement: 'bottom'
@@ -2277,24 +2347,24 @@ export const TOURS = {
         placement: 'bottom'
       },
       {
-        title: '模型档位与应用',
-        body: '模型档位决定对话、翻译、出题等任务分别使用哪个模型；也可以单独调整每个 AI 功能的首选服务商。',
+        title: '高级设置：模型档位与应用',
+        body: '展开下方「高级」后，模型档位决定对话、翻译、出题等任务分别使用哪个模型；也可以单独调整每个 AI 功能的首选服务商。',
         selector: '[data-tour="settings-model-tiers"]',
-        selectors: ['[data-tour="settings-ai"]', '.settings-card'],
+        selectors: ['[data-tour="settings-ai"] details.advanced > summary', '[data-tour="settings-local"]'],
         placement: 'bottom'
       },
       {
         title: '多服务商优先级与用量',
-        body: '添加多个服务商后可以设置调用优先级和回退策略，查看各模型的 Token / 费用统计；连不上时会按你的顺序尝试下一个。',
+        body: '在「高级」里添加多个服务商后可以设置调用优先级和回退策略，查看各模型的 Token / 费用统计；连不上时会按你的顺序尝试下一个。',
         selector: '[data-tour="settings-providers"]',
-        selectors: ['[data-tour="settings-ai"]', '.settings-card'],
+        selectors: ['[data-tour="settings-ai"] details.advanced > summary', '[data-tour="settings-local"]'],
         placement: 'bottom'
       },
       {
         title: '预算与预警',
-        body: '可以设置每月 Token 或费用预算以及预警阈值，达到阈值时在消息提醒里提示，避免无意中超支。',
+        body: '在「高级」里可以设置每月 Token 或费用预算以及预警阈值，达到阈值时在消息提醒里提示，避免无意中超支。',
         selector: '[data-tour="settings-budget"]',
-        selectors: ['[data-tour="settings-ai"]', '.settings-card'],
+        selectors: ['[data-tour="settings-ai"] details.advanced > summary', '[data-tour="settings-local"]'],
         placement: 'bottom'
       }
     ]
@@ -2306,14 +2376,14 @@ export const TOURS = {
     steps: [
       {
         title: '应用更新与离线词典',
-        body: '桌面端可以检查应用更新并查看更新记录；离线词典和部分离线资源也会在这里显示安装与缓存状态。',
+        body: '桌面端可以设置启动时自动检查更新、查看当前版本并手动「检查更新」；离线词典与首屏资源已内置，不需要另外下载。',
         selector: '[data-tour="settings-update"]',
         selectors: ['[data-tour="settings-backup"]', '.settings-card'],
         placement: 'bottom'
       },
       {
-        title: '账户与同步状态',
-        body: '这里显示当前账户与同步状态；不登录也可以完整使用本地功能，数据默认保存在这台电脑。',
+        title: '局域网伴侣与账户同步',
+        body: '数据分区顶部是「局域网伴侣（Android 平板 / 手机同步）」：开启后可与手机、平板通过 Wi-Fi、USB 或内置 P2P 同步轻量学习数据，大文件按需手动勾选；下方显示当前账户与同步状态。不登录也能完整使用本地功能，数据默认保存在这台电脑。',
         selector: '[data-tour="settings-account"]',
         selectors: ['[data-tour="settings-backup"]', '.settings-card'],
         placement: 'bottom'
@@ -2375,6 +2445,13 @@ export const TOURS = {
         placement: 'left'
       },
       {
+        title: '阅读与英语场景自动换装',
+        body: '进入课程、阅读或精读空间时，Ice 会临时换上阅读装；进入英语空间时换上英语伴练装并做专属动作。离开后自动恢复你自选的装扮，不会覆盖个人偏好。',
+        selector: '[data-tour="ice-stage"]',
+        selectors: ['[data-tour="ice-wardrobe"]', '.wardrobe-section'],
+        placement: 'right'
+      },
+      {
         title: '无级调节桌面显示大小',
         body: '桌面端可拖动滑块或按住 Ctrl + 滚轮线性缩放桌宠大小，随时点「重置」回到 100% 默认比例。',
         selector: '[data-tour="ice-scale"]',
@@ -2390,7 +2467,7 @@ export const TOURS = {
     steps: [
       {
         title: '版本、许可与项目说明',
-        body: '「关于」显示当前版本、构建信息和许可说明，也可以查看本次版本的更新内容与隐私原则；所有学习数据默认留在本机。',
+        body: '「关于」显示当前版本、更新日志、开源许可与官网 / 备案信息，也可以查看隐私原则；所有学习数据默认留在本机。',
         selector: '[data-tour="settings-about-card"]',
         selectors: ['[data-tour="settings-about"]', '.settings-card'],
         placement: 'bottom'
@@ -2440,15 +2517,15 @@ export const CLASSIC_TOURS: Partial<Record<Feature, TourDef>> = {
       },
       ...TOURS.home.steps.slice(5, 8),
       {
-        title: '消息与设置：提醒、主题、AI、备份都在这里',
-        body: '消息提醒会汇总复习到期、任务截止、考试倒计时和预算预警；设置里可以切换主题与空间风格、调整缩放、配置 AI 服务商与预算、安装本地功能包、备份和恢复数据。',
+        title: '消息与设置：提醒、任务、主题、AI、备份都在这里',
+        body: '消息提醒会汇总复习到期、任务截止、考试倒计时和预算预警，并可在「任务」分区查看 Ice 后台计划与可续做任务；设置里可以切换主题与空间风格、调整缩放、配置 AI 服务商与预算、安装本地功能包、管理局域网伴侣、备份和恢复数据。',
         selector: '[data-tour="global-utilities"]',
         selectors: ['.utilities', '.tool-pill'],
         placement: 'bottom'
       },
       {
         title: '阅读工作台：文章、浏览器、问答同屏',
-        body: '打开任意文章后，工具栏可切换单栏 / 双栏 / 三栏，自由拖拽调宽、左右交换；学习浏览器支持地址栏与常用站点，并能把 B 站或 YouTube 的视频字幕提取成文字、让 AI 总结后保存到阅读空间。想重看某页导览时，点页面上的「怎么用」即可。',
+        body: '打开任意文章后，工具栏可切换单栏 / 双栏 / 三栏，自由拖拽调宽、左右交换；学习浏览器支持地址栏与常用站点，并能把 B 站或 YouTube 的视频字幕提取成文字、让 AI 总结后保存到阅读空间；右下角「用这篇练」还能把文章送进英语翻译、精听、跟读或写作。想重看某页导览时，点页面上的「怎么用」即可。',
         selector: '[data-tour="global-nav"]',
         selectors: ['.side-nav a[href="#/reading"]'],
         placement: 'right',

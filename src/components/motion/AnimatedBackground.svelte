@@ -1,6 +1,7 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
   import { observeReducedMotion, prefersReducedMotion } from './motionPref';
+  import { MOTION_SPRING_PRESETS, createMotionSpring } from './spring';
 
   interface Item {
     key: string | number;
@@ -46,8 +47,29 @@
   const safeIndex = $derived(Math.max(0, activeIndex));
   const vertical = $derived(orientation === 'vertical');
   const count = $derived(Math.max(1, items.length));
+
+  const initialIndex = Math.max(0, untrack(() => items.findIndex((item) => item.key === active)));
+  const indicatorSpring = createMotionSpring<number>('smooth', initialIndex);
+
+  $effect(() => {
+    const target = safeIndex;
+    const preset = MOTION_SPRING_PRESETS.smooth;
+    if (reduced) {
+      indicatorSpring.set(target, { instant: true });
+    } else {
+      indicatorSpring.stiffness = preset.stiffness;
+      indicatorSpring.damping = preset.damping;
+      indicatorSpring.target = target;
+    }
+  });
+
+  const indicatorIndex = $derived(
+    hasActive ? (reduced ? safeIndex : indicatorSpring.current) : safeIndex
+  );
   const indicatorTransform = $derived(
-    vertical ? `translateY(calc(${safeIndex} * (100% + 2px)))` : `translateX(${safeIndex * 100}%)`
+    vertical
+      ? `translateY(calc(${indicatorIndex} * (100% + 2px)))`
+      : `translateX(${indicatorIndex * 100}%)`
   );
 </script>
 
@@ -79,7 +101,7 @@
         onmouseenter={() => onhover?.(item.key)}
         onfocus={() => onhover?.(item.key)}
       >
-        {#if leading}{@render leading(item)}{/if}
+        {#if leading}<span class="motion-nav-icon" aria-hidden="true">{@render leading(item)}</span>{/if}
         <span class="motion-nav-label">{item.label}</span>
         {#if trailing}{@render trailing(item)}{/if}
       </a>
@@ -94,7 +116,7 @@
         onmouseenter={() => onhover?.(item.key)}
         onfocus={() => onhover?.(item.key)}
       >
-        {#if leading}{@render leading(item)}{/if}
+        {#if leading}<span class="motion-nav-icon" aria-hidden="true">{@render leading(item)}</span>{/if}
         <span class="motion-nav-label">{item.label}</span>
         {#if trailing}{@render trailing(item)}{/if}
       </button>
@@ -123,14 +145,20 @@
     left: 3px;
     width: calc((100% - 6px - (var(--motion-nav-count, 1) - 1) * 2px) / var(--motion-nav-count, 1));
     border-radius: calc(var(--radius-control, 8px) - 2px);
-    background: var(--card, #fff);
-    box-shadow: var(--shadow-soft, 0 1px 4px rgba(20, 40, 70, 0.12));
+    background: linear-gradient(
+      180deg,
+      var(--card, #fff) 0%,
+      color-mix(in srgb, var(--card, #fff) 92%, var(--accent)) 100%
+    );
+    border: var(--hairline, 1px) solid color-mix(in srgb, var(--accent) 18%, var(--glass-edge));
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.96),
+      var(--shadow-soft, 0 1px 4px rgba(20, 40, 70, 0.12));
     pointer-events: none;
     z-index: 0;
   }
 
   .motion-nav-indicator.is-animating {
-    transition: transform 200ms cubic-bezier(0.22, 0.61, 0.36, 1);
     will-change: transform;
   }
 
@@ -141,6 +169,10 @@
   .motion-nav-item {
     position: relative;
     z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
     min-width: 0;
     min-height: 32px;
     padding: 6px 10px;
@@ -155,7 +187,30 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    transition: color 140ms ease;
+    cursor: pointer;
+    transition:
+      color 140ms ease,
+      background-color 180ms ease,
+      transform var(--lo-dur-spring-bouncy, 400ms) var(--lo-spring-bouncy, ease),
+      opacity 160ms ease;
+  }
+
+  .motion-nav-item:active:not(:disabled) {
+    transform: scale(0.968);
+    transition-duration: 90ms;
+    transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .motion-nav-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: transform var(--lo-dur-spring-bouncy, 400ms) var(--lo-spring-bouncy, ease);
+  }
+
+  .motion-nav-item.is-active .motion-nav-icon {
+    transform: scale(1.06);
   }
 
   .motion-nav-label {
@@ -186,12 +241,14 @@
     height: calc((100% - (var(--motion-nav-count, 1) - 1) * 2px) / var(--motion-nav-count, 1));
     border-radius: 9px;
     background: var(--primary-wash, var(--green-wash, rgba(0, 0, 0, 0.06)));
-    box-shadow: none;
+    border: 0;
+    box-shadow: inset 0 1px 0 color-mix(in srgb, #ffffff 62%, transparent);
   }
 
   .is-vertical .motion-nav-item {
     display: flex;
     align-items: center;
+    justify-content: flex-start;
     gap: 13px;
     height: 42px;
     min-height: 42px;
@@ -233,8 +290,20 @@
 
   @media (prefers-reduced-motion: reduce) {
     .motion-nav-indicator {
-      transition: none;
       will-change: auto;
+    }
+
+    .motion-nav-item,
+    .motion-nav-icon {
+      transition: none;
+    }
+
+    .motion-nav-item:active:not(:disabled) {
+      transform: none;
+    }
+
+    .motion-nav-item.is-active .motion-nav-icon {
+      transform: none;
     }
   }
 </style>

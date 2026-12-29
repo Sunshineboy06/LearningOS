@@ -152,11 +152,19 @@
       & .coach-modal-body > * { flex: none; margin-block: 0; }
       & .material-tabs {
         position: sticky; top: 0; z-index: 2; background: var(--dialog-paper);
-        padding: 14px 0 8px; display: grid; grid-template-columns: repeat(3,1fr); gap: 8px;
+        padding: 4px; display: grid; grid-template-columns: repeat(3,1fr); gap: 0;
+        --motion-seg-thumb-bg: var(--dialog-accent);
+        --motion-seg-active-fg: var(--dialog-paper);
+        --motion-seg-thumb-border: transparent;
+        --motion-seg-thumb-shadow: none;
+        --motion-seg-radius: 10px;
       }
-      & .material-tab { text-align: center; justify-content: center; border: 0; padding: 9px; border-radius: 10px; background: var(--dialog-field); }
-      & .material-tab::after { display: none; }
-      & .material-tab.is-active { background: var(--dialog-accent); color: var(--dialog-paper); }
+      & .material-tab {
+        text-align: center; justify-content: center; border: 0; padding: 9px; border-radius: 10px;
+        background: transparent;
+      }
+      & .material-tab:hover, & .material-tab.is-active { background: transparent; }
+      & .material-tab.is-active { color: var(--motion-seg-active-fg, var(--dialog-paper)); }
       & .picker-list { display: grid; gap: 8px; max-height: none; overflow: visible; }
       & .picker-item {
         display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 14px;

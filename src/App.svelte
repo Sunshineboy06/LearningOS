@@ -230,6 +230,11 @@
   } from './components/reader/readerTabs';
   import Icon, { type IconName } from './components/Icon.svelte';
   import AnimatedBackground from './components/motion/AnimatedBackground.svelte';
+  import SegmentedTabs from './components/motion/SegmentedTabs.svelte';
+  import PageLoading from './components/motion/PageLoading.svelte';
+  import { observeReducedMotion, prefersReducedMotion } from './components/motion/motionPref';
+  import { playKineticPageIn } from './components/motion/pageMotion';
+  import { MOTION_SPRING_PRESETS, createMotionSpring } from './components/motion/spring';
   import type { LiquidOptions } from './components/glass/liquid';
   import { applyUpdate, offline } from './components/offline.svelte';
   import SolarJourneyBackdrop, { type SolarPhase } from './components/SolarJourneyBackdrop.svelte';
@@ -700,6 +705,38 @@
   let viewLoadFailure = $state<{ key: string; label: string } | null>(null);
   let routeCommitSeq = $state(0);
   let englishViewMounted = $state(true);
+  let routeLoading = $state(false);
+  let routeLoadingTimer: ReturnType<typeof setTimeout> | undefined;
+  let pendingRouteLoads = 0;
+
+  function beginRouteLoad() {
+    pendingRouteLoads += 1;
+    if (pendingRouteLoads !== 1) return;
+    if (routeLoadingTimer !== undefined) clearTimeout(routeLoadingTimer);
+    routeLoadingTimer = setTimeout(() => {
+      routeLoadingTimer = undefined;
+      if (pendingRouteLoads > 0) routeLoading = true;
+    }, 90);
+  }
+
+  function endRouteLoad() {
+    pendingRouteLoads = Math.max(0, pendingRouteLoads - 1);
+    if (pendingRouteLoads > 0) return;
+    if (routeLoadingTimer !== undefined) {
+      clearTimeout(routeLoadingTimer);
+      routeLoadingTimer = undefined;
+    }
+    routeLoading = false;
+  }
+
+  async function loadRouteView(next: AppRoute): Promise<boolean> {
+    beginRouteLoad();
+    try {
+      return await preloadView(next.name as LazyRouteName, next);
+    } finally {
+      endRouteLoad();
+    }
+  }
 
   function routeViewKey(target: AppRoute): string {
     return `${target.name}:${appRouteToHash(target)}`;
@@ -961,28 +998,54 @@
     }
   }
 
+  const MAIN_SPACE_ORDER: AppSectionKey[] = ['today', 'spaces', 'reading', 'english', 'exam', 'footprints'];
+  function spaceOrderIndex(section: AppSectionKey | null): number {
+    return section ? MAIN_SPACE_ORDER.indexOf(section) : -1;
+  }
+  let lastTransitionSection: AppSectionKey | null = untrack(() => appRouteSection(route, readerOrigin.hash));
+  let lastTransitionRouteKey = untrack(() => routeViewKey(route));
+
+  function routePaneRoot(node: HTMLElement): HTMLElement {
+    return node.querySelector<HTMLElement>(':scope > .route-pane') ?? node;
+  }
+
   function pageEnter(node: HTMLElement, key: number) {
-    let anim: Animation | null = null;
+    let cancelAnim: (() => void) | null = null;
     const play = () => {
-      if (key <= 0 || typeof node.animate !== 'function') return;
-      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-      anim?.cancel();
-      // Sibling tabs within a space share persistent navigation. Fade only the changing content.
-      let target: HTMLElement = node;
-      if (atlas && !compact) {
-        if (route.name === 'reading') {
-          target = node.querySelector<HTMLElement>('.reading-home > .rh-panel') ?? node;
-        } else if (route.name === 'footprints' && !route.noteId) {
-          target = node.querySelector<HTMLElement>('.footprints > :not(.footprints-head)') ?? node;
-        } else if (route.name === 'english' || route.name === 'words' || (route.name === 'review' && route.tab !== 'cards')) {
-          target = node.querySelector<HTMLElement>('.english-coach-page, .vocab, .words-page') ?? node;
-        }
+      const nextSection = appRouteSection(route, readerOrigin.hash);
+      const nextRouteKey = routeViewKey(route);
+      const sameRoute = nextRouteKey === lastTransitionRouteKey;
+      if (key <= 0 || (typeof window !== 'undefined' && prefersReducedMotion())) {
+        lastTransitionSection = nextSection;
+        lastTransitionRouteKey = nextRouteKey;
+        return;
       }
-      anim = target.animate([{ opacity: 0.72 }, { opacity: 1 }], {
-        duration: 180,
-        easing: 'cubic-bezier(0.22, 0.61, 0.36, 1)'
-      });
-      anim.finished?.catch(() => {});
+      cancelAnim?.();
+      cancelAnim = null;
+      const sameSpace = nextSection === lastTransitionSection;
+      // Sibling tabs within a space keep their persistent page header; move only the changing body.
+      let target = routePaneRoot(node);
+      const scoped =
+        sameSpace || sameRoute
+          ? node.querySelector<HTMLElement>('.reading-home > .rh-panel') ??
+            (route.name === 'footprints' && !route.noteId
+              ? node.querySelector<HTMLElement>('.footprints > :not(.footprints-head)')
+              : route.name === 'english' || route.name === 'words' || (route.name === 'review' && route.tab !== 'cards')
+                ? node.querySelector<HTMLElement>('.english-coach-page, .vocab, .words-page')
+                : null)
+          : null;
+      if (scoped) target = scoped;
+
+      const prevIdx = spaceOrderIndex(lastTransitionSection);
+      const nextIdx = spaceOrderIndex(nextSection);
+      let direction: -1 | 0 | 1 = 0;
+      if (!sameRoute && prevIdx >= 0 && nextIdx >= 0 && prevIdx !== nextIdx) {
+        direction = nextIdx > prevIdx ? 1 : -1;
+      }
+      const secondary = sameRoute || direction === 0 || sameSpace;
+      cancelAnim = playKineticPageIn(target, { direction, secondary });
+      lastTransitionSection = nextSection;
+      lastTransitionRouteKey = nextRouteKey;
     };
     play();
     return {
@@ -991,7 +1054,8 @@
         play();
       },
       destroy() {
-        anim?.cancel();
+        cancelAnim?.();
+        cancelAnim = null;
       }
     };
   }
@@ -1057,7 +1121,7 @@
     const seq = ++routeSeq;
     viewLoadFailure = null;
     if (next.name !== 'today' && !isViewLoaded(next.name, next)) {
-      const ok = await preloadView(next.name, next);
+      const ok = await loadRouteView(next);
       if (seq !== routeSeq) return;
       if (!ok) {
         // Keep the URL/route committed and render a retry panel instead of an infinite placeholder.
@@ -1510,6 +1574,30 @@
     if (meta) warm(meta.name, meta.hash);
   }
   let activeSpacesNavKey = $derived(spacesNav.find((item) => currentSection === item.section)?.name ?? '');
+
+  // Compact bottom tabs use the same spring-driven active pill as the Android dock.
+  let bottomTabIndex = $derived.by(() => {
+    if (currentSection === 'utility' || currentSection === 'settings') return spacesNav.length;
+    return spacesNav.findIndex((item) => item.section === currentSection);
+  });
+  let motionReduced = $state(prefersReducedMotion());
+  $effect(() => observeReducedMotion((next) => (motionReduced = next)));
+  const bottomTabSpring = createMotionSpring<number>('bouncy', untrack(() => Math.max(0, bottomTabIndex)));
+  $effect(() => {
+    const index = bottomTabIndex;
+    if (index < 0) return;
+    if (motionReduced) {
+      bottomTabSpring.set(index, { instant: true });
+    } else {
+      bottomTabSpring.stiffness = MOTION_SPRING_PRESETS.bouncy.stiffness;
+      bottomTabSpring.damping = MOTION_SPRING_PRESETS.bouncy.damping;
+      bottomTabSpring.target = index;
+    }
+  });
+  const bottomIndicatorIndex = $derived(
+    motionReduced ? Math.max(0, bottomTabIndex) : bottomTabSpring.current
+  );
+
   let atlas = $state(isAtlasSkinAvailable() && getUiSkin() === 'atlas');
   if (isAtlasSkinAvailable()) {
     void import('./styles/atlas-preview.css');
@@ -1564,6 +1652,14 @@
 
   let subTabs = $derived<SubTab[] | null>(
     isReader ? null : currentSection === 'english' ? englishTabs : currentSection === 'footprints' ? footprintTabs : null
+  );
+  let subTabSegments = $derived(
+    (subTabs ?? []).map((tab) => ({
+      key: tab.key,
+      label: tab.label,
+      icon: tab.icon,
+      href: tab.hash
+    }))
   );
   // L4: every top-level page reserves the same header band; tabbed sections fill it with tabs.
   const BAND_ROUTES = new Set<AppRoute['name']>([
@@ -1839,6 +1935,10 @@
       unsubAccount();
       unsubSync();
       clearInterval(syncClock);
+      if (routeLoadingTimer !== undefined) {
+        clearTimeout(routeLoadingTimer);
+        routeLoadingTimer = undefined;
+      }
       if (alertDebounceTimer !== null) clearTimeout(alertDebounceTimer);
       window.removeEventListener('hashchange', onHashChange);
       window.removeEventListener('keydown', onGlobalKeydown);
@@ -2059,23 +2159,28 @@
   {/if}
 
   <main class="main-area" use:pageEnter={routeCommitSeq}>
+    <div class="route-loading-bar" class:is-active={routeLoading} aria-hidden="true"><i></i></div>
     {#if !isReader}<HydrationBanner />{/if}
     {#if showPageBand}
       <div class="page-band" class:has-tabs={subTabs !== null} class:is-english={currentSection === 'english'}>
         {#if subTabs}
-          <nav class="reading-tabs" class:is-english={currentSection === 'english'} aria-label={currentSection === 'english' ? '英语空间' : '足迹空间'}>
-            <div class="tabs-primary v-tabs">
-              {#each subTabs as tab (tab.key)}
-                <a class="v-tab" href={tab.hash} aria-current={tab.key === activeSubTabKey ? 'page' : undefined}
-                  onmouseenter={() => warm(tab.name, tab.hash)} onfocus={() => warm(tab.name, tab.hash)}>
-                  <Icon name={tab.icon} size={currentSection === 'english' ? 17 : 16} />{tab.label}
-                </a>
-              {/each}
-            </div>
-          </nav>
+          <SegmentedTabs
+            items={subTabSegments}
+            value={activeSubTabKey}
+            ariaLabel={currentSection === 'english' ? '英语空间' : '足迹空间'}
+            role="navigation"
+            class="tabs-primary reading-tabs"
+            itemClass="v-tab"
+            iconSize={currentSection === 'english' ? 17 : 16}
+            onhover={(key) => {
+              const tab = subTabs?.find((item) => item.key === key);
+              if (tab) warm(tab.name, tab.hash);
+            }}
+          />
         {/if}
       </div>
     {/if}
+    <div class="route-pane">
     {#if route.name === 'today'}
       <TodayView
         atlas={atlasSpace === 'today'}
@@ -2266,10 +2371,9 @@
         <button type="button" class="btn btn-sm" onclick={retryViewLoad}>重试</button>
       </div>
     {:else}
-      <div class="view-loading" role="status" aria-live="polite">
-        正在加载页面…
-      </div>
+      <PageLoading />
     {/if}
+    </div>
   </main>
 
   {#if paletteModule}
@@ -2534,6 +2638,15 @@
   </dialog>
 
   <nav class="bottom-tabs" aria-label="主导航" data-tour="global-nav">
+    {#if bottomTabIndex >= 0}
+      <span
+        class="tab-indicator"
+        aria-hidden="true"
+        style:transform={`translate3d(${bottomIndicatorIndex * 100}%, 0, 0)`}
+      >
+        <span class="tab-indicator-pill"></span>
+      </span>
+    {/if}
     {#each spacesNav as item}
       <a
         href={item.hash}
@@ -2637,7 +2750,7 @@
     border-right: 1px solid var(--glass-edge);
     gap: 25px;
   }
-  .brand, .logo, .destination, .jump, .reading-tabs, .reading-tabs a {
+  .brand, .logo, .destination, .jump {
     display: flex;
     align-items: center;
     text-decoration: none;
@@ -2695,19 +2808,48 @@
     align-items: center;
     flex: none;
   }
-  .reading-tabs { width: 100%; height: 100%; padding: 0; margin: 0; gap: 22px; }
-  .tabs-primary { margin: 0; }
   .page-band.is-english {
     height: auto;
     min-height: 66px;
     padding-top: 8px;
     padding-bottom: 6px;
   }
-  .reading-tabs.is-english { gap: 12px; flex-wrap: wrap; height: auto; }
   .main-area {
     position: relative;
     flex: 1;
     min-width: 0;
+  }
+  .route-pane {
+    min-width: 0;
+  }
+  .route-loading-bar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 140ms ease;
+    z-index: 6;
+  }
+  .route-loading-bar.is-active {
+    opacity: 1;
+  }
+  .route-loading-bar i {
+    display: block;
+    width: 38%;
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    transform: translateX(-120%);
+    animation: route-loading-sweep 1.05s ease-in-out infinite;
+  }
+  @keyframes route-loading-sweep {
+    to {
+      transform: translateX(360%);
+    }
   }
 
   .view-loading {
@@ -3165,9 +3307,6 @@
     .main-area { padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom)); }
     .update-toast, .companion-hint { bottom: calc(var(--tabbar-height) + 12px + env(safe-area-inset-bottom)); }
     .page-band { padding: 0 12px; }
-    .reading-tabs { gap: 6px; }
-
-    .reading-tabs a { font-size: 13px; gap: 4px; padding: 8px 0; }
     .bottom-tabs {
       position: fixed;
       left: 0;
@@ -3180,9 +3319,45 @@
       border-top: 1px solid var(--rule);
       display: grid;
       grid-template-columns: repeat(7, 1fr);
+      isolation: isolate;
+    }
+
+    .tab-indicator {
+      position: absolute;
+      top: 4px;
+      left: 0;
+      width: calc(100% / 7);
+      height: 34px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 0;
+      will-change: transform;
+    }
+
+    .tab-indicator-pill {
+      width: 54px;
+      height: 28px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(232, 243, 255, 0.86) 100%);
+      border: var(--hairline, 1px) solid rgba(255, 255, 255, 0.92);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.98),
+        0 4px 12px -4px rgba(19, 57, 106, 0.16);
+    }
+
+    :global([data-theme='dark']) .tab-indicator-pill {
+      background: linear-gradient(180deg, rgba(125, 211, 252, 0.22) 0%, rgba(125, 211, 252, 0.12) 100%);
+      border-color: rgba(125, 211, 252, 0.28);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.14),
+        0 4px 12px -4px rgba(0, 0, 0, 0.4);
     }
 
     .tab-item {
+      position: relative;
+      z-index: 1;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -3192,6 +3367,15 @@
       text-decoration: none;
       font-size: 11px;
       font-weight: 500;
+      transition:
+        color 160ms ease,
+        transform var(--lo-dur-spring-bouncy, 400ms) var(--lo-spring-bouncy, ease);
+    }
+
+    .tab-item:active {
+      transform: scale(0.96);
+      transition-duration: 90ms;
+      transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
     }
 
     .tab-item:hover {
@@ -3207,10 +3391,14 @@
       position: relative;
       display: inline-flex;
       isolation: isolate;
+      transition: transform var(--lo-dur-spring-bouncy, 400ms) var(--lo-spring-bouncy, ease);
     }
 
-    /* E1: the chosen tab gets a centred pale-blue pill behind its icon instead of an edge-to-edge
-       box; keyboard focus rings that same pill. */
+    .tab-item.is-active .tab-icon-wrap {
+      transform: translateY(-1.5px) scale(1.06);
+    }
+
+    /* E1: keyboard focus rings the same pill area; the moving spring pill supplies the active fill. */
     .tab-icon-wrap::before {
       content: '';
       position: absolute;
@@ -3218,9 +3406,8 @@
       z-index: -1;
       border-radius: 99px;
       background: transparent;
-      transition: background-color 180ms ease;
+      transition: box-shadow 180ms ease;
     }
-    .tab-item.is-active .tab-icon-wrap::before { background: var(--primary-wash); }
     .tab-item:focus-visible { outline: none; }
     .tab-item:focus-visible .tab-icon-wrap::before { box-shadow: 0 0 0 2px var(--accent); }
 
@@ -3254,6 +3441,30 @@
       border-radius: 50%;
       background: var(--danger);
       box-shadow: 0 0 0 1.5px var(--paper);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .route-loading-bar {
+      transition: none;
+    }
+    .route-loading-bar i {
+      animation: none;
+      transform: none;
+      width: 100%;
+      opacity: 0.6;
+    }
+    .tab-indicator {
+      will-change: auto;
+    }
+    .tab-item,
+    .tab-icon-wrap {
+      transition: none;
+    }
+    .tab-item:active {
+      transform: none;
+    }
+    .tab-item.is-active .tab-icon-wrap {
+      transform: none;
     }
   }
 </style>
