@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { countWords, findFormRanges, sentenceAt, splitSentences, wordAtPoint } from './text';
+import { countWords, findFormRanges, sentenceAt, speechText, splitSentences, wordAtPoint } from './text';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -61,6 +61,14 @@ it('splits sentences without cutting closing quotes or abbreviations', () => {
     'Next sentence stays whole.'
   ]);
   expect(splitSentences('Dr. Lee met U.S. students. They talked.')).toEqual(['Dr. Lee met U.S. students.', 'They talked.']);
+});
+
+it('prepares English-only speech text for mixed Chinese-English material', () => {
+  expect(speechText('问好 + 抛题 Good morning/afternoon, everyone.')).toBe('Good morning, afternoon, everyone.');
+  expect(speechText('User: tool → expert → pro')).toBe('User: tool, expert, pro');
+  expect(speechText('It’s a clear — and simple — idea…')).toBe("It's a clear, and simple, idea...");
+  expect(speechText('模块一：开场与亮立场（3 句 · ~30s）')).toBe('');
+  expect(speechText('纯中文段落。')).toBe('');
 });
 
 it('counts whole words and highlights plain dictionary forms written with typographic punctuation', () => {

@@ -47,7 +47,7 @@ const FUNCTIONS = [
   'gatewayAvailable', 'listGatewayAccounts', 'startGatewayLogin', 'pollGatewayLogin', 'logoutGateway',
   'getGatewayCredits', 'claimGatewayCheckin', 'listGatewayModels', 'isProviderUsable',
   'getAiSettings', 'setAiSettings', 'aiConfigured', 'explainInContext', 'testAiConnection',
-  'wordAtPoint', 'sentenceAt', 'countWords', 'findFormRanges', 'repairGarbledText',
+  'wordAtPoint', 'sentenceAt', 'countWords', 'findFormRanges', 'repairGarbledText', 'speechText',
   'getHomeStats', 'logReading', 'getDailyGoal', 'setDailyGoal', 'onStatsChanged',
   'translateText', 'translationEngines',
   'accountAvailable', 'getCurrentUser', 'register', 'login', 'logout', 'changePassword', 'deleteAccount',

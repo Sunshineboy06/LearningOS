@@ -737,6 +737,7 @@ export {
   wordAtPoint, // (x, y, root: HTMLElement) => WordHit | null
   sentenceAt, // (text, index) => string
   splitSentences, // (text) => string[]  sentence list that keeps quotes and abbreviations intact
+  speechText, // (text) => string  English text ready for an English-only TTS voice, '' when unspeakable
   countWords, // (text) => number
   findFormRanges // (root: HTMLElement, forms: Set<string>) => Range[]  for saved-word underlines
 } from './text';

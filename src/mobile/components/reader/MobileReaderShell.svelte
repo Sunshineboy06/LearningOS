@@ -34,7 +34,7 @@
   import MobileImageCanvas from './MobileImageCanvas.svelte';
   import MobileHtmlReader from './MobileHtmlReader.svelte';
   import { tokenizeReaderParagraph } from './readerTokenizer';
-  import { openExternalLink } from '../../../lib';
+  import { openExternalLink, speechText, splitSentences } from '../../../lib';
   import MobileWordLookupPopover, {
     type IceWordQuestionContext
   } from './MobileWordLookupPopover.svelte';
@@ -82,14 +82,6 @@
   }
 
   const READABLE_PARAGRAPH_RE = /[A-Za-z]{2,}/;
-
-  function splitReadableSentences(text: string): string[] {
-    const clean = text.replace(/\s+/g, ' ').trim();
-    if (!clean) return [];
-    const matches = clean.match(/[^.!?。！？]+(?:[.!?。！？]+["'”’)\]]*|$)/g);
-    const parts = (matches ?? [clean]).map((part) => part.trim()).filter(Boolean);
-    return parts.length > 0 ? parts : [clean];
-  }
 
   function describeTranslationError(error: unknown): string {
     const message = error instanceof Error ? error.message.trim() : '';
@@ -549,7 +541,10 @@
     for (const index of order) {
       const source = (paragraphs[index] ?? '').trim();
       if (!source) continue;
-      for (const sentence of splitReadableSentences(source)) chunks.push({ index, text: sentence });
+      for (const sentence of splitSentences(source)) {
+        const speakable = speechText(sentence);
+        if (speakable) chunks.push({ index, text: speakable });
+      }
     }
     for (let i = 0; i < chunks.length; i++) {
       if (token !== readToken) return;

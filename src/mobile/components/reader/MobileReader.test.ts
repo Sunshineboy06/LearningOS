@@ -1817,6 +1817,39 @@ describe('安卓阅读器逐段翻译与朗读', () => {
     expect(readButton.textContent).toContain('朗读');
   });
 
+  it('中英混排段落只朗读可读英文并清洗停顿符号，页面原文保持不变', async () => {
+    const spoken: string[] = [];
+    const speakSpy = vi.spyOn(androidBridge, 'speakEnglish').mockImplementation(async (text) => {
+      spoken.push(text);
+      return { ok: true };
+    });
+    const mixed =
+      '问好 + 抛题 Good morning/afternoon, everyone.';
+    const target = render(MobileReaderShell, {
+      title: 'Mixed Material',
+      paragraphs: [
+        '模块一：开场与亮立场（3 句 · ~30s）',
+        mixed,
+        'User: tool → expert → pro',
+        'Dr. Lee met U.S. students. They talked.'
+      ]
+    });
+
+    target.querySelector<HTMLButtonElement>('[data-action="toggle-read-aloud"]')!.click();
+    flushSync();
+    await vi.waitFor(() => {
+      expect(spoken).toEqual([
+        'Good morning, afternoon, everyone.',
+        'User: tool, expert, pro',
+        'Dr. Lee met U.S. students.',
+        'They talked.'
+      ]);
+    });
+    expect(speakSpy.mock.calls[0]?.[1]?.prefetch).toBe('User: tool, expert, pro');
+    expect(speakSpy.mock.calls[0]?.[0]).not.toMatch(/[\u4e00-\u9fff]/);
+    expect(target.querySelector('[data-para-index="1"]')?.textContent).toContain(mixed);
+  });
+
   it('朗读中再次点击会停止语音并清除高亮；失败时给出提示', async () => {
     let release!: () => void;
     const pending = new Promise<{ ok: boolean }>((resolve) => {

@@ -1,5 +1,5 @@
 import type { Block, ReadAloudCallbacks, ReadAloudController, VoiceInfo } from './types';
-import { sentenceRanges } from './text';
+import { sentenceRanges, speechText } from './text';
 import { isBetaBuild } from './beta-env';
 import { piperUsable, prewarmPiper, resetPiper, synthesizePiper, type PiperVoice } from './piper';
 import { synthesizeKokoro, type KokoroVoice } from './kokoro';
@@ -454,36 +454,6 @@ function* speechChunks(text: string, limit: number): IterableIterator<{ start: n
     pending = { start: sentence.start, end: sentence.end };
   }
   if (pending) yield pending;
-}
-
-// espeak-ng (en-us) has no Chinese voice: it reads every Han character as "Chinese letter",
-// which turns Chinese annotations into minutes of looping gibberish ("卡死循环") and long
-// synthesis waits. Pause markers, arrows and fullwidth symbols are also spoken literally.
-// Normalize typography, drop what the English voice cannot speak, and skip chunks that leave
-// no speakable word; the displayed article text stays untouched.
-const UNSPEAKABLE_FOR_ENGLISH =
-  /[\u2E80-\u2EFF\u3000-\u303F\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/g;
-const ARROW_SYMBOLS = /[\u2190-\u21FF\u27F0-\u27FF\u2900-\u297F]/g;
-
-function speechText(text: string): string {
-  const cleaned = text
-    .replace(/[\u200B-\u200D\uFEFF]/g, '')
-    .replace(/[\u2018\u2019]/g, "'")
-    .replace(/[\u201C\u201D]/g, '"')
-    .replace(/\u2026/g, '...')
-    .replace(/[\u2013\u2014]/g, ', ')
-    .replace(ARROW_SYMBOLS, ', ')
-    .replace(/\s*\/\s*/g, ', ')
-    .replace(/[·•｜|]/g, ', ')
-    .replace(/~(?=\d)/g, '')
-    .replace(UNSPEAKABLE_FOR_ENGLISH, ' ')
-    .replace(/(^|\s)[+~=]+(?=\s|$)/g, ', ')
-    .replace(/\s+/g, ' ')
-    .replace(/\s+([,.;:!?])/g, '$1')
-    .replace(/([,;:])(?:\s*[,;:])+/g, '$1')
-    .replace(/^[\s,;:]+/, '')
-    .trim();
-  return /[A-Za-z]{2,}/.test(cleaned) ? cleaned : '';
 }
 
 interface WordRange {
