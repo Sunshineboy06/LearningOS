@@ -23,6 +23,28 @@ class Stage4Test {
         assertEquals(listOf(false, true, true), applied.takeLast(3))
     }
 
+    @Test fun coldStartShowsStatusBarUnlessSavedImmersive() {
+        assertFalse(initialImmersive(null))
+        assertFalse(initialImmersive(false))
+        assertTrue(initialImmersive(true))
+        assertFalse(StatusBarMode {}.enabled)
+    }
+
+    @Test fun picksHighestSupportedRefreshRateWithinUserPeak() {
+        val modes = listOf(
+            DisplayRefreshMode(1, 1968, 2800, 120f),
+            DisplayRefreshMode(2, 1968, 2800, 144f),
+            DisplayRefreshMode(3, 1968, 2800, 90f),
+            DisplayRefreshMode(4, 1968, 2800, 60f),
+            DisplayRefreshMode(5, 1200, 800, 144f)
+        )
+        assertEquals(2, pickHighRefreshModeId(modes, 1968, 2800, 144f))
+        assertEquals(1, pickHighRefreshModeId(modes, 1968, 2800, 120f))
+        assertEquals(2, pickHighRefreshModeId(modes, 1968, 2800, 0f))
+        assertEquals(4, pickHighRefreshModeId(modes, 1968, 2800, 24f))
+        assertNull(pickHighRefreshModeId(modes, 999, 999, 144f))
+    }
+
     @Test fun bridgeAcceptsBoolean() {
         val method = NativeBridge::class.java.getMethod("setImmersiveMode", Boolean::class.javaPrimitiveType)
         assertEquals(Void.TYPE, method.returnType)

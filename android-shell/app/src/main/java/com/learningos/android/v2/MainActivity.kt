@@ -3,6 +3,7 @@ package com.learningos.android.v2
 import android.annotation.SuppressLint
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Rect
 import android.net.Uri
 import android.os.*
 import android.view.View
@@ -12,12 +13,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.core.view.*
 import androidx.core.graphics.toColorInt
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.Base64
 
 internal class StatusBarMode(private val applyVisibility: (Boolean) -> Unit) {
-    var enabled = true
+    var enabled = false
         private set
 
     fun set(immersive: Boolean = true) {
@@ -27,6 +29,32 @@ internal class StatusBarMode(private val applyVisibility: (Boolean) -> Unit) {
 
     fun focusChanged(hasFocus: Boolean) {
         if (hasFocus) applyVisibility(enabled)
+    }
+}
+
+internal fun initialImmersive(saved: Boolean?): Boolean = saved ?: false
+
+internal data class DisplayRefreshMode(
+    val id: Int,
+    val width: Int,
+    val height: Int,
+    val refreshRate: Float
+)
+
+internal fun pickHighRefreshModeId(
+    modes: List<DisplayRefreshMode>,
+    width: Int,
+    height: Int,
+    peakRefreshRate: Float
+): Int? {
+    val matching = modes.filter { it.width == width && it.height == height }
+    if (matching.isEmpty()) return null
+    if (peakRefreshRate <= 0f) return matching.maxByOrNull { it.refreshRate }?.id
+    val bounded = matching.filter { it.refreshRate <= peakRefreshRate + 0.5f }
+    return if (bounded.isNotEmpty()) {
+        bounded.maxByOrNull { it.refreshRate }?.id
+    } else {
+        matching.minByOrNull { it.refreshRate }?.id
     }
 }
 
@@ -58,13 +86,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applyHighRefreshRate()
         WindowCompat.setDecorFitsSystemWindows(window, false)
         container = FrameLayout(this)
         strip = View(this)
         setContentView(container)
         val light = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK != Configuration.UI_MODE_NIGHT_YES
         statusBar(light, "")
-        immersive(savedInstanceState?.getBoolean(IMMERSIVE, true) ?: true)
+        immersive(initialImmersive(savedInstanceState?.getBoolean(IMMERSIVE)))
         ViewCompat.setOnApplyWindowInsetsListener(container) { _, insets ->
             // A transient swipe must not move the page. Keep cutout and navigation insets.
             val types = if (statusMode.enabled) WindowInsetsCompat.Type.navigationBars() or
@@ -121,6 +150,26 @@ class MainActivity : ComponentActivity() {
 
     internal fun immersive(enabled: Boolean) = statusMode.set(enabled)
 
+    private fun applyHighRefreshRate() {
+        val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display else windowManager.defaultDisplay
+        val modes = display?.supportedModes ?: return
+        val current = display.mode ?: return
+        val peak = runCatching {
+            android.provider.Settings.System.getFloat(contentResolver, "peak_refresh_rate", 0f)
+        }.getOrDefault(0f)
+        val target = pickHighRefreshModeId(
+            modes.map { DisplayRefreshMode(it.modeId, it.physicalWidth, it.physicalHeight, it.refreshRate) },
+            current.physicalWidth,
+            current.physicalHeight,
+            peak
+        ) ?: return
+        val attrs = window.attributes
+        if (attrs.preferredDisplayModeId != target) {
+            attrs.preferredDisplayModeId = target
+            window.attributes = attrs
+        }
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         statusMode.focusChanged(hasFocus)
@@ -139,6 +188,27 @@ class MainActivity : ComponentActivity() {
         strip.setBackgroundColor(runCatching { color.toColorInt() }.getOrDefault(Color.TRANSPARENT))
     }
     internal fun current(source: NativeBridge) = bridge === source && !isDestroyed && !isFinishing
+    internal fun setSystemGestureExclusionRects(cssJson: String) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        val view = web ?: return
+        val density = resources.displayMetrics.density
+        val width = view.width
+        val height = view.height
+        val rects = runCatching {
+            val arr = JSONArray(cssJson)
+            (0 until arr.length()).mapNotNull { index ->
+                val obj = arr.optJSONObject(index) ?: return@mapNotNull null
+                val left = (obj.optDouble("x", 0.0) * density).toInt().coerceIn(0, width)
+                val top = (obj.optDouble("y", 0.0) * density).toInt().coerceIn(0, height)
+                val right = ((obj.optDouble("x", 0.0) + obj.optDouble("width", 0.0)) * density)
+                    .toInt().coerceIn(0, width)
+                val bottom = ((obj.optDouble("y", 0.0) + obj.optDouble("height", 0.0)) * density)
+                    .toInt().coerceIn(0, height)
+                Rect(left, top, right, bottom).takeIf { it.width() > 0 && it.height() > 0 }
+            }
+        }.getOrDefault(emptyList())
+        view.systemGestureExclusionRects = rects
+    }
     internal fun evaluate(script: String) { web?.evaluateJavascript(script, null) }
     private fun injectInsets() = evaluate("Object.entries($safeArea).forEach(([k,v])=>document.documentElement.style.setProperty('--m-safe-'+k,v+'px'))")
 

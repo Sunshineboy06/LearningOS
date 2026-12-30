@@ -32,6 +32,9 @@ internal class NativeBridge(private val activity: MainActivity, private val slot
     @JavascriptInterface fun restartToPendingBundle() = ui { activity.restart(false) }
     @JavascriptInterface fun rollbackToBuiltinBundle() = ui { activity.restart(true) }
     @JavascriptInterface fun setImmersiveMode(enabled: Boolean) = ui { activity.immersive(enabled) }
+    @JavascriptInterface fun setSystemGestureExclusion(cssJson: String) = ui {
+        activity.setSystemGestureExclusionRects(cssJson)
+    }
     @JavascriptInterface fun setStatusBar(style: String, colorHex: String) = ui {
         activity.statusBar(style != "dark", colorHex)
     }

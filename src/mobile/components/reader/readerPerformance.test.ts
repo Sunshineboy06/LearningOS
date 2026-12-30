@@ -275,10 +275,10 @@ describe('安卓阅读器性能回归', () => {
     expect(shell).toContain('contain-intrinsic-size');
     expect(shell).toContain('overscroll-behavior: contain');
     expect(shell).toContain('visibility: hidden');
-    expect(shell).toContain('user-select: none');
+    expect(shell).toContain('user-select: text');
     expect(html).toContain('content-visibility: auto');
     expect(html).toContain('contain-intrinsic-size');
-    expect(html).toContain('user-select: none');
+    expect(html).toContain('user-select: text');
 
     expect(activity).toContain('OVER_SCROLL_NEVER');
     expect(activity).toContain('setSupportZoom(false)');

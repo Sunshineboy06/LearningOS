@@ -13,7 +13,7 @@
 </script>
 
 <script lang="ts">
-  import { onDestroy, untrack } from 'svelte';
+  import { onDestroy, untrack, type Snippet } from 'svelte';
   import { androidBridge } from '../../bridge';
   import Icon from '../../../components/Icon.svelte';
   import * as libApi from '../../../lib';
@@ -27,6 +27,7 @@
     blob?: BlobLike | null;
     title?: string;
     initialProgress?: number;
+    toolbarLeading?: Snippet;
     onProgress?: (progress: number) => void;
   }
 
@@ -35,6 +36,7 @@
     blob = null,
     title = '',
     initialProgress = 0,
+    toolbarLeading,
     onProgress
   }: Props = $props();
 
@@ -482,10 +484,14 @@
   aria-label={label}
 >
   <div class="m-image-toolbar" role="toolbar" aria-label="图片缩放">
-    <span class="m-image-caption">
-      <Icon name="image" size={15} />
-      <span>{loadState === 'ready' ? '高清原图' : '正在载入原图…'}</span>
-    </span>
+    {#if toolbarLeading}
+      <div class="m-image-leading">{@render toolbarLeading()}</div>
+    {:else}
+      <span class="m-image-caption">
+        <Icon name="image" size={15} />
+        <span>{loadState === 'ready' ? '高清原图' : '正在载入原图…'}</span>
+      </span>
+    {/if}
     <div class="m-image-zoomer">
       <button
         type="button"
@@ -578,10 +584,19 @@
   .m-image-toolbar {
     flex-shrink: 0;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 8px var(--m-margin) 8px;
+    padding: calc(var(--m-reader-safe-top, 0px) + 8px) var(--m-margin) 8px;
+  }
+
+  .m-image-leading {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
   }
 
   .m-image-caption {
@@ -651,7 +666,7 @@
     -webkit-overflow-scrolling: touch;
     touch-action: pan-x pan-y;
     overscroll-behavior: contain;
-    padding: 0;
+    padding: 0 0 calc(var(--m-reader-safe-bottom, 0px) + 64px);
     scrollbar-width: none;
   }
 

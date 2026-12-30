@@ -3,7 +3,7 @@
    * 阅读页侧边 Ice 圆球：半隐藏贴在屏幕一侧避免挡正文；
    * 可上下/左右拖动，松手吸附最近侧边；拖出侧边到中间松手或轻点直接唤醒 Ice 抽屉。
    */
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import IceFloatingOrb from '../IceFloatingOrb.svelte';
   import { androidBridge, type IceOrbMood, type IceOrbScene } from '../../bridge';
 
@@ -26,6 +26,7 @@
   const VERTICAL_PAD = 16;
   const DEFAULT_RATIO = 0.42;
   const TAP_SLOP_PX = 16;
+  const REVEAL_TIMEOUT_MS = 3200;
 
   function clamp(value: number, min: number, max: number): number {
     return Math.min(max, Math.max(min, value));
@@ -57,19 +58,39 @@
   let safeTop = $state(0);
   let safeBottom = $state(0);
   let dragging = $state(false);
+  let expanded = $state(false);
   let dragX = $state(0);
   let dragY = $state(0);
   let dragOriginX = 0;
   let dragOriginY = 0;
+  let revealTimer: ReturnType<typeof setTimeout> | null = null;
 
   const minTop = $derived(safeTop + VERTICAL_PAD);
   const maxTop = $derived(Math.max(minTop, viewportH - ORB_SIZE - safeBottom - VERTICAL_PAD));
   const restX = $derived(
-    side === 'left' ? -HIDDEN_SHIFT : Math.max(-HIDDEN_SHIFT, viewportW - ORB_SIZE + HIDDEN_SHIFT)
+    expanded
+      ? side === 'left'
+        ? 0
+        : viewportW - ORB_SIZE
+      : side === 'left'
+        ? -HIDDEN_SHIFT
+        : Math.max(-HIDDEN_SHIFT, viewportW - ORB_SIZE + HIDDEN_SHIFT)
   );
   const restY = $derived(minTop + ratio * (maxTop - minTop));
   const x = $derived(dragging ? dragX : restX);
   const y = $derived(dragging ? dragY : restY);
+
+  function clearRevealTimer() {
+    if (revealTimer) {
+      clearTimeout(revealTimer);
+      revealTimer = null;
+    }
+  }
+
+  function collapseReveal() {
+    clearRevealTimer();
+    expanded = false;
+  }
 
   function save() {
     try {
@@ -108,6 +129,29 @@
     };
   });
 
+  $effect(() => {
+    if (active) collapseReveal();
+  });
+
+  // 原生端排除侧边球区域的系统返回手势：边缘横向拖动球时不再触发返回。
+  $effect(() => {
+    const pad = 8;
+    const originX = restX;
+    const originY = restY;
+    const left = clamp(originX - pad, 0, viewportW);
+    const top = clamp(originY - pad, 0, viewportH);
+    const right = clamp(originX + ORB_SIZE + pad, 0, viewportW);
+    const bottom = clamp(originY + ORB_SIZE + pad, 0, viewportH);
+    androidBridge.setSystemGestureExclusion([
+      { x: left, y: top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) }
+    ]);
+    return () => {
+      androidBridge.setSystemGestureExclusion([]);
+    };
+  });
+
+  onDestroy(clearRevealTimer);
+
   function anchorAt(px: number, py: number): { x: number; y: number } {
     return {
       x: clamp(px + ORB_SIZE / 2, 0, viewportW),
@@ -116,7 +160,20 @@
   }
 
   function handleTap() {
-    onTap?.(anchorAt(restX, restY));
+    // 防误触：半隐藏球第一次轻点只完整露出，确认窗口内再点一次才打开对话框。
+    if (!expanded) {
+      expanded = true;
+      clearRevealTimer();
+      revealTimer = setTimeout(() => {
+        revealTimer = null;
+        expanded = false;
+      }, REVEAL_TIMEOUT_MS);
+      androidBridge.haptic('selection');
+      return;
+    }
+    const currentX = restX;
+    collapseReveal();
+    onTap?.(anchorAt(currentX, restY));
   }
 
   function handleDrag(info: { phase: 'move' | 'end' | 'cancel'; dx: number; dy: number }) {
@@ -135,10 +192,10 @@
       return;
     }
 
-    // 轻点时的轻微手指抖动仍按轻点直接打开聊天框，不改变圆球位置。
+    // 轻点时的轻微手指抖动仍按轻点处理，不改变圆球位置。
     if (Math.hypot(info.dx, info.dy) <= TAP_SLOP_PX) {
       dragging = false;
-      onTap?.(anchorAt(restX, restY));
+      handleTap();
       return;
     }
 
@@ -147,6 +204,8 @@
     const finalCenterX = finalX + ORB_SIZE / 2;
     const nearEdge = finalCenterX < EDGE_ZONE || finalCenterX > viewportW - EDGE_ZONE;
     dragging = false;
+    expanded = false;
+    clearRevealTimer();
     ratio = maxTop > minTop ? clamp((finalY - minTop) / (maxTop - minTop), 0, 1) : 0;
     side = finalCenterX < viewportW / 2 ? 'left' : 'right';
     save();
@@ -160,6 +219,7 @@
   class:is-snapping={!dragging}
   data-region="reader-ice-dock"
   data-side={side}
+  data-revealed={expanded ? 'true' : 'false'}
   style:transform={`translate3d(${x}px, ${y}px, 0)`}
 >
   <IceFloatingOrb
@@ -168,7 +228,9 @@
     {active}
     draggable
     voiceHoldEnabled={false}
-    ariaLabel="唤起 Ice（可拖动，轻点打开，拖出侧边松手直接打开）"
+    ariaLabel={expanded
+      ? 'Ice 已完全露出，再点一次打开对话框'
+      : '唤起 Ice（先点一下展开，再点一次打开）'}
     onDrag={handleDrag}
     onTap={handleTap}
   />

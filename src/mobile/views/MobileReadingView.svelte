@@ -54,6 +54,7 @@
 
   interface Props {
     formFactor: MobileFormFactor;
+    active?: boolean;
     onNavigate: (route: string) => void;
     onOpenIce: (context?: { prompt?: string; label?: string }) => void;
     openArticleId?: string | null;
@@ -65,6 +66,7 @@
 
   let {
     formFactor,
+    active = true,
     onNavigate,
     onOpenIce,
     openArticleId = null,
@@ -163,6 +165,7 @@
   });
 
   $effect(() => {
+    if (!active) return;
     if (!readerOpen) return;
     return androidBridge.onSystemBack(() => {
       androidBridge.haptic('snap');
@@ -173,7 +176,7 @@
 
   // 云端资料拉取确认弹窗打开时，系统返回键先关闭弹窗（拉取中则暂不打断传输）。
   $effect(() => {
-    if (!cloudTarget) return;
+    if (!active || !cloudTarget) return;
     return androidBridge.onSystemBack(() => {
       if (cloudPulling) return true;
       cancelCloudPull();
@@ -288,6 +291,13 @@
   }
 
   $effect(() => {
+    if (!active) {
+      if (reportedActivityKey) {
+        reportedActivityKey = '';
+        onActivityChange?.(null);
+      }
+      return;
+    }
     if (!onActivityChange) return;
     const activity = readingActivity();
     const key = activity

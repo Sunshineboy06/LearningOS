@@ -37,6 +37,7 @@ interface RawNativeAndroidBridge {
   haptic?: (pattern: string) => void;
   setStatusBar?: (style: string, colorHex: string) => void;
   setImmersiveMode?: (enabled: boolean) => void;
+  setSystemGestureExclusion?: (rectsJson: string) => void;
   setOrientationLock?: (mode: string) => void;
   startP2pTunnelAsync?: (requestId: string, configJson: string) => void;
   stopP2pTunnelAsync?: (requestId: string) => void;
@@ -275,6 +276,10 @@ export const androidBridge: AndroidBridgeApi = {
 
   setImmersiveMode(enabled: boolean): void {
     getRawBridge()?.setImmersiveMode?.(enabled);
+  },
+
+  setSystemGestureExclusion(rects: Array<{ x: number; y: number; width: number; height: number }>): void {
+    getRawBridge()?.setSystemGestureExclusion?.(JSON.stringify(rects));
   },
 
   setOrientationLock(mode: 'portrait' | 'landscape' | 'auto'): void {

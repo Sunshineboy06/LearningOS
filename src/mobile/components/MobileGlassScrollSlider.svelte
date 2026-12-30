@@ -1,8 +1,9 @@
 <script lang="ts">
   /**
    * 安卓全局液态玻璃滚动滑块：
-   * - 全站原生滚动条由 mobile-tokens.css 统一隐藏，这里用全局捕获滚动事件覆盖页面根滚动与任意内部滚动容器
-   *   （底部对话卡、课堂工作区、转写流、阅读器、横向标签条等），不出现白底灰框系统滚动条；
+   * - 全站原生滚动条由 mobile-tokens.css 统一隐藏，这里用全局捕获滚动事件覆盖页面根滚动与内部滚动容器
+   *   （课堂工作区、转写流、阅读器、横向标签条等），不出现白底灰框系统滚动条；
+   * - 冰球对话卡（.m-sheet）内部自动滚到底部时不显示全局滑块，避免打开对话卡时右缘闪出多余滑块；
    * - 滑块只作视觉指示（pointer-events: none），不拦截右侧 24px 系统返回手势与触控滚动；
    * - 零 backdrop-filter，使用半透纸面 + 镜面棱边 + 白色光芯模拟液态玻璃，滚动时显示、停止后淡出。
    */
@@ -156,6 +157,7 @@
     if (!(target instanceof Element)) return;
     if (target === document.documentElement || target === document.body) return;
     if (target.closest('[data-scroll-slider]')) return;
+    if (target.closest('.m-sheet')) return;
     if (isFormField(target)) return;
     schedule(target);
   }

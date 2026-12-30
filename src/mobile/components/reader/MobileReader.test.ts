@@ -96,6 +96,35 @@ function buttonByText(root: ParentNode, text: string): HTMLButtonElement {
   return button;
 }
 
+function mockDomSelection(container: Element, selectedText: string, top = 260) {
+  const removeAllRanges = vi.fn();
+  const range = {
+    startContainer: container,
+    endContainer: container,
+    toString: () => selectedText,
+    getBoundingClientRect: () => ({
+      left: 100,
+      top,
+      width: 160,
+      height: 24,
+      right: 260,
+      bottom: top + 24,
+      x: 100,
+      y: top,
+      toJSON: () => ({})
+    })
+  };
+  const fakeSelection = {
+    rangeCount: 1,
+    isCollapsed: false,
+    toString: () => selectedText,
+    getRangeAt: () => range,
+    removeAllRanges
+  };
+  vi.spyOn(window, 'getSelection').mockReturnValue(fakeSelection as unknown as Selection);
+  return { removeAllRanges };
+}
+
 function buildArticles(): SplitArticle[] {
   return [
     { id: 'a', title: 'Article A', paragraphs: ['Alpha first paragraph.', 'Alpha second paragraph.'] },
@@ -416,6 +445,68 @@ describe('MobileReaderShell', () => {
     flushSync();
     expect(target.querySelector('.m-word-popover')).toBeNull();
   });
+
+  it('选中纯文本段落时浮现向 Ice 提问按钮，点击后带选中文字与段落上下文提问', () => {
+    const onAskIce = vi.fn();
+    const target = render(MobileReaderShell, {
+      title: 'Selection Article',
+      paragraphs: ['Resilient learners keep going.', 'Second paragraph.'],
+      resolveLookup: (word: string) => ({ word, definition: '有韧性的' }),
+      onAskIce
+    });
+
+    const para = target.querySelector<HTMLElement>('.m-reader-para')!;
+    const { removeAllRanges } = mockDomSelection(para, 'learners keep going');
+    document.dispatchEvent(new Event('selectionchange'));
+    flushSync();
+
+    const askButton = target.querySelector<HTMLButtonElement>('[data-action="ask-ice-selection"]');
+    expect(askButton).not.toBeNull();
+    expect(askButton?.textContent).toContain('向 Ice 提问');
+    expect(askButton?.dataset.placement).toBe('bottom');
+    expect(target.querySelector('.m-word-popover')).toBeNull();
+
+    // 已选中文字时点单词不应误开查词浮卡。
+    const wordButton = Array.from(target.querySelectorAll<HTMLButtonElement>('.m-reader-word')).find(
+      (node) => node.textContent === 'Resilient'
+    )!;
+    wordButton.click();
+    flushSync();
+    expect(target.querySelector('.m-word-popover')).toBeNull();
+
+    askButton!.click();
+    flushSync();
+    expect(hapticCalls).toContain('tap');
+    expect(onAskIce).toHaveBeenCalledTimes(1);
+    const ctx = onAskIce.mock.calls[0][0];
+    expect(ctx.label).toBe('选中文字提问');
+    expect(ctx.quote).toBe('learners keep going');
+    expect(ctx.prompt).toContain('learners keep going');
+    expect(ctx.prompt).toContain('Resilient learners keep going.');
+    expect(onAskIce.mock.calls[0][1]).toMatchObject({
+      paragraphIndex: 0,
+      context: 'Resilient learners keep going.'
+    });
+    expect(removeAllRanges).toHaveBeenCalled();
+    expect(target.querySelector('[data-action="ask-ice-selection"]')).toBeNull();
+  });
+
+  it('原生端选字提问浮钮远离选区：靠近屏幕底部时移到顶部，避免被系统选择菜单遮挡', () => {
+    const target = render(MobileReaderShell, {
+      title: 'Edge Selection',
+      paragraphs: ['Bottom paragraph selection.'],
+      onAskIce: vi.fn()
+    });
+    const para = target.querySelector<HTMLElement>('.m-reader-para')!;
+    mockDomSelection(para, 'selection', window.innerHeight - 80);
+    document.dispatchEvent(new Event('selectionchange'));
+    flushSync();
+
+    const askButton = target.querySelector<HTMLButtonElement>('[data-action="ask-ice-selection"]');
+    expect(askButton).not.toBeNull();
+    expect(askButton?.dataset.placement).toBe('top');
+    expect(parseFloat(askButton!.style.top)).toBeLessThan(200);
+  });
 });
 
 describe('阅读偏好与设置联动', () => {
@@ -707,6 +798,33 @@ describe('MobileSplitReader', () => {
     expect(target.querySelector('.m-reader-tabs-ball')).toBeNull();
     expect(shell.classList.contains('is-chrome-hidden')).toBe(false);
   });
+
+  it('PDF 画布翻页收起顶栏后，阅读标签悬浮球移到左下避免遮挡 PDF 翻页栏', async () => {
+    const pdfArticles: SplitArticle[] = [
+      {
+        id: 'p',
+        title: 'PDF 文档',
+        paragraphs: ['PDF digest.'],
+        kind: 'pdf',
+        pdfBlob: makePdfBlob()
+      },
+      { id: 't', title: 'Text B', paragraphs: ['Text paragraph.'] }
+    ];
+    const target = render(MobileSplitReader, {
+      articles: pdfArticles,
+      formFactor: 'phone',
+      activeId: 'p'
+    });
+    await vi.waitFor(() =>
+      expect(target.querySelector('.m-pdf-canvas')?.getAttribute('data-pdf-pages')).toBe('5')
+    );
+    target.querySelector<HTMLButtonElement>('button[aria-label="下一页"]')!.click();
+    flushSync();
+    const ball = target.querySelector<HTMLButtonElement>('.m-reader-tabs-ball');
+    expect(ball).not.toBeNull();
+    expect(ball?.classList.contains('is-canvas')).toBe(true);
+    expect(ball?.style.top).toBe('auto');
+  });
 });
 
 describe('MobilePdfCanvas', () => {
@@ -860,7 +978,10 @@ describe('MobileReaderShell 三模态与内存释放', () => {
     await vi.waitFor(() => expect(target.querySelector('.m-pdf-canvas')).not.toBeNull());
     expect(target.querySelector('[data-reader-kind="pdf"]')).not.toBeNull();
     expect(target.querySelector('.m-reader-article')).toBeNull();
-    const toggle = target.querySelector<HTMLButtonElement>('.m-reader-source-toggle')!;
+    expect(target.querySelector('.m-reader-topbar')).toBeNull();
+    const toggle = target.querySelector<HTMLButtonElement>(
+      '.m-pdf-toolbar .m-reader-source-toggle'
+    )!;
     expect(toggle.getAttribute('aria-pressed')).toBe('true');
     expect(toggle.textContent).toContain('纯文本提要');
 
@@ -870,6 +991,7 @@ describe('MobileReaderShell 三模态与内存释放', () => {
       'PDF digest text for lookup.'
     );
     expect(target.querySelector('[data-reader-mode="canvas"]')).toBeNull();
+    expect(target.querySelector('.m-reader-topbar')).not.toBeNull();
     expect(hapticCalls).toContain('toggle');
 
     const wordButton = Array.from(
@@ -879,10 +1001,11 @@ describe('MobileReaderShell 三模态与内存释放', () => {
     flushSync();
     expect(target.querySelector('.m-word-popover')?.textContent).toContain('有韧性的');
 
-    toggle.click();
+    target.querySelector<HTMLButtonElement>('.m-reader-source-toggle')!.click();
     flushSync();
     await vi.waitFor(() => expect(target.querySelector('.m-pdf-canvas')).not.toBeNull());
     expect(target.querySelector('.m-reader-article')).toBeNull();
+    expect(target.querySelector('.m-reader-topbar')).toBeNull();
   });
 
   it('prefers the image canvas first and revokes object URLs on text switch and unmount', async () => {
@@ -896,8 +1019,11 @@ describe('MobileReaderShell 三模态与内存释放', () => {
 
     await vi.waitFor(() => expect(target.querySelector('.m-image-el')).not.toBeNull());
     expect(target.querySelector('[data-reader-kind="image"]')).not.toBeNull();
+    expect(target.querySelector('.m-reader-topbar')).toBeNull();
     expect(createObjectURLMock).toHaveBeenCalledTimes(1);
-    const toggle = target.querySelector<HTMLButtonElement>('.m-reader-source-toggle')!;
+    const toggle = target.querySelector<HTMLButtonElement>(
+      '.m-image-toolbar .m-reader-source-toggle'
+    )!;
     expect(toggle.getAttribute('aria-label')).toBe('切换到纯文本提要');
 
     toggle.click();
@@ -906,7 +1032,7 @@ describe('MobileReaderShell 三模态与内存释放', () => {
     expect(target.querySelector('.m-image-el')).toBeNull();
     expect(revokeObjectURLMock).toHaveBeenCalledWith('blob:mock-object-1');
 
-    toggle.click();
+    target.querySelector<HTMLButtonElement>('.m-reader-source-toggle')!.click();
     flushSync();
     await vi.waitFor(() => expect(target.querySelector('.m-image-el')).not.toBeNull());
     expect(createObjectURLMock).toHaveBeenCalledTimes(2);
@@ -1207,6 +1333,19 @@ describe('MobilePdfCanvas 满屏自适应、连续虚拟化、双指缩放与平
       mode: 'single'
     });
     expect(singleLayout.rows[0].slots[0]).toMatchObject({ page: 1, left: 0, width: 920 });
+    const zoomedOutLayout = computeMobilePdfLayout({
+      numPages: 5,
+      pageSizes: {},
+      defaultSize: { width: 600, height: 800 },
+      containerWidth: 1120,
+      zoom: 0.75,
+      mode: 'single'
+    });
+    expect(zoomedOutLayout.rows[0].slots[0]).toMatchObject({
+      page: 1,
+      left: 140,
+      width: 840
+    });
     const spreadLayout = computeMobilePdfLayout({
       numPages: 5,
       pageSizes: {},
@@ -1377,6 +1516,35 @@ describe('Android 文件阅读器 HTML 富文本支持', () => {
         context: 'Resilient learners keep going.'
       })
     );
+  });
+
+  it('HTML 文档选中文字同样支持向 Ice 提问', () => {
+    const onAskIce = vi.fn();
+    const target = render(MobileReaderShell, {
+      title: 'HTML Selection',
+      paragraphs: ['Chapter', 'HTML learners keep going.'],
+      html: '<h1>Chapter</h1><p>HTML learners keep going.</p>',
+      onAskIce
+    });
+
+    const para = target.querySelector<HTMLElement>('p.m-html-p')!;
+    mockDomSelection(para, 'HTML learners keep going.');
+    document.dispatchEvent(new Event('selectionchange'));
+    flushSync();
+
+    const askButton = target.querySelector<HTMLButtonElement>('[data-action="ask-ice-selection"]');
+    expect(askButton).not.toBeNull();
+    askButton!.click();
+    flushSync();
+
+    expect(onAskIce).toHaveBeenCalledTimes(1);
+    const ctx = onAskIce.mock.calls[0][0];
+    expect(ctx.label).toBe('选中文字提问');
+    expect(ctx.quote).toBe('HTML learners keep going.');
+    expect(onAskIce.mock.calls[0][1]).toMatchObject({
+      paragraphIndex: 1,
+      context: 'HTML learners keep going.'
+    });
   });
 
   it('strips scripts, event handlers, iframes and remote resources from untrusted HTML', () => {

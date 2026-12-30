@@ -27,7 +27,8 @@
 
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { androidBridge, type MobileFormFactor } from '../../bridge';
+  import { androidBridge, isNativeAndroidShell, type MobileFormFactor } from '../../bridge';
+  import { computeSafeFloatingPosition, type AnchorRect } from '../../theme/motion';
   import Icon from '../../../components/Icon.svelte';
   import MobilePdfCanvas from './MobilePdfCanvas.svelte';
   import MobileImageCanvas from './MobileImageCanvas.svelte';
@@ -153,6 +154,14 @@
   let revealDelta = 0;
   let activeParagraph = $state(0);
   let selection = $state<ReaderWordSelection | null>(null);
+  let textSelection = $state<{
+    text: string;
+    context: string;
+    paragraphIndex: number;
+    anchor: AnchorRect;
+  } | null>(null);
+  let floatingWinW = $state(typeof window === 'undefined' ? 390 : window.innerWidth || 390);
+  let floatingWinH = $state(typeof window === 'undefined' ? 844 : window.innerHeight || 844);
   let nearParagraphs = $state<Set<number>>(new Set());
   let lazyReady = $state(false);
   let highlightedWordEl: HTMLElement | null = null;
@@ -370,6 +379,7 @@
   function handleScroll() {
     const el = scrollEl;
     if (!el) return;
+    if (textSelection) clearTextSelection();
     updateProgress();
     const delta = el.scrollTop - lastScrollTop;
     lastScrollTop = el.scrollTop;
@@ -410,6 +420,10 @@
     if (target?.closest('button, input, select, textarea, a, label')) return;
     if (selection) {
       closeLookup();
+      return;
+    }
+    if (textSelection) {
+      clearTextSelection(true);
       return;
     }
     const stage = stageEl;
@@ -626,6 +640,7 @@
     paragraphIndex: number
   ) {
     e.stopPropagation();
+    if (hasLiveTextSelection()) return;
     const target = e.target as HTMLElement | null;
     const el = target?.closest<HTMLElement>('.m-reader-word') ?? (e.currentTarget as HTMLElement);
     setHighlightedWord(el);
@@ -698,6 +713,173 @@
     onAskIce?.(ctx, selection);
   }
 
+  function nodeElement(node: Node): HTMLElement | null {
+    if (node.nodeType === 3) return node.parentElement;
+    return node instanceof HTMLElement ? node : null;
+  }
+
+  function liveSelectionText(): string {
+    if (typeof window === 'undefined' || typeof window.getSelection !== 'function') return '';
+    try {
+      const live = window.getSelection();
+      if (!live || live.rangeCount === 0 || live.isCollapsed) return '';
+      const range = live.getRangeAt(0);
+      return (range.toString() || live.toString()).replace(/\s+/g, ' ').trim();
+    } catch {
+      return '';
+    }
+  }
+
+  function hasLiveTextSelection(): boolean {
+    return liveSelectionText().length > 0;
+  }
+
+  function clearTextSelection(clearNative = false) {
+    textSelection = null;
+    if (!clearNative || typeof window === 'undefined' || typeof window.getSelection !== 'function') {
+      return;
+    }
+    try {
+      window.getSelection()?.removeAllRanges();
+    } catch {
+      // ignore selection cleanup errors
+    }
+  }
+
+  function updateTextSelectionFromDom() {
+    if (canvasActive) {
+      if (textSelection) clearTextSelection();
+      return;
+    }
+    const root = articleEl;
+    if (!root || typeof window === 'undefined' || typeof window.getSelection !== 'function') {
+      if (textSelection) clearTextSelection();
+      return;
+    }
+    let live: Selection | null = null;
+    try {
+      live = window.getSelection();
+    } catch {
+      live = null;
+    }
+    if (!live || live.rangeCount === 0 || live.isCollapsed) {
+      if (textSelection) clearTextSelection();
+      return;
+    }
+    const range = live.getRangeAt(0);
+    const raw = (range.toString() || live.toString()).replace(/\s+/g, ' ').trim();
+    if (!raw) {
+      if (textSelection) clearTextSelection();
+      return;
+    }
+    const startEl = nodeElement(range.startContainer);
+    const endEl = nodeElement(range.endContainer);
+    if (!startEl || !endEl || !root.contains(startEl) || !root.contains(endEl)) {
+      if (textSelection) clearTextSelection();
+      return;
+    }
+    const rect = range.getBoundingClientRect();
+    const blockEl =
+      startEl.closest<HTMLElement>('[data-para-index], .m-reader-para') ??
+      endEl.closest<HTMLElement>('[data-para-index], .m-reader-para');
+    const rawParagraphIndex = Number(blockEl?.dataset.paraIndex ?? -1);
+    const context = (blockEl?.textContent ?? '').replace(/\s+/g, ' ').trim();
+    if (selection) closeLookup();
+    textSelection = {
+      text: raw.slice(0, 1200),
+      context: context.slice(0, 800),
+      paragraphIndex: Number.isFinite(rawParagraphIndex) ? rawParagraphIndex : -1,
+      anchor: {
+        left: rect.left,
+        top: rect.top,
+        width: Math.max(1, rect.width),
+        height: Math.max(1, rect.height)
+      }
+    };
+  }
+
+  function handleAskSelectedText() {
+    const current = textSelection;
+    if (!current) return;
+    const quote = current.text;
+    const context = current.context;
+    const prompt =
+      context && context !== quote
+        ? `我在阅读时选中了这段文字：“${quote}”。所在段落：“${context}”。请结合语境帮我解释这段话，或回答我的问题。`
+        : `我在阅读时选中了这段文字：“${quote}”。请结合语境帮我解释这段话，或回答我的问题。`;
+    const ctx: IceWordQuestionContext = {
+      word: quote.slice(0, 32),
+      definition: '阅读选中文字',
+      quote,
+      prompt,
+      label: '选中文字提问'
+    };
+    const textSelectionAnchor: ReaderWordSelection = {
+      word: quote.slice(0, 80),
+      context,
+      paragraphIndex: current.paragraphIndex,
+      anchor: current.anchor
+    };
+    androidBridge.haptic('tap');
+    clearTextSelection(true);
+    onAskIce?.(ctx, textSelectionAnchor);
+  }
+
+  const edgeSelectionAsk = isNativeAndroidShell();
+
+  const textSelectionPosition = $derived.by(() => {
+    if (!textSelection) return null;
+    if (edgeSelectionAsk) {
+      // 原生 WebView 长按划选时系统菜单会盖在选区附近，把「向 Ice 提问」放到远离选区的屏幕底/顶边。
+      const btnWidth = 132;
+      const btnHeight = 44;
+      const topSafe = Math.max(0, safeTop);
+      const bottomSafe = Math.max(0, safeBottom);
+      const minY = topSafe + 76;
+      const maxY = Math.max(minY, floatingWinH - bottomSafe - 84 - btnHeight);
+      const selectionBottom = textSelection.anchor.top + textSelection.anchor.height;
+      const nearBottom = selectionBottom > floatingWinH - 220;
+      return {
+        x: Math.round(Math.max(12, (floatingWinW - btnWidth) / 2)),
+        y: Math.round(nearBottom ? minY : maxY),
+        placement: nearBottom ? ('top' as const) : ('bottom' as const)
+      };
+    }
+    return computeSafeFloatingPosition(
+      textSelection.anchor,
+      { width: 156, height: 44 },
+      {
+        width: floatingWinW,
+        height: floatingWinH,
+        safeTop: Math.max(0, safeTop),
+        safeBottom: Math.max(0, safeBottom),
+        padding: 12
+      },
+      'top',
+      10
+    );
+  });
+
+  $effect(() => {
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
+    const onSelectionChange = () => updateTextSelectionFromDom();
+    const onResize = () => {
+      floatingWinW = window.innerWidth || floatingWinW;
+      floatingWinH = window.innerHeight || floatingWinH;
+    };
+    onResize();
+    document.addEventListener('selectionchange', onSelectionChange);
+    window.addEventListener('resize', onResize);
+    return () => {
+      document.removeEventListener('selectionchange', onSelectionChange);
+      window.removeEventListener('resize', onResize);
+    };
+  });
+
+  $effect(() => {
+    if (canvasActive && textSelection) clearTextSelection();
+  });
+
   function isDimmed(index: number): boolean {
     if (!focusMode) return false;
     if (selection && selection.paragraphIndex === index) return false;
@@ -729,6 +911,34 @@
   });
 </script>
 
+{#snippet canvasToolbarLeading()}
+  <button
+    type="button"
+    class="m-reader-icon-btn m-pressable"
+    aria-label="返回"
+    onclick={handleBack}
+  >
+    <Icon name="back" size={20} />
+  </button>
+  <div class="m-reader-heading">
+    <div class="m-reader-title">{title}</div>
+    {#if subtitle}
+      <div class="m-reader-subtitle">{subtitle}</div>
+    {/if}
+  </div>
+  <button
+    type="button"
+    class="m-reader-source-toggle m-pressable"
+    class:is-on={canvasActive}
+    aria-pressed={canvasActive}
+    aria-label="切换到纯文本提要"
+    onclick={toggleSourceView}
+  >
+    <Icon name={originalKind === 'image' ? 'image' : 'note'} size={14} />
+    <span>纯文本提要</span>
+  </button>
+{/snippet}
+
 <div
   class="m-reader-shell"
   class:has-canvas={canvasActive}
@@ -749,67 +959,67 @@
       ></div>
     </div>
 
-    <header class="m-reader-topbar m-glass-pill">
-      <button
-        type="button"
-        class="m-reader-icon-btn m-pressable"
-        aria-label="返回"
-        onclick={handleBack}
-      >
-        <Icon name="back" size={20} />
-      </button>
+    {#if !canvasActive}
+      <header class="m-reader-topbar m-glass-pill">
+        <button
+          type="button"
+          class="m-reader-icon-btn m-pressable"
+          aria-label="返回"
+          onclick={handleBack}
+        >
+          <Icon name="back" size={20} />
+        </button>
 
-      <div class="m-reader-heading">
-        <div class="m-reader-title">{title}</div>
-        {#if subtitle}
-          <div class="m-reader-subtitle">{subtitle}</div>
+        <div class="m-reader-heading">
+          <div class="m-reader-title">{title}</div>
+          {#if subtitle}
+            <div class="m-reader-subtitle">{subtitle}</div>
+          {/if}
+        </div>
+
+        {#if canTranslate}
+          <button
+            type="button"
+            class="m-reader-translate-toggle m-pressable"
+            class:is-on={translateOn}
+            data-action="toggle-translation"
+            aria-pressed={translateOn}
+            aria-label={translateOn ? '隐藏逐段中文翻译' : '显示逐段中文翻译'}
+            onclick={toggleTranslation}
+          >
+            <Icon name="translate" size={14} />
+            <span>翻译</span>
+          </button>
         {/if}
-      </div>
+        {#if hasTranslatable}
+          <button
+            type="button"
+            class="m-reader-read-toggle m-pressable"
+            class:is-on={speaking}
+            data-action="toggle-read-aloud"
+            aria-pressed={speaking}
+            aria-label={speaking ? '停止朗读' : '朗读全文'}
+            onclick={toggleReadAloud}
+          >
+            <Icon name={speaking ? 'stop' : 'volume'} size={14} />
+            <span>{speaking ? '停止' : '朗读'}</span>
+          </button>
+        {/if}
 
-      {#if canTranslate}
-        <button
-          type="button"
-          class="m-reader-translate-toggle m-pressable"
-          class:is-on={translateOn}
-          data-action="toggle-translation"
-          aria-pressed={translateOn}
-          aria-label={translateOn ? '隐藏逐段中文翻译' : '显示逐段中文翻译'}
-          onclick={toggleTranslation}
-        >
-          <Icon name="translate" size={14} />
-          <span>翻译</span>
-        </button>
-      {/if}
-      {#if hasTranslatable}
-        <button
-          type="button"
-          class="m-reader-read-toggle m-pressable"
-          class:is-on={speaking}
-          data-action="toggle-read-aloud"
-          aria-pressed={speaking}
-          aria-label={speaking ? '停止朗读' : '朗读全文'}
-          onclick={toggleReadAloud}
-        >
-          <Icon name={speaking ? 'stop' : 'volume'} size={14} />
-          <span>{speaking ? '停止' : '朗读'}</span>
-        </button>
-      {/if}
+        {#if hasOriginal}
+          <button
+            type="button"
+            class="m-reader-source-toggle m-pressable"
+            class:is-on={!canvasActive}
+            aria-pressed={canvasActive}
+            aria-label="切换到原文画布"
+            onclick={toggleSourceView}
+          >
+            <Icon name={originalKind === 'image' ? 'image' : 'note'} size={14} />
+            <span>原文画布</span>
+          </button>
+        {/if}
 
-      {#if hasOriginal}
-        <button
-          type="button"
-          class="m-reader-source-toggle m-pressable"
-          class:is-on={!canvasActive}
-          aria-pressed={canvasActive}
-          aria-label={canvasActive ? '切换到纯文本提要' : '切换到原文画布'}
-          onclick={toggleSourceView}
-        >
-          <Icon name={originalKind === 'image' ? 'image' : 'note'} size={14} />
-          <span>{canvasActive ? '纯文本提要' : '原文画布'}</span>
-        </button>
-      {/if}
-
-      {#if !canvasActive}
         <button
           type="button"
           class="m-reader-fit-toggle m-pressable"
@@ -821,8 +1031,8 @@
           <Icon name="columns" size={14} />
           <span>适应宽度</span>
         </button>
-      {/if}
-    </header>
+      </header>
+    {/if}
 
     <div class="m-reader-stage" role="presentation" bind:this={stageEl} onclick={handleStageClick}>
       {#if canvasActive && originalKind}
@@ -833,6 +1043,7 @@
               blob={pdfBlob}
               {title}
               {initialProgress}
+              toolbarLeading={canvasToolbarLeading}
               onProgress={handleCanvasProgress}
               onPageChange={handleCanvasPageChange}
             />
@@ -842,6 +1053,7 @@
               blob={imageBlob}
               {title}
               {initialProgress}
+              toolbarLeading={canvasToolbarLeading}
               onProgress={handleCanvasProgress}
             />
           {/if}
@@ -996,6 +1208,22 @@
       onAskIce={handleAskIce}
       onClose={closeLookup}
     />
+  {/if}
+
+  {#if textSelection && textSelectionPosition}
+    <button
+      type="button"
+      class="m-reader-selection-ask m-glass-pill m-pressable"
+      data-action="ask-ice-selection"
+      data-placement={textSelectionPosition.placement}
+      aria-label="向 Ice 提问选中的文字"
+      style:left={`${textSelectionPosition.x}px`}
+      style:top={`${textSelectionPosition.y}px`}
+      onclick={handleAskSelectedText}
+    >
+      <Icon name="sparkles" size={14} />
+      <span>向 Ice 提问</span>
+    </button>
   {/if}
 </div>
 
@@ -1258,9 +1486,33 @@
     opacity: 1;
   }
 
-  .m-reader-shell:not(.is-chrome-hidden) .m-reader-canvas-host {
-    top: calc(var(--m-reader-safe-top) + 80px);
-    bottom: calc(var(--m-reader-safe-bottom) + 80px);
+  .m-reader-selection-ask {
+    position: fixed;
+    z-index: 241;
+    min-height: var(--m-touch-min);
+    padding: 0 16px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border-radius: var(--m-radius-pill);
+    color: var(--m-primary);
+    font-family: inherit;
+    font-size: var(--m-type-meta);
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    animation: m-reader-selection-ask-in 160ms var(--m-ease-smooth);
+  }
+
+  @keyframes m-reader-selection-ask-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px) scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
   }
 
   .m-reader-canvas-host {
@@ -1421,8 +1673,8 @@
     letter-spacing: inherit;
     line-height: inherit;
     cursor: pointer;
-    -webkit-user-select: none;
-    user-select: none;
+    -webkit-user-select: text;
+    user-select: text;
     -webkit-tap-highlight-color: transparent;
     touch-action: manipulation;
     transition:

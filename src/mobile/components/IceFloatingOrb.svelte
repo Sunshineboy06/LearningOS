@@ -13,7 +13,7 @@
     mood?: IceOrbMood;
     compact?: boolean;
     active?: boolean;
-    /** 当前环境没有语音识别能力时，长按不再假录音，改为与轻点一致直接打开对话框。 */
+    /** 当前环境没有语音识别能力时，长按不再假录音也不会误开对话框，只有轻点才打开。 */
     voiceHoldEnabled?: boolean;
     /** 允许按住拖动：超过阈值后交给 onDrag 接管位置，松手不再触发轻点或长按语音。 */
     draggable?: boolean;
@@ -39,6 +39,7 @@
   }: Props = $props();
 
   const HOLD_THRESHOLD_MS = 240;
+  const LONG_PRESS_IGNORE_MS = 420;
   const CANCEL_DRAG_UP_PX = 56;
   // 触屏轻点常带 6–12px 手指抖动，阈值过小会把轻点误判成拖动。
   const DRAG_THRESHOLD_PX = 12;
@@ -55,6 +56,7 @@
   let startX = 0;
   let startY = 0;
   let holdTimer: ReturnType<typeof setTimeout> | null = null;
+  let tapSuppressed = false;
   let dragMoved = false;
   let dragDx = 0;
   let dragDy = 0;
@@ -116,6 +118,7 @@
     pressed = true;
     voiceHolding = false;
     cancelZone = false;
+    tapSuppressed = false;
     dragMoved = false;
     dragDx = 0;
     dragDy = 0;
@@ -126,7 +129,16 @@
     androidBridge.haptic('press');
 
     clearHoldTimer();
-    if (!voiceHoldEnabled) return;
+    if (!voiceHoldEnabled) {
+      // 无语音长按时长按不当作轻点：超过阈值就取消本次点按，避免长按误开对话框。
+      holdTimer = setTimeout(() => {
+        holdTimer = null;
+        if (!pressed) return;
+        tapSuppressed = true;
+        resetJelly();
+      }, LONG_PRESS_IGNORE_MS);
+      return;
+    }
     holdTimer = setTimeout(() => {
       if (!pressed) return;
       voiceHolding = true;
@@ -172,6 +184,7 @@
       return;
     }
 
+    if (tapSuppressed) return;
     offsetX.target = Math.max(-10, Math.min(10, dx * 0.2));
     offsetY.target = Math.max(-14, Math.min(8, dy * 0.22));
   }
@@ -181,11 +194,13 @@
     pointerId = null;
     const wasHolding = voiceHolding;
     const wasDrag = dragMoved;
+    const wasSuppressed = tapSuppressed;
     const cancelled = aborted || cancelZone;
     pressed = false;
     voiceHolding = false;
     cancelZone = false;
     dragMoved = false;
+    tapSuppressed = false;
     clearHoldTimer();
 
     if (wasDrag) {
@@ -201,7 +216,7 @@
       return;
     }
 
-    if (aborted) {
+    if (aborted || wasSuppressed) {
       resetJelly();
       return;
     }
@@ -246,6 +261,7 @@
     onpointermove={onPointerMove}
     onpointerup={(e) => finishPointer(e, false)}
     onpointercancel={(e) => finishPointer(e, true)}
+    oncontextmenu={(e) => e.preventDefault()}
     onkeydown={onKeyDown}
   >
     <span class="orb-ring" aria-hidden="true"></span>

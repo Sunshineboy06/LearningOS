@@ -195,6 +195,7 @@ export interface AndroidBridgeApi {
   haptic(pattern: HapticPattern): void;
   setStatusBar(style: 'light' | 'dark', colorHex?: string): void;
   setImmersiveMode(enabled: boolean): void;
+  setSystemGestureExclusion(rects: Array<{ x: number; y: number; width: number; height: number }>): void;
   setOrientationLock(mode: 'portrait' | 'landscape' | 'auto'): void;
   onSystemBack(handler: () => boolean): () => void;
 

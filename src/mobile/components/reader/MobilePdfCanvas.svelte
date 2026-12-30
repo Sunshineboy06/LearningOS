@@ -158,7 +158,7 @@
       const rowWidth =
         rawSlots.reduce((sum, slot) => sum + slot.width, 0) +
         gap * Math.max(0, rawSlots.length - 1);
-      const offsetX = spread ? Math.max(0, (width - rowWidth) / 2) : 0;
+      const offsetX = Math.max(0, (width - rowWidth) / 2);
       const rowHeight = rawSlots.reduce((max, slot) => Math.max(max, slot.height), 0);
       const rowTop = cursor;
       let x = offsetX;
@@ -183,7 +183,7 @@
 </script>
 
 <script lang="ts">
-  import { onDestroy, tick, untrack } from 'svelte';
+  import { onDestroy, tick, untrack, type Snippet } from 'svelte';
   import { androidBridge } from '../../bridge';
   import Icon from '../../../components/Icon.svelte';
   import * as libApi from '../../../lib';
@@ -202,6 +202,7 @@
     title?: string;
     initialPage?: number;
     initialProgress?: number;
+    toolbarLeading?: Snippet;
     onProgress?: (progress: number) => void;
     onPageChange?: (page: number, totalPages: number) => void;
   }
@@ -212,6 +213,7 @@
     title = '',
     initialPage = 1,
     initialProgress = 0,
+    toolbarLeading,
     onProgress,
     onPageChange
   }: Props = $props();
@@ -1055,6 +1057,9 @@
   aria-label={label}
 >
   <div class="m-pdf-toolbar" role="toolbar" aria-label="PDF 翻页与缩放">
+    {#if toolbarLeading}
+      <div class="m-pdf-leading">{@render toolbarLeading()}</div>
+    {/if}
     <div class="m-pdf-pager">
       <button
         type="button"
@@ -1224,9 +1229,16 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
     gap: 8px;
-    padding: 8px var(--m-margin) 8px;
+    padding: calc(var(--m-reader-safe-top, 0px) + 8px) var(--m-margin) 8px;
+  }
+
+  .m-pdf-leading {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
   }
 
   .m-pdf-pager,
@@ -1235,6 +1247,10 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
+  }
+
+  .m-pdf-zoomer {
+    margin-left: auto;
   }
 
   .m-pdf-btn,
@@ -1339,7 +1355,7 @@
     -webkit-overflow-scrolling: touch;
     touch-action: pan-x pan-y;
     overscroll-behavior: contain;
-    padding: 0;
+    padding: 0 0 calc(var(--m-reader-safe-bottom, 0px) + 64px);
     scrollbar-width: none;
   }
 

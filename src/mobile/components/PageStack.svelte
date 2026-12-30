@@ -8,7 +8,6 @@
    * - 严格守护原生纵向滚动与子组件手势（闪卡拖拽/滑块/输入框/横向滚动区绝不冲突）。
    */
   import type { Snippet } from 'svelte';
-  import type { TransitionConfig } from 'svelte/transition';
   import { androidBridge } from '../bridge';
   import { prefersReducedMotion } from '../theme/motion';
 
@@ -37,9 +36,11 @@
   }: Props = $props();
 
   let hostEl = $state<HTMLDivElement | null>(null);
+  let paneEl = $state<HTMLDivElement | null>(null);
   let dragX = $state(0);
   let dragging = $state(false);
   let crossedEdgeHaptic = false;
+  let lastAnimatedKey: string | null = null;
 
   let touchStartX = 0;
   let touchStartY = 0;
@@ -48,59 +49,33 @@
   let trackingTouch = false;
   let edgeBackMode = false;
 
-  /** 澎湃/ColorOS 风格流体缓出：起势利落、后段丝绸般长尾减速落纸 */
-  function fluidSilkEase(t: number): number {
-    if (t <= 0) return 0;
-    if (t >= 1) return 1;
-    const smoothStart = t * t * (3 - 2 * t);
-    const softDecel = 1 - Math.pow(1 - t, 3.4);
-    return smoothStart * 0.22 + softDecel * 0.78;
-  }
-
-  function kineticPageIn(
-    _node: Element,
-    params: { dir: -1 | 0 | 1; secondary: boolean }
-  ): TransitionConfig {
-    if (prefersReducedMotion()) {
-      return { duration: 1 };
+  $effect(() => {
+    const nextKey = routeKey;
+    const dir = direction;
+    const secondary = isSecondary;
+    if (lastAnimatedKey === null) {
+      lastAnimatedKey = nextKey;
+      return;
     }
-    const dx = params.secondary ? 42 : params.dir !== 0 ? params.dir * 48 : 0;
-    const dy = params.secondary || params.dir !== 0 ? 0 : 16;
-    const duration = params.secondary ? 420 : 400;
-    return {
-      delay: 18,
-      duration,
-      easing: fluidSilkEase,
-      css: (t, u) => {
-        const opacity = +(Math.min(1, Math.pow(t, 0.72) * 1.15)).toFixed(3);
-        const scale = +(0.976 + 0.024 * t).toFixed(4);
-        const tx = +(dx * u).toFixed(2);
-        const ty = +(dy * u).toFixed(2);
-        return `transform: translate3d(${tx}px, ${ty}px, 0) scale(${scale}); opacity: ${opacity};`;
+    if (nextKey === lastAnimatedKey) return;
+    lastAnimatedKey = nextKey;
+    if (prefersReducedMotion()) return;
+    const el = paneEl;
+    if (!el || typeof el.animate !== 'function') return;
+    const dx = secondary ? 42 : dir !== 0 ? dir * 48 : 0;
+    const dy = secondary || dir !== 0 ? 0 : 16;
+    const anim = el.animate(
+      [
+        { transform: `translate3d(${dx}px, ${dy}px, 0)`, opacity: 0.01 },
+        { transform: 'translate3d(0, 0, 0)', opacity: 1 }
+      ],
+      {
+        duration: secondary ? 300 : 280,
+        easing: 'cubic-bezier(0.22, 0.8, 0.24, 1)'
       }
-    };
-  }
-
-  function kineticPageOut(
-    _node: Element,
-    params: { dir: -1 | 0 | 1; secondary: boolean }
-  ): TransitionConfig {
-    if (prefersReducedMotion()) {
-      return { duration: 1 };
-    }
-    const exitX = params.secondary ? 32 : params.dir !== 0 ? -params.dir * 32 : 0;
-    const exitY = params.secondary || params.dir !== 0 ? 0 : -6;
-    return {
-      duration: 210,
-      easing: (t) => 1 - Math.pow(1 - t, 2.4),
-      css: (t, u) => {
-        const scale = +(0.98 + 0.02 * t).toFixed(4);
-        const tx = +(exitX * u).toFixed(2);
-        const ty = +(exitY * u).toFixed(2);
-        return `position: absolute; inset: 0; width: 100%; pointer-events: none; transform: translate3d(${tx}px, ${ty}px, 0) scale(${scale}); opacity: ${t};`;
-      }
-    };
-  }
+    );
+    return () => anim.cancel();
+  });
 
   function isInteractiveSwipeTarget(target: EventTarget | null): boolean {
     if (!(target instanceof Element)) return false;
@@ -217,10 +192,8 @@
     }
   }
 
-  const dragProgress = $derived(Math.min(1, Math.abs(dragX) / 140));
-  const dragScale = $derived(+(1 - dragProgress * 0.022).toFixed(4));
   const dragTransform = $derived(
-    dragX !== 0 ? `translate3d(${dragX.toFixed(1)}px, 0, 0) scale(${dragScale})` : undefined
+    dragX !== 0 ? `translate3d(${dragX.toFixed(1)}px, 0, 0)` : undefined
   );
 
   $effect(() => {
@@ -251,17 +224,14 @@
 </script>
 
 <div bind:this={hostEl} class="m-stack-host" class:is-dragging={dragging}>
-  {#key routeKey}
-    <div
-      class="m-stack-pane"
-      class:is-dragging={dragging}
-      style:transform={dragTransform}
-      in:kineticPageIn={{ dir: direction, secondary: isSecondary }}
-      out:kineticPageOut={{ dir: direction, secondary: isSecondary }}
-    >
-      {@render children()}
-    </div>
-  {/key}
+  <div
+    bind:this={paneEl}
+    class="m-stack-pane"
+    class:is-dragging={dragging}
+    style:transform={dragTransform}
+  >
+    {@render children()}
+  </div>
 </div>
 
 <style>

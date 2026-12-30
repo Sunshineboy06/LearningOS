@@ -185,6 +185,92 @@ describe('移动端分段切换统一', () => {
   });
 });
 
+describe('安卓 WebView 页面缩放与平板语音长按约束', () => {
+  it('android.html 禁止整页捏合缩放，并阻止多指触摸默认缩放', () => {
+    const html = readFileSync(join(ROOT, 'android.html'), 'utf8');
+    expect(html).toMatch(/name="viewport"[\s\S]*maximum-scale=1/);
+    expect(html).toMatch(/name="viewport"[\s\S]*user-scalable=no/);
+    expect(html).toContain("addEventListener('gesturestart'");
+    expect(html).toContain('e.touches.length > 1');
+  });
+
+  it('ice 球长按不误开对话框，BottomSheet 打开动画使用线性缓动', () => {
+    const orbSource = stripComments(
+      readFileSync(join(MOBILE_ROOT, 'components', 'IceFloatingOrb.svelte'), 'utf8')
+    );
+    expect(orbSource).toContain('LONG_PRESS_IGNORE_MS');
+    expect(orbSource).toContain('tapSuppressed');
+    const sheetSource = stripComments(
+      readFileSync(join(MOBILE_ROOT, 'components', 'BottomSheet.svelte'), 'utf8')
+    );
+    const openStart = sheetSource.indexOf('function orbAnchoredOpen');
+    const openEnd = sheetSource.indexOf('function orbAnchoredClose');
+    const openBlock = openStart >= 0 && openEnd > openStart
+      ? sheetSource.slice(openStart, openEnd)
+      : '';
+    expect(openBlock).not.toBe('');
+    expect(openBlock.match(/easing:\s*mobileSheetOpenEase/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+    expect(openBlock.match(/duration:\s*200/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+    expect(openBlock).not.toMatch(/easing:\s*\(t\)\s*=>\s*t/);
+    expect(sheetSource).toContain('onpointerdown={closeSheet}');
+    expect(sheetSource).not.toMatch(/m-sheet-backdrop[\s\S]{0,160}onclick=/);
+  });
+
+  it('阅读侧边球先完整露出再二次确认打开，并支持选中文字向 Ice 提问', () => {
+    const dockSource = stripComments(
+      readFileSync(join(MOBILE_ROOT, 'components', 'reader', 'MobileReaderIceDock.svelte'), 'utf8')
+    );
+    expect(dockSource).toContain('REVEAL_TIMEOUT_MS');
+    expect(dockSource).toContain('data-revealed');
+    const shellSource = stripComments(
+      readFileSync(join(MOBILE_ROOT, 'components', 'reader', 'MobileReaderShell.svelte'), 'utf8')
+    );
+    expect(shellSource).toContain("document.addEventListener('selectionchange'");
+    expect(shellSource).toContain('data-action="ask-ice-selection"');
+    expect(shellSource).toContain('向 Ice 提问');
+    expect(shellSource).toContain('edgeSelectionAsk');
+    expect(shellSource).toContain('data-placement={textSelectionPosition.placement}');
+    const navSource = stripComments(
+      readFileSync(join(MOBILE_ROOT, 'components', 'MobileNav.svelte'), 'utf8')
+    );
+    expect(navSource).toContain("const railPeekEnabled = $derived(immersive && route !== 'reading');");
+    expect(navSource).toContain("const railHidden = $derived(immersive && (route === 'reading' || !railPeek));");
+    expect(navSource).not.toContain('railHidden = $derived(immersive && !railPeek && !iceOpen)');
+  });
+
+  it('原生安卓壳禁用 Web Speech 假录音长按，浏览器环境保持原能力', () => {
+    const appSource = stripComments(readFileSync(join(MOBILE_ROOT, 'MobileApp.svelte'), 'utf8'));
+    expect(appSource).toMatch(/voiceHoldEnabled\s*=\s*[\s\S]*?!isNativeAndroidShell\(\)/);
+    expect(appSource).toContain('轻点圆球即可打开对话框');
+  });
+});
+
+describe('主板块常驻缓存与切换流畅度约束', () => {
+  it('四个主板块保持挂载，仅切换可见性并通知隐藏页暂停全局监听', () => {
+    const appSource = stripComments(readFileSync(join(MOBILE_ROOT, 'MobileApp.svelte'), 'utf8'));
+    expect(appSource).toContain('mountedPrimaryRoutes');
+    expect(appSource).toMatch(/class:is-active=\{route === target\}/);
+    expect(appSource).not.toContain('routeScrollPositions');
+    expect(appSource).toMatch(/if \(route === nextRoute\) window\.scrollTo\(0, 0\)/);
+    const stackSource = stripComments(
+      readFileSync(join(MOBILE_ROOT, 'components', 'PageStack.svelte'), 'utf8')
+    );
+    expect(stackSource).not.toContain('{#key routeKey}');
+    expect(stackSource).toContain('el.animate');
+    for (const view of [
+      'MobileTodayView',
+      'MobileCoursesView',
+      'MobileReadingView',
+      'MobileEnglishView'
+    ]) {
+      const source = stripComments(
+        readFileSync(join(MOBILE_ROOT, 'views', `${view}.svelte`), 'utf8')
+      );
+      expect(source, view).toMatch(/active\?: boolean/);
+    }
+  });
+});
+
 describe('移动端安全红线：严禁 {@html} 与 innerHTML', () => {
   it('src/mobile/** 生产组件与模块均不使用 {@html} / innerHTML', () => {
     const files = walk(MOBILE_ROOT).filter(
@@ -234,6 +320,7 @@ describe('安卓滚动条红线：全局隐藏原生滚动条，统一液态玻�
       readFileSync(join(MOBILE_ROOT, 'components', 'MobileGlassScrollSlider.svelte'), 'utf8')
     );
     expect(sliderSource).toContain('data-scroll-slider');
+    expect(sliderSource).toContain("target.closest('.m-sheet')");
     expect(sliderSource).not.toMatch(/backdrop-filter/i);
   });
 });

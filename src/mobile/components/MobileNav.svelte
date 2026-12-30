@@ -107,8 +107,9 @@
   let centerOrbSlotEl = $state<HTMLElement | null>(null);
   let cornerOrbEl = $state<HTMLElement | null>(null);
 
-  const dockHidden = $derived((dockCollapsed || immersive) && !iceOpen);
-  const railHidden = $derived(immersive && !railPeek && !iceOpen);
+  const dockHidden = $derived(dockCollapsed || immersive);
+  const railPeekEnabled = $derived(immersive && route !== 'reading');
+  const railHidden = $derived(immersive && (route === 'reading' || !railPeek));
   const readerDockActive = $derived(route === 'reading' && immersive);
 
   /** Ice 圆球中心的视口坐标，供聊天框从圆球位置展开。 */
@@ -170,7 +171,7 @@
         edgeTopTouchStartY = null;
         revealDock(true);
       }
-      if (edgeTouchStartX !== null && t.clientX - edgeTouchStartX > 24 && immersive) {
+      if (edgeTouchStartX !== null && t.clientX - edgeTouchStartX > 24 && railPeekEnabled) {
         edgeTouchStartX = null;
         railPeek = true;
         androidBridge.haptic('snap');
@@ -204,7 +205,11 @@
   });
 
   $effect(() => {
-    if (!immersive) railPeek = false;
+    if (!railPeekEnabled) railPeek = false;
+  });
+
+  $effect(() => {
+    if (iceOpen) railPeek = false;
   });
 
   $effect(() => {
@@ -413,7 +418,7 @@
   <aside
     class="m-rail"
     class:is-compact={railCompact}
-    class:is-peeking={immersive && !railHidden}
+    class:is-peeking={railPeekEnabled && !railHidden}
     class:is-immersive-hidden={railHidden}
     aria-label="侧边导航栏"
     aria-hidden={railHidden}

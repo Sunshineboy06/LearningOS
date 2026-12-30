@@ -2,7 +2,10 @@
 <html lang="zh-CN" data-theme="light">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#edf3f9" />
     <title>Learning OS</title>
@@ -17,6 +20,7 @@
         color: #1b2230;
         -webkit-tap-highlight-color: transparent;
         overscroll-behavior: none;
+        touch-action: pan-x pan-y;
       }
       html[data-theme='dark'] {
         background: #0f1419;
@@ -63,6 +67,24 @@
         opacity: 0;
       }
     </style>
+    <script>
+      // 禁止 WebView 整页捏合缩放；PDF/图片画布内部自行处理双指缩放。
+      (function () {
+        function blockGesture(e) {
+          e.preventDefault();
+        }
+        document.addEventListener('gesturestart', blockGesture, { passive: false });
+        document.addEventListener('gesturechange', blockGesture, { passive: false });
+        document.addEventListener('gestureend', blockGesture, { passive: false });
+        document.addEventListener(
+          'touchmove',
+          function (e) {
+            if (e.touches && e.touches.length > 1) e.preventDefault();
+          },
+          { passive: false }
+        );
+      })();
+    </script>
     <script>
       (function () {
         try {

@@ -3,6 +3,7 @@
   import type { Component } from 'svelte';
   import {
     androidBridge,
+    isNativeAndroidShell,
     type IceOrbMood,
     type IceOrbScene,
     type MobileFormFactor,
@@ -104,7 +105,8 @@
   let updateCheckTimer: ReturnType<typeof setTimeout> | null = null;
   let voiceHoldEnabled = $state(false);
 
-  let ActiveView = $state<Component<any> | null>(null);
+  let loadedViews = $state<Partial<Record<MobileRoute, Component<any>>>>({});
+  let mountedPrimaryRoutes = $state<MobileRoute[]>(['today']);
   let viewLoading = $state(false);
   let IceDrawerComp = $state<Component<any> | null>(null);
 
@@ -201,6 +203,12 @@
         navDirection = toIdx > fromIdx ? 1 : -1;
       } else {
         navDirection = 0;
+      }
+      if (typeof window !== 'undefined') {
+        const nextRoute = target.route;
+        requestAnimationFrame(() => {
+          if (route === nextRoute) window.scrollTo(0, 0);
+        });
       }
     }
     if (pushHistory) {
@@ -397,20 +405,15 @@
     }
   }
 
-  const loadedViewCache = new Map<MobileRoute, Component<any>>();
-
   $effect(() => {
     const currentRoute = route;
-    const cached = loadedViewCache.get(currentRoute);
-    if (cached) {
-      ActiveView = cached;
+    if (loadedViews[currentRoute]) {
       viewLoading = false;
       return;
     }
     const file = ROUTE_TO_FILE[currentRoute];
     const loader = viewModules[file];
     if (!loader) {
-      ActiveView = null;
       viewLoading = false;
       return;
     }
@@ -418,26 +421,30 @@
     viewLoading = true;
     loader()
       .then((mod) => {
-        loadedViewCache.set(currentRoute, mod.default);
-        if (!cancelled) {
-          ActiveView = mod.default;
-          viewLoading = false;
-        }
+        if (cancelled) return;
+        loadedViews = { ...loadedViews, [currentRoute]: mod.default };
+        viewLoading = false;
       })
       .catch(() => {
-        if (!cancelled) {
-          ActiveView = null;
-          viewLoading = false;
-        }
+        if (!cancelled) viewLoading = false;
       });
     return () => {
       cancelled = true;
     };
   });
 
+  $effect(() => {
+    if (PRIMARY_ROUTE_ORDER.includes(route) && !mountedPrimaryRoutes.includes(route)) {
+      mountedPrimaryRoutes = [...mountedPrimaryRoutes, route];
+    }
+  });
+
   onMount(() => {
     const speechWindow = window as any;
-    voiceHoldEnabled = Boolean(speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition);
+    // Android WebView 暴露 SpeechRecognition 构造器但实际无法识别；原生壳禁用长按假录音。
+    voiceHoldEnabled =
+      !isNativeAndroidShell() &&
+      Boolean(speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition);
     skyMoodOverride = readSavedSkyMood();
     applyTheme(readSavedTheme());
     applyTarget(currentTargetFromHash());
@@ -533,6 +540,41 @@
   });
 </script>
 
+{#snippet routeView(target: MobileRoute, viewComp: Component<any>)}
+  {@const View = viewComp}
+  <div
+    class="m-route-view"
+    class:is-active={route === target}
+    data-route-view={target}
+    aria-hidden={route !== target}
+  >
+    <View
+      {formFactor}
+      {shellInfo}
+      {themeMode}
+      {immersive}
+      active={route === target}
+      skyMood={activeSkyMood}
+      onSkyMoodChange={handleSkyMoodChange}
+      initialArticleId={navTarget.openArticleId ?? null}
+      openArticleId={navTarget.openArticleId ?? null}
+      initialSpaceId={navTarget.openSpaceId ?? null}
+      openSpaceId={navTarget.openSpaceId ?? null}
+      initialEnglishSegment={navTarget.englishSegment ?? null}
+      initialCoachSessionId={navTarget.openCoachSessionId ?? null}
+      initialExamId={navTarget.highlightExamId ?? null}
+      onImmersiveChange={setImmersive}
+      onThemeChange={applyTheme}
+      onNavigate={navigate}
+      onOpenIce={openIce}
+      onActivityChange={handleActivityChange}
+      onWordsDueChange={(n: number) => (wordsDueCount = n)}
+      onUpdateAvailable={(avail: boolean) => (hasUpdate = avail)}
+      onReplayOnboarding={replayOnboarding}
+    />
+  </div>
+{/snippet}
+
 <div
   class="m-shell"
   class:rail-compact={railCompact && formFactor === 'tablet-landscape'}
@@ -573,43 +615,30 @@
       onSwipeStep={handleSwipeStep}
       onBack={goBack}
     >
-      {#if ActiveView}
-        <ActiveView
-          {formFactor}
-          {shellInfo}
-          {themeMode}
-          {immersive}
-          skyMood={activeSkyMood}
-          onSkyMoodChange={handleSkyMoodChange}
-          initialArticleId={navTarget.openArticleId ?? null}
-          openArticleId={navTarget.openArticleId ?? null}
-          initialSpaceId={navTarget.openSpaceId ?? null}
-          openSpaceId={navTarget.openSpaceId ?? null}
-          initialEnglishSegment={navTarget.englishSegment ?? null}
-          initialCoachSessionId={navTarget.openCoachSessionId ?? null}
-          initialExamId={navTarget.highlightExamId ?? null}
-          onImmersiveChange={setImmersive}
-          onThemeChange={applyTheme}
-          onNavigate={navigate}
-          onOpenIce={openIce}
-          onActivityChange={handleActivityChange}
-          onWordsDueChange={(n: number) => (wordsDueCount = n)}
-          onUpdateAvailable={(avail: boolean) => (hasUpdate = avail)}
-          onReplayOnboarding={replayOnboarding}
-        />
-      {:else if viewLoading}
-        <div class="m-page m-placeholder">
-          <div class="m-skeleton-line w60"></div>
-          <div class="m-skeleton-card"></div>
-          <div class="m-skeleton-card sm"></div>
-        </div>
-      {:else}
-        <div class="m-page m-placeholder">
-          <section class="m-card m-empty-card">
-            <h2>{ROUTE_LABELS[route]}</h2>
-            <p>视图模块装配中，轻点下方 Ice 灵动球可立即呼出伴学抽屉。</p>
-          </section>
-        </div>
+      {#each mountedPrimaryRoutes as r (r)}
+        {#if loadedViews[r]}
+          {@const Comp = loadedViews[r]!}
+          {@render routeView(r, Comp)}
+        {/if}
+      {/each}
+      {#if isSecondaryRoute}
+        {#if loadedViews[route]}
+          {@const SecondaryComp = loadedViews[route]!}
+          {@render routeView(route, SecondaryComp)}
+        {:else if viewLoading}
+          <div class="m-page m-placeholder">
+            <div class="m-skeleton-line w60"></div>
+            <div class="m-skeleton-card"></div>
+            <div class="m-skeleton-card sm"></div>
+          </div>
+        {:else}
+          <div class="m-page m-placeholder">
+            <section class="m-card m-empty-card">
+              <h2>{ROUTE_LABELS[route]}</h2>
+              <p>视图模块装配中，轻点下方 Ice 灵动球可立即呼出伴学抽屉。</p>
+            </section>
+          </div>
+        {/if}
       {/if}
     </PageStack>
   </main>
@@ -640,7 +669,13 @@
       />
     {:else}
       <div class="m-ice-fallback">
-        <p class="m-ice-hi">你好，我是 Ice。有什么卡住的地方直接问我，或者长按底部圆球语音提问。</p>
+        <p class="m-ice-hi">
+          {#if voiceHoldEnabled}
+            你好，我是 Ice。有什么卡住的地方直接问我，或者长按底部圆球语音提问。
+          {:else}
+            你好，我是 Ice。有什么卡住的地方直接问我，轻点圆球即可打开对话框。
+          {/if}
+        </p>
         {#if iceContext?.prompt}
           <div class="m-card m-ice-quote">{iceContext.prompt}</div>
         {/if}
@@ -686,6 +721,14 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
+  }
+
+  .m-route-view {
+    display: none;
+  }
+
+  .m-route-view.is-active {
+    display: block;
   }
 
   .m-empty-card {

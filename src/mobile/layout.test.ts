@@ -1,14 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { flushSync, mount, unmount } from 'svelte';
+import { createRawSnippet, flushSync, mount, unmount } from 'svelte';
 import MobileNav from './components/MobileNav.svelte';
 import IceFloatingOrb from './components/IceFloatingOrb.svelte';
+import BottomSheet from './components/BottomSheet.svelte';
 import MobileTodayView from './views/MobileTodayView.svelte';
 import MobileCoursesView from './views/MobileCoursesView.svelte';
 import MobileReadingView from './views/MobileReadingView.svelte';
 import MobileEnglishView from './views/MobileEnglishView.svelte';
 import MobileFootprintsView from './views/MobileFootprintsView.svelte';
 import { androidBridge, shouldFireHaptic, type HapticPattern } from './bridge';
-import { resolveMobileFormFactor, MOBILE_BREAKPOINTS } from './theme/motion';
+import { resolveMobileFormFactor, MOBILE_BREAKPOINTS, mobileSheetOpenEase } from './theme/motion';
 import type { MobileFormFactor } from './bridge/types';
 
 const api = vi.hoisted(() => ({
@@ -1229,7 +1230,7 @@ describe('T24 导航显隐与系统返回的直觉交互', () => {
     expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }));
   });
 
-  it('没有语音识别能力时长按 Ice 球按轻点处理，不进入假录音态', () => {
+  it('没有语音识别能力时只有轻点 Ice 球才打开对话框，长按松手不会误开也不进入假录音态', () => {
     vi.useFakeTimers();
     const onTap = vi.fn();
     const onVoiceHoldStart = vi.fn();
@@ -1247,16 +1248,104 @@ describe('T24 导航显隐与系统返回的直觉交互', () => {
       Object.assign(ev, { pointerId: 7, clientX: 10, clientY: 10 });
       orb.dispatchEvent(ev);
     };
+
+    // 短按轻点：正常打开对话框。
     fire('pointerdown');
-    vi.advanceTimersByTime(300);
+    vi.advanceTimersByTime(120);
+    fire('pointerup');
+    flushSync();
+    expect(onTap).toHaveBeenCalledTimes(1);
+    expect(onVoiceHoldStart).not.toHaveBeenCalled();
+
+    // 长按超过 420ms：松手时不触发轻点，避免平板长按误开对话框。
+    fire('pointerdown');
+    vi.advanceTimersByTime(600);
     flushSync();
     expect(onVoiceHoldStart).not.toHaveBeenCalled();
     fire('pointerup');
     flushSync();
-    expect(onTap).toHaveBeenCalledOnce();
-    expect(onVoiceHoldStart).not.toHaveBeenCalled();
+    expect(onTap).toHaveBeenCalledTimes(1);
     expect(orb.getAttribute('aria-label')).not.toContain('长按');
     vi.useRealTimers();
+  });
+
+  it('对话卡遮罩只响应真实 pointerdown，合成 click 不会立刻关掉刚打开的 Ice 卡片', async () => {
+    const onClose = vi.fn();
+    const children = createRawSnippet(() => ({ render: () => '<span>Ice</span>' }));
+    mountView(BottomSheet, {
+      open: true,
+      formFactor: 'tablet-landscape',
+      title: 'Ice',
+      onClose,
+      children
+    });
+    flushSync();
+    const backdrop = q<HTMLElement>('.m-sheet-backdrop');
+    expect(backdrop).not.toBeNull();
+
+    // 轻点 Ice 球后在遮罩上补发的合成 click 必须被忽略。
+    backdrop!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    flushSync();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(q('.m-sheet')).not.toBeNull();
+
+    backdrop!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    flushSync();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    await new Promise((resolve) => setTimeout(resolve, 380));
+  });
+
+  it('阅读沉浸时左侧右滑不会唤出侧栏', () => {
+    mountView(
+      MobileNav,
+      navProps({
+        formFactor: 'tablet-landscape',
+        route: 'reading',
+        immersive: true
+      })
+    );
+    flushSync();
+    const fireTouch = (type: string, clientX: number, clientY: number) => {
+      const ev = new Event(type, { bubbles: true });
+      Object.defineProperty(ev, 'touches', {
+        configurable: true,
+        value: [{ clientX, clientY }]
+      });
+      window.dispatchEvent(ev);
+    };
+    fireTouch('touchstart', 10, 360);
+    fireTouch('touchmove', 90, 360);
+    flushSync();
+    const rail = q<HTMLElement>('.m-rail');
+    expect(rail?.classList.contains('is-immersive-hidden')).toBe(true);
+    expect(rail?.classList.contains('is-peeking')).toBe(false);
+    expect(rail?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('阅读沉浸时唤起 Ice，侧边栏仍保持隐藏', () => {
+    mountView(
+      MobileNav,
+      navProps({
+        formFactor: 'tablet-landscape',
+        route: 'reading',
+        immersive: true,
+        iceOpen: true
+      })
+    );
+    flushSync();
+    const rail = q<HTMLElement>('.m-rail');
+    expect(rail).not.toBeNull();
+    expect(rail?.classList.contains('is-immersive-hidden')).toBe(true);
+    expect(rail?.getAttribute('aria-hidden')).toBe('true');
+    expect(q('[data-region="reader-ice-dock"]')).not.toBeNull();
+  });
+
+  it('对话卡开场缓动快速展开并带轻微过冲回弹，避免线性僵硬', () => {
+    expect(mobileSheetOpenEase(0)).toBe(0);
+    expect(mobileSheetOpenEase(1)).toBe(1);
+    expect(mobileSheetOpenEase(0.35)).toBeGreaterThan(0.7);
+    expect(mobileSheetOpenEase(0.66)).toBeGreaterThan(1);
+    expect(mobileSheetOpenEase(0.66)).toBeLessThan(1.06);
   });
 
   it('系统返回键逐级退出：听课工作台 → 课程详情，课程详情 → 课程列表', async () => {

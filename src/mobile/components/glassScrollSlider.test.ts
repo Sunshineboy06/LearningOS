@@ -171,4 +171,48 @@ describe('MobileGlassScrollSlider 全局监听', () => {
     flushSync();
     expect(thumb!.classList.contains('is-visible')).toBe(false);
   });
+
+  it('对话卡内部滚动（如打开时聊天列表自动滚到底部）不显示全局滑块', () => {
+    vi.useFakeTimers();
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 844 });
+
+    const target = document.createElement('div');
+    document.body.appendChild(target);
+    mounted = mount(MobileGlassScrollSlider, { target, props: { routeKey: 'today' } });
+    flushSync();
+
+    const sheet = document.createElement('div');
+    sheet.className = 'm-sheet';
+    const scroller = document.createElement('div');
+    scroller.className = 'ice-chat-list';
+    Object.defineProperties(scroller, {
+      clientHeight: { configurable: true, value: 362 },
+      scrollHeight: { configurable: true, value: 1056 },
+      clientWidth: { configurable: true, value: 386 },
+      scrollWidth: { configurable: true, value: 386 },
+      scrollTop: { configurable: true, writable: true, value: 694 },
+      scrollLeft: { configurable: true, writable: true, value: 0 }
+    });
+    scroller.getBoundingClientRect = () =>
+      ({
+        top: 120,
+        left: 760,
+        right: 1146,
+        bottom: 482,
+        width: 386,
+        height: 362,
+        x: 760,
+        y: 120,
+        toJSON: () => ({})
+      }) as DOMRect;
+    sheet.appendChild(scroller);
+    document.body.appendChild(sheet);
+
+    scroller.dispatchEvent(new Event('scroll'));
+    vi.advanceTimersByTime(32);
+    flushSync();
+
+    expect(target.querySelector('[data-scroll-slider]')).toBeNull();
+  });
 });

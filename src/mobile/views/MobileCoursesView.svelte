@@ -35,6 +35,7 @@
 
   interface Props {
     formFactor: MobileFormFactor;
+    active?: boolean;
     openSpaceId?: string | null;
     onImmersiveChange?: (active: boolean) => void;
     onNavigate: (route: string) => void;
@@ -49,7 +50,7 @@
     lessonId?: string;
   }
 
-  let { formFactor, openSpaceId, onNavigate, onOpenIce, onImmersiveChange }: Props = $props();
+  let { formFactor, active = true, openSpaceId, onNavigate, onOpenIce, onImmersiveChange }: Props = $props();
 
   const isPhone = $derived(formFactor === 'phone');
   const isTablet = $derived(formFactor !== 'phone');
@@ -114,8 +115,15 @@
     resetAsrPipeline();
   });
 
+  // 缓存视图切走后退出沉浸并收尾课堂录音，避免隐藏页面继续抢返回键或录音。
+  $effect(() => {
+    if (active) return;
+    if (activeSession) closeWorkspace();
+  });
+
   // 系统返回键先退当前子视图：听课工作台 → 课程详情 → 课程列表。
   $effect(() => {
+    if (!active) return;
     if (activeSession) {
       return androidBridge.onSystemBack(() => {
         androidBridge.haptic('press');

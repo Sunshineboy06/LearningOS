@@ -488,8 +488,8 @@
     letter-spacing: inherit;
     line-height: inherit;
     cursor: pointer;
-    -webkit-user-select: none;
-    user-select: none;
+    -webkit-user-select: text;
+    user-select: text;
     -webkit-tap-highlight-color: transparent;
     touch-action: manipulation;
     transition:

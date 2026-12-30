@@ -23,18 +23,21 @@ export const MOBILE_MOTION_PRESETS: Record<MobileMotionTier, MobileSpringPreset>
   bouncy: { stiffness: 0.2, damping: 0.56, durationMs: 480 }
 };
 
-/** 供 Svelte JS transition 使用的真实弹簧缓动函数（轻微阻尼收尾，绝不机械猛撞）。 */
-export function mobileSpringEase(t: number): number {
-  if (t <= 0) return 0;
-  if (t >= 1) return 1;
-  return 1 - Math.exp(-6.2 * t) * Math.cos(3.4 * t);
-}
-
 /** 克制无过冲流体缓出（用于页面滑动、收起归位，丝滑收敛不浮夸）。 */
 export function mobileFluidEase(t: number): number {
   if (t <= 0) return 0;
   if (t >= 1) return 1;
   return 1 - Math.pow(1 - t, 3.6);
+}
+
+/** 轻盈 Q 弹的对话卡开场缓动：快速展开，末端轻微过冲后收住。 */
+export function mobileSheetOpenEase(t: number): number {
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  const c1 = 1.05;
+  const c3 = c1 + 1;
+  const u = t - 1;
+  return 1 + c3 * u * u * u + c1 * u * u;
 }
 
 export const MOBILE_BREAKPOINTS = {

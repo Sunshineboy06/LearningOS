@@ -151,6 +151,11 @@
   });
 
   const primaryArticle = $derived(articles.find((article) => article.id === primaryId));
+  const primaryIsCanvas = $derived.by(() => {
+    if (!primaryArticle) return false;
+    const modality = resolveSplitArticleModality(primaryArticle);
+    return modality.kind === 'pdf' || modality.kind === 'image';
+  });
 
   const splitEffective = $derived(
     canSplit && split && articles.length > 1 && primaryId !== ''
@@ -269,9 +274,10 @@
       <button
         type="button"
         class="m-reader-tabs-ball m-glass-pill m-pressable"
+        class:is-canvas={primaryIsCanvas}
         data-action="expand-reader-tabs"
         aria-label={`展开阅读标签（${tabList.length} 篇）`}
-        style:top={`calc(var(--m-safe-top, 0px) + ${safeTop + 10}px)`}
+        style:top={primaryIsCanvas ? 'auto' : `calc(var(--m-safe-top, 0px) + ${safeTop + 10}px)`}
         onclick={expandReaderTabs}
       >
         <Icon name="library" size={17} />
@@ -357,6 +363,11 @@
     background: var(--m-bg-top-glow), var(--m-bg);
     background-repeat: no-repeat;
     color: var(--m-ink);
+  }
+
+  .m-reader-tabs-ball.is-canvas {
+    top: auto;
+    bottom: calc(var(--m-safe-bottom, 0px) + 16px);
   }
 
   .m-reader-tabs-ball {

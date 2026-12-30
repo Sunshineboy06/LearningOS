@@ -66,6 +66,7 @@
 
   interface Props {
     formFactor: MobileFormFactor;
+    active?: boolean;
     initialEnglishSegment?: EnglishSegment | null;
     initialCoachSessionId?: string | null;
     onWordsDueChange?: (count: number) => void;
@@ -75,6 +76,7 @@
 
   let {
     formFactor,
+    active = true,
     onWordsDueChange,
     initialEnglishSegment = null,
     initialCoachSessionId = null,
@@ -566,8 +568,13 @@
     segment = next;
   }
 
+  $effect(() => {
+    if (!active && playing) audio.stop();
+  });
+
   // 在精听 / Coach 子页或选词面板按系统返回键时先回到默认背词页，而不是直接跳出英语空间。
   $effect(() => {
+    if (!active) return;
     if (segment === 'vocab' && !pickerOpen) return;
     return androidBridge.onSystemBack(() => {
       if (pickerOpen) {

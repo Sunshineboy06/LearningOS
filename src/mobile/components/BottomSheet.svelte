@@ -11,7 +11,7 @@
   import { fade, type TransitionConfig } from 'svelte/transition';
   import Icon from '../../components/Icon.svelte';
   import { androidBridge, type MobileFormFactor } from '../bridge';
-  import { mobileFluidEase, mobileSpringEase, prefersReducedMotion } from '../theme/motion';
+  import { mobileFluidEase, mobileSheetOpenEase, prefersReducedMotion } from '../theme/motion';
   import { resolveSheetOrigin, type SheetAnchorPoint } from './sheetAnchor';
 
   interface Props {
@@ -61,8 +61,8 @@
     const origin = resolveSheetOrigin(node.getBoundingClientRect?.(), params.anchor);
     if (origin) {
       return {
-        duration: 360,
-        easing: mobileSpringEase,
+        duration: 200,
+        easing: mobileSheetOpenEase,
         css: (t) => {
           const sx = +(0.18 + 0.82 * t).toFixed(4);
           const sy = +(0.14 + 0.86 * t).toFixed(4);
@@ -74,8 +74,8 @@
     const startX = params.landscape ? 16 : 0;
     const startYOffset = params.landscape ? 18 : 24;
     return {
-      duration: 340,
-      easing: mobileSpringEase,
+      duration: 200,
+      easing: mobileSheetOpenEase,
       css: (t, u) => {
         const sx = +(0.9 + 0.1 * t).toFixed(4);
         const sy = +(0.86 + 0.14 * t).toFixed(4);
@@ -92,7 +92,7 @@
     const origin = resolveSheetOrigin(node.getBoundingClientRect?.(), params.anchor);
     if (origin) {
       return {
-        duration: 220,
+        duration: 180,
         easing: mobileFluidEase,
         css: (t) => {
           const sx = +(0.18 + 0.82 * t).toFixed(4);
@@ -104,7 +104,7 @@
     const endX = params.landscape ? 14 : 0;
     const endYOffset = params.landscape ? 14 : 20;
     return {
-      duration: 220,
+      duration: 180,
       easing: mobileFluidEase,
       css: (t, u) => {
         const sx = +(0.92 + 0.08 * t).toFixed(4);
@@ -224,7 +224,7 @@
     role="presentation"
     transition:fade={{ duration: 200 }}
     style:opacity={dragging ? dragBackdropOpacity : undefined}
-    onclick={closeSheet}
+    onpointerdown={closeSheet}
   ></div>
 
   <div
@@ -441,4 +441,5 @@
     -webkit-overflow-scrolling: touch;
     padding: 16px;
   }
+
 </style>

@@ -47,6 +47,7 @@
 
   interface Props {
     formFactor: MobileFormFactor;
+    active?: boolean;
     skyMood?: SkyMood;
     onSkyMoodChange?: (mood: SkyMood) => void;
     onWordsDueChange?: (count: number) => void;
@@ -70,7 +71,7 @@
     custom: '自定义'
   };
 
-  let { formFactor, skyMood, onSkyMoodChange, onWordsDueChange, onNavigate, onOpenIce }: Props = $props();
+  let { formFactor, active = true, skyMood, onSkyMoodChange, onWordsDueChange, onNavigate, onOpenIce }: Props = $props();
 
   const isLandscape = $derived(formFactor === 'tablet-landscape');
   const margin = $derived(formFactor === 'phone' ? '16' : '24');
@@ -138,7 +139,7 @@
     void load().then(scheduleAutoPush);
 
     const onVisibility = () => {
-      if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+      if (!active || typeof document === 'undefined' || document.visibilityState !== 'visible') return;
       hasCompanionConfig = Boolean(getCompanionConfig());
       scheduleAutoPush();
     };
@@ -148,7 +149,7 @@
 
     let rafId = 0;
     const onScroll = () => {
-      if (rafId) return;
+      if (!active || rafId) return;
       rafId = window.requestAnimationFrame(() => {
         rafId = 0;
         scrollY = Math.max(0, Math.min(200, window.scrollY));
