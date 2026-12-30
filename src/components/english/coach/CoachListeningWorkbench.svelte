@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, tick } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import Icon from '../../Icon.svelte';
   import SynthesisWait from '../../motion/SynthesisWait.svelte';
   import { pendingSummaryText } from '../../motion/synthesisEta';
@@ -8,9 +8,11 @@
     getListeningProgress,
     listSavedWords,
     LISTENING_STAGES,
+    prewarmReadAloud,
     readAloud,
     recordSkillEvidence,
     setListeningStage,
+    splitSentences,
     stopSpeaking,
     toggleHardSentence,
     translateText,
@@ -99,11 +101,7 @@
   };
 
   function splitBlockSentences(text: string): string[] {
-    const clean = text.replace(/\s+/g, ' ').trim();
-    if (!clean) return [];
-    const matches = clean.match(/[^.!?。！？]+(?:[.!?。！？]+|$)/g);
-    const parts = (matches ?? [clean]).map((item) => item.trim()).filter(Boolean);
-    return parts.length > 0 ? parts : [clean];
+    return splitSentences(text);
   }
 
   let blockRows = $derived.by<BlockRow[]>(() => {
@@ -211,6 +209,10 @@
     highlightedBlock = -1;
     evidenceQuote = '';
     if (material) void loadListeningState(material.id, key);
+  });
+
+  onMount(() => {
+    prewarmReadAloud();
   });
 
   onDestroy(() => {

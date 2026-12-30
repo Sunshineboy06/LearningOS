@@ -1916,6 +1916,14 @@
       timerId = setTimeout(() => preloadReaderBundle(), 900);
     }
 
+    // One-time background self-check for already imported PDFs whose sentences were split by older extraction.
+    const pdfReblockTimer = setTimeout(() => {
+      if (!alive) return;
+      void import('./lib/light')
+        .then((m) => m.runPdfBlockSelfCheck())
+        .catch(() => {});
+    }, 5000);
+
     return () => {
       alive = false;
       if (scrollSaveFrame !== null && typeof cancelAnimationFrame === 'function') {
@@ -1950,6 +1958,7 @@
         win.cancelIdleCallback(idleId);
       }
       if (timerId !== null) clearTimeout(timerId);
+      clearTimeout(pdfReblockTimer);
     };
   });
 </script>

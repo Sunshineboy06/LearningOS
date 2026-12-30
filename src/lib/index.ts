@@ -357,6 +357,8 @@ export {
   ImportError // class ImportError extends Error { code: 'empty'|'unsupported'|'parse'|'too-large' }
 } from './import';
 export type { ImportOptions, ImportErrorCode } from './import';
+// One-time background self-check that repairs already imported PDF blocks whose sentences were split.
+export { reblockPdfArticle, runPdfBlockSelfCheck } from './import/pdf-reblock';
 // Largest single file for import, re-attaching an original and conversion (200 MB).
 export { MAX_IMPORT_BYTES, MAX_IMPORT_LABEL } from './import/limits';
 // Garbled-text detection/repair shared by imports, outline review and Markdown display.
@@ -597,6 +599,7 @@ export {
   speakWord, // (word) => void
   stopSpeaking, // () => void   stop current word/narration playback
   readAloud, // (blocks: Block[], startIndex, cb: ReadAloudCallbacks, rate?) => ReadAloudController
+  prewarmReadAloud, // () => void   warm the selected Piper voice while the listener is on the listening workbench
   PIPER_FEMALE_VOICE_ID, // 'piper:female'  lo.voice value selecting the standard female voice
   PIPER_MALE_VOICE_ID, // 'piper:male'  lo.voice value selecting the standard male voice
   BUNDLED_PIPER_VOICE_AVAILABLE, // true in Beta/dev builds where both bundled standard voice models are present
@@ -733,6 +736,7 @@ export {
 export {
   wordAtPoint, // (x, y, root: HTMLElement) => WordHit | null
   sentenceAt, // (text, index) => string
+  splitSentences, // (text) => string[]  sentence list that keeps quotes and abbreviations intact
   countWords, // (text) => number
   findFormRanges // (root: HTMLElement, forms: Set<string>) => Range[]  for saved-word underlines
 } from './text';

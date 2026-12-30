@@ -4,6 +4,7 @@ import type { EnglishCoachMaterial, LocalModelStatus, ReadAloudController } from
 
 const api = vi.hoisted(() => ({
   readAloud: vi.fn(),
+  prewarmReadAloud: vi.fn(),
   stopSpeaking: vi.fn(),
   BUNDLED_PIPER_VOICE_AVAILABLE: false,
   BUNDLED_PIPER_FEMALE_VOICE_AVAILABLE: true,
@@ -19,6 +20,11 @@ const api = vi.hoisted(() => ({
   getListeningProgress: vi.fn(),
   setListeningStage: vi.fn(),
   toggleHardSentence: vi.fn(),
+  splitSentences: (text: string) => {
+    const clean = text.replace(/\s+/g, ' ').trim();
+    if (!clean) return [];
+    return clean.split(/(?<=[.!?。！？])\s*/).map((item) => item.trim()).filter(Boolean);
+  },
   translateText: vi.fn(),
   listSavedWords: vi.fn(),
   recordSkillEvidence: vi.fn()

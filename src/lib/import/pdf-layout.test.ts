@@ -216,6 +216,37 @@ describe('PDF text reconstruction', () => {
     expect(texts.join(' ')).not.toMatch(/Axis scale|\u0001/);
   });
 
+  it('keeps wrapped lines of a label-and-content notes table inside the same paragraph', async () => {
+    const { blocks } = await reconstructPdf([page(
+      line('问好 + 抛题', 57, 100, 10, 60),
+      line('Good morning/afternoon, everyone. / Today I would like to talk about a very', 175, 101, 11, 345),
+      line('real question: / who should be held responsible / when AI gives harmful or false', 175, 118, 11, 360),
+      line('advice?', 175, 134, 11, 30),
+      line('总立场：共担', 57, 161, 10, 60),
+      line('In my view, / this should be a shared responsibility,', 175, 163, 11, 280)
+    )]);
+    expect(blocks.map((block) => block.text)).toEqual([
+      '问好 + 抛题 Good morning/afternoon, everyone. / Today I would like to talk about a very real question: / who should be held responsible / when AI gives harmful or false advice?',
+      '总立场：共担 In my view, / this should be a shared responsibility,'
+    ]);
+  });
+
+  it('keeps hanging-indented numbered outline items together and starts the next item cleanly', async () => {
+    const { blocks } = await reconstructPdf([page(
+      line('脱稿自测「记忆地图」', 51, 100, 11, 150),
+      line('1. Intro: real question', 54, 120, 11, 200),
+      line('2. Company: main party', 54, 138, 11, 210),
+      line('(manufacturer, not driver)', 66, 154, 11, 200),
+      line('3. User: not off the hook', 54, 176, 11, 210)
+    )]);
+    expect(blocks.map((block) => block.text)).toEqual([
+      '脱稿自测「记忆地图」',
+      '1. Intro: real question',
+      '2. Company: main party (manufacturer, not driver)',
+      '3. User: not off the hook'
+    ]);
+  });
+
   it('uses dictionary evidence before removing a line-end hyphen', async () => {
     const words = new Set(['information', 'indoor', 'in-door']);
     const { blocks } = await reconstructPdf([page(

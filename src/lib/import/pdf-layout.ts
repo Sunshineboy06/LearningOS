@@ -288,11 +288,24 @@ function paragraphs(lines: Line[], state: { references: boolean }): DraftBlock[]
   const blocks: DraftBlock[] = [];
   const typicalSize = median(lines.map((line) => line.size), 10);
   const lineGaps = lines.slice(1).map((line, i) => line.y - lines[i].y);
-  const pitch = median(lineGaps.filter((gap) => gap > 0 && gap <= typicalSize * 2), typicalSize * 1.25);
+  // Label rows share their baseline with the first content line, so measure pitch only between
+  // lines that start at the same column; otherwise row gaps shrink below the paragraph threshold.
+  const columnPitch = lines
+    .slice(1)
+    .map((line, i) => ({ gap: line.y - lines[i].y, sameColumn: Math.abs(line.x - lines[i].x) <= typicalSize }))
+    .filter(({ gap, sameColumn }) => sameColumn && gap > 0 && gap <= typicalSize * 2)
+    .map(({ gap }) => gap);
+  const pitch = median(columnPitch.length ? columnPitch : lineGaps.filter((gap) => gap > 0 && gap <= typicalSize * 2), typicalSize * 1.25);
   const indent = Math.max(5, typicalSize * 0.75);
   const edges = lines.map((line) => line.right).sort((a, b) => a - b);
   const columnRight = edges[Math.floor(edges.length * 0.8)] ?? 0;
   const columnLeft = lines.reduce((edge, line) => Math.min(edge, line.x), columnRight);
+  const columnWidth = columnRight - columnLeft;
+  // Notes/cheat-sheet tables put short labels in a left column and wrapped content in a right
+  // column: a continuation line starting there jumps far past the label edge and must stay in
+  // the same paragraph instead of looking like a first-line paragraph indent.
+  const contentShift = Math.max(typicalSize * 4, columnWidth * 0.12);
+  const hasContentColumn = lines.filter((line) => line.x - columnLeft > contentShift).length >= 2;
   let previous: Line | undefined;
   let paragraph: Line[] = [];
   function flush() {
@@ -309,13 +322,25 @@ function paragraphs(lines: Line[], state: { references: boolean }): DraftBlock[]
     }
     if (previous) {
       const gap = line.y - previous.y > Math.max(typicalSize * 1.55, pitch * 1.38);
-      const firstLine = (state.references ? previous.x - line.x : line.x - previous.x) > indent;
-      const columnWidth = columnRight - columnLeft;
+      const labelToContent = hasContentColumn &&
+        previous.x - columnLeft <= typicalSize * 2 &&
+        line.x - columnLeft > contentShift;
+      const contentToLabel = hasContentColumn &&
+        previous.x - columnLeft > contentShift &&
+        line.x - columnLeft <= typicalSize * 2;
+      const listItem = /^(?:\d+[.)]|[-•*])\s/.test(line.text) && line.x - columnLeft <= typicalSize * 1.5;
+      const listContinuation = paragraph.length > 0 &&
+        /^(?:\d+[.)]|[-•*])\s/.test(paragraph[0].text) &&
+        !/^(?:\d+[.)]|[-•*])\s/.test(line.text) &&
+        line.x - paragraph[0].x <= typicalSize * 3;
+      const firstLine = !labelToContent && !listContinuation &&
+        (state.references ? previous.x - line.x : line.x - previous.x) > indent;
       const endsSentence = /[.!?]["”’)]?$/.test(previous.text);
       const veryShort = previous.right - columnLeft < columnWidth * 0.53 && !/[-\u00ad‐,:;]$/.test(previous.text);
       const shortEnd = (endsSentence || veryShort) && /^[A-Z“(]/.test(line.text) &&
         columnRight - previous.right > Math.max(typicalSize * 2.1, columnWidth * 0.15);
-      if (gap || firstLine || (state.references ? /^\[\d+\]/.test(line.text) : shortEnd)) flush();
+      if (gap || firstLine || contentToLabel || listItem ||
+        (state.references ? /^\[\d+\]/.test(line.text) : shortEnd)) flush();
     }
     paragraph.push(line);
     previous = line;

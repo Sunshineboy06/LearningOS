@@ -38,6 +38,7 @@ const FUNCTIONS = [
   'getArticleSummary',
   'findLinkedAlignedArticle',
   'listArticles', 'getArticle', 'createArticle', 'updateProgress', 'deleteArticle', 'ensureSampleArticle', 'onArticlesChanged',
+  'reblockPdfArticle', 'runPdfBlockSelfCheck',
   'importText', 'importHtml', 'importFile', 'listenForBookmarklet', 'bookmarkletSource',
   'lookup', 'lookupLearnerExtension', 'getDictLearnerMeta', 'matchContextSense', 'lookupWithLearnerDetails',
   'saveWord', 'unsaveWord', 'getSavedWord', 'listSavedWords', 'savedForms', 'onWordsChanged',

@@ -19,6 +19,7 @@
     recentPracticeArticles,
     saveEnglishCoachDraft,
     saveExpression,
+    splitSentences as splitSentencesFromCore,
     stopSpeaking,
     updateEnglishCoachTaskConfig,
     type EnglishCoachDraft,
@@ -633,11 +634,7 @@
   }
 
   function splitSentences(text: string): string[] {
-    const clean = text.replace(/\s+/g, ' ').trim();
-    if (!clean) return [];
-    const matches = clean.match(/[^.!?。！？]+(?:[.!?。！？]+|$)/g);
-    const parts = (matches ?? [clean]).map((item) => item.trim()).filter(Boolean);
-    return parts.length > 0 ? parts : [clean];
+    return splitSentencesFromCore(text);
   }
 
   export function playRange(startBlock?: number, endBlock?: number, sentenceIndex?: number) {

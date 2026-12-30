@@ -63,6 +63,14 @@ export function sentenceAt(text: string, index: number): string {
   return sentence;
 }
 
+/** Sentence list that keeps closing quotes and abbreviations inside the sentence. */
+export function splitSentences(text: string): string[] {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (!clean) return [];
+  const parts = Array.from(sentenceRanges(clean), ({ start, end }) => clean.slice(start, end).trim()).filter(Boolean);
+  return parts.length > 0 ? parts : [clean];
+}
+
 export function countWords(text: string): number {
   return text.match(WORD)?.length ?? 0;
 }

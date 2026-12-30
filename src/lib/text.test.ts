@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { countWords, findFormRanges, sentenceAt, wordAtPoint } from './text';
+import { countWords, findFormRanges, sentenceAt, splitSentences, wordAtPoint } from './text';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -53,6 +53,14 @@ it('retrieves the full sentence with abbreviations and a decimal', () => {
 
   const news = 'In the U.S. market, Acme Inc. reported steady growth in Jan. 2026.';
   expect(sentenceAt(news, news.indexOf('Acme'))).toBe(news);
+});
+
+it('splits sentences without cutting closing quotes or abbreviations', () => {
+  expect(splitSentences('Many systems sound confident, / even when they are wrong / —a problem known as "hallucination." Next sentence stays whole.')).toEqual([
+    'Many systems sound confident, / even when they are wrong / —a problem known as "hallucination."',
+    'Next sentence stays whole.'
+  ]);
+  expect(splitSentences('Dr. Lee met U.S. students. They talked.')).toEqual(['Dr. Lee met U.S. students.', 'They talked.']);
 });
 
 it('counts whole words and highlights plain dictionary forms written with typographic punctuation', () => {

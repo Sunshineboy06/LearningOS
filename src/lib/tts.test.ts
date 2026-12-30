@@ -5,6 +5,7 @@ import {
   KOKORO_GB_FEMALE_VOICE_ID,
   PIPER_MALE_VOICE_ID,
   playVoicePreview,
+  prewarmReadAloud,
   listVoices,
   readAloud,
   setVoiceId,
@@ -411,5 +412,110 @@ it('normalizes typography before Piper synthesis without changing the displayed 
   } finally {
     stopSpeaking();
     generate.mockRestore();
+  }
+});
+
+it('reads only the English part of mixed Chinese-English material on the English voice', async () => {
+  const generate = mockPiperSynthesis();
+  const onEnd = vi.fn();
+  try {
+    readAloud([
+      { type: 'p', text: '模块一：开场与亮立场（3 句 · ~30s）' },
+      { type: 'p', text: '问好 + 抛题 Good morning/afternoon, everyone.' },
+      { type: 'p', text: 'User: tool → expert → pro' }
+    ], 0, { onEnd });
+    await vi.waitFor(() => expect(onEnd).toHaveBeenCalledOnce());
+    expect(generate.mock.calls.map((call) => call[0])).toEqual([
+      'Good morning, afternoon, everyone.',
+      'User: tool, expert, pro'
+    ]);
+  } finally {
+    stopSpeaking();
+    generate.mockRestore();
+  }
+});
+
+it('falls back to the system voice for material with no speakable English', async () => {
+  setVoiceId('piper:female');
+  synth.voices = [chinese];
+  const generate = vi.spyOn(piper, 'synthesizePiper');
+  try {
+    readAloud([{ type: 'p', text: '纯中文文章的第一段。' }], 0, {});
+    await vi.waitFor(() => expect(synth.speak).toHaveBeenCalledOnce());
+    expect(generate).not.toHaveBeenCalled();
+    expect(synth.speak.mock.calls[0][0].text).toBe('纯中文文章的第一段。');
+  } finally {
+    stopSpeaking();
+    generate.mockRestore();
+    setVoiceId(null);
+  }
+});
+
+it('starts playback once the opening chunk is long enough instead of waiting for four chunks', async () => {
+  vi.stubGlobal('Audio', ManualAudio);
+  vi.stubGlobal('Worker', class {});
+  if (!URL.createObjectURL) URL.createObjectURL = () => 'blob:test';
+  if (!URL.revokeObjectURL) URL.revokeObjectURL = () => {};
+  const resolvers: Array<(value: { wav: ArrayBuffer; duration: number }) => void> = [];
+  const generate = vi.spyOn(piper, 'synthesizePiper').mockImplementation(
+    () => new Promise((resolve) => { resolvers.push(resolve); })
+  );
+  const onStart = vi.fn();
+  const blocks = [1, 2, 3, 4].map((n) => ({ type: 'p' as const, text: `Paragraph ${n} is long enough to fill a few seconds.` }));
+  try {
+    const controller = readAloud(blocks, 0, { onStart });
+    await vi.waitFor(() => expect(resolvers.length).toBeGreaterThanOrEqual(3));
+    expect(onStart).not.toHaveBeenCalled();
+    resolvers[0]({ wav: new ArrayBuffer(8), duration: 6 });
+    await vi.waitFor(() => expect(onStart).toHaveBeenCalledOnce());
+    controller.stop();
+  } finally {
+    stopSpeaking();
+    generate.mockRestore();
+  }
+});
+
+it('still buffers the next chunk when the opening chunk is short', async () => {
+  vi.stubGlobal('Audio', ManualAudio);
+  vi.stubGlobal('Worker', class {});
+  if (!URL.createObjectURL) URL.createObjectURL = () => 'blob:test';
+  if (!URL.revokeObjectURL) URL.revokeObjectURL = () => {};
+  const resolvers: Array<(value: { wav: ArrayBuffer; duration: number }) => void> = [];
+  const generate = vi.spyOn(piper, 'synthesizePiper').mockImplementation(
+    () => new Promise((resolve) => { resolvers.push(resolve); })
+  );
+  const onStart = vi.fn();
+  const blocks = [1, 2, 3].map((n) => ({ type: 'p' as const, text: `Short heading paragraph ${n} still fills a second.` }));
+  try {
+    const controller = readAloud(blocks, 0, { onStart });
+    await vi.waitFor(() => expect(resolvers.length).toBeGreaterThanOrEqual(3));
+    resolvers[0]({ wav: new ArrayBuffer(8), duration: 1 });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(onStart).not.toHaveBeenCalled();
+    resolvers[1]({ wav: new ArrayBuffer(8), duration: 4 });
+    await vi.waitFor(() => expect(onStart).toHaveBeenCalledOnce());
+    controller.stop();
+  } finally {
+    stopSpeaking();
+    generate.mockRestore();
+  }
+});
+
+it('prewarms only the selected Piper voice on the listening workbench', () => {
+  vi.stubGlobal('Worker', class {});
+  vi.stubGlobal('Audio', class {});
+  const prewarm = vi.spyOn(piper, 'prewarmPiper').mockImplementation(() => {});
+  try {
+    setVoiceId('piper:female');
+    prewarmReadAloud();
+    expect(prewarm).toHaveBeenCalledWith('tts-std-female');
+
+    prewarm.mockClear();
+    setVoiceId(KOKORO_GB_FEMALE_VOICE_ID);
+    prewarmReadAloud();
+    expect(prewarm).not.toHaveBeenCalled();
+  } finally {
+    prewarm.mockRestore();
+    setVoiceId(null);
   }
 });

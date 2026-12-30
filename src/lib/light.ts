@@ -83,3 +83,8 @@ export async function startAndroidRealtimeSync(): Promise<() => void> {
 export async function startCompanionTaskRunner(): Promise<() => void> {
   return (await import('./companion-tasks')).startCompanionTaskRunner();
 }
+
+// Lazy one-time PDF block self-check; keeps pdf.js and the repair logic out of the first-screen chunk.
+export async function runPdfBlockSelfCheck() {
+  return (await import('./import/pdf-reblock')).runPdfBlockSelfCheck();
+}
