@@ -71,3 +71,34 @@ describe('MobileSettingsView 阅读偏好', () => {
     ).toBe('true');
   });
 });
+
+describe('MobileSettingsView 主题切换与根组件同步', () => {
+  it('切换主题时分发 lo:mobile-theme，让根组件同步天空背景与深浅色状态', () => {
+    const events: string[] = [];
+    const listener = (e: Event) => events.push((e as CustomEvent<string>).detail);
+    window.addEventListener('lo:mobile-theme', listener);
+    try {
+      const target = render();
+      const themeGroup = target.querySelector('[aria-label="外观主题"]')!;
+      const dark = Array.from(themeGroup.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === '深色'
+      ) as HTMLButtonElement;
+      expect(dark).toBeTruthy();
+      events.length = 0;
+      dark.click();
+      flushSync();
+      expect(document.documentElement.dataset.theme).toBe('dark');
+      expect(events).toContain('dark');
+
+      const light = Array.from(themeGroup.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === '浅色'
+      ) as HTMLButtonElement;
+      light.click();
+      flushSync();
+      expect(document.documentElement.dataset.theme).toBe('light');
+      expect(events[events.length - 1]).toBe('light');
+    } finally {
+      window.removeEventListener('lo:mobile-theme', listener);
+    }
+  });
+});

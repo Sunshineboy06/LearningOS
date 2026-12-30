@@ -147,6 +147,10 @@
       // ignore
     }
     androidBridge.setStatusBar(resolved, '');
+    // 通知根组件同步 resolvedTheme（今天页天空背景、深浅色状态栏与主题记忆）。
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('lo:mobile-theme', { detail: mode }));
+    }
     if (withHaptic) androidBridge.haptic('selection');
   }
 
