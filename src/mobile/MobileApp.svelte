@@ -657,7 +657,7 @@
     {formFactor}
     title={iceContext?.label ? `Ice · ${iceContext.label}` : 'Ice · 个人管家'}
     initialSnap="half"
-    openHaptic="snap"
+    openHaptic="none"
     fillBody
     sideAnchor={iceSide}
     anchor={iceAnchor}

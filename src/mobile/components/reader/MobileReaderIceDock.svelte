@@ -168,7 +168,6 @@
         revealTimer = null;
         expanded = false;
       }, REVEAL_TIMEOUT_MS);
-      androidBridge.haptic('selection');
       return;
     }
     const currentX = restX;
@@ -209,7 +208,6 @@
     ratio = maxTop > minTop ? clamp((finalY - minTop) / (maxTop - minTop), 0, 1) : 0;
     side = finalCenterX < viewportW / 2 ? 'left' : 'right';
     save();
-    androidBridge.haptic('snap');
     if (!nearEdge) onTap?.(anchorAt(finalX, finalY));
   }
 </script>

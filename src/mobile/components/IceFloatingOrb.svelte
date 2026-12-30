@@ -1,11 +1,11 @@
 <script lang="ts">
   /**
    * 底部正中「灵动 Ice 悬浮球」（Muse 感 Q 弹果冻阻尼 + 长按原地声纹波动）
-   * - 轻点松手：过冲 Q 弹回弹 → 打开干净的 Ice 输入对话框（开启瞬间双脉冲震动）
+   * - 轻点松手：过冲 Q 弹回弹 → 打开干净的 Ice 输入对话框
    * - 长按 >240ms：不弹对话框！就在手指按住的原地，球体丝滑扩张并化作动态声纹图案波动 + 柔光涟漪；
    *   松手立即完成采集并交由 Ice 回复；按住时上滑 >56px 提示并取消本次语音。
    */
-  import { androidBridge, type IceOrbMood, type IceOrbScene } from '../bridge';
+  import type { IceOrbMood, IceOrbScene } from '../bridge';
   import { createMobileSpring } from '../theme/motion';
 
   interface Props {
@@ -126,7 +126,6 @@
 
     scaleX.target = 0.91;
     scaleY.target = 0.86;
-    androidBridge.haptic('press');
 
     clearHoldTimer();
     if (!voiceHoldEnabled) {
@@ -145,7 +144,6 @@
       scaleX.target = 1.18;
       scaleY.target = 1.18;
       offsetY.target = -6;
-      androidBridge.haptic('holdStart');
       onVoiceHoldStart?.();
     }, HOLD_THRESHOLD_MS);
   }
@@ -163,7 +161,6 @@
         scaleY.target = 1.03;
         offsetX.target = 0;
         offsetY.target = 0;
-        androidBridge.haptic('selection');
       }
       if (dragMoved) {
         dragDx = dx;
@@ -179,7 +176,6 @@
       const nowCancel = dy < -CANCEL_DRAG_UP_PX;
       if (nowCancel !== cancelZone) {
         cancelZone = nowCancel;
-        androidBridge.haptic(nowCancel ? 'holdCancel' : 'selection');
       }
       return;
     }
@@ -211,7 +207,6 @@
 
     if (wasHolding) {
       resetJelly();
-      androidBridge.haptic(cancelled ? 'holdCancel' : 'snap');
       onVoiceHoldEnd?.(cancelled);
       return;
     }
