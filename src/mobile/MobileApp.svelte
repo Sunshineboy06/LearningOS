@@ -504,6 +504,14 @@
     let unsubscribeSync: (() => void) | undefined;
     let stopRealtimeSync: (() => void) | undefined;
     let disposed = false;
+    // One-time background self-check for PDFs imported on this device with older block extraction.
+    const pdfReblockTimer = setTimeout(() => {
+      if (disposed) return;
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      void import('../lib')
+        .then(({ runPdfBlockSelfCheck }) => runPdfBlockSelfCheck({ limit: 1 }))
+        .catch(() => {});
+    }, 6000);
     void startAndroidRealtimeSync()
       .then((stop) => {
         if (disposed) stop();
@@ -523,6 +531,7 @@
 
     return () => {
       disposed = true;
+      clearTimeout(pdfReblockTimer);
       unsubscribeSync?.();
       stopRealtimeSync?.();
       if (updateCheckTimer != null) {
