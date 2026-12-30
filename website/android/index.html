@@ -923,7 +923,7 @@
           <div class="and-head" data-reveal>
             <span class="eyebrow"><i></i>下载</span>
             <h2 id="download-title" class="and-title">把 Learning OS，<br>装进你的手机。</h2>
-            <p class="and-sub">Android 安装包正在做发布前的最后准备。下载按钮会读取同源更新清单，开放后自动显示最新版本号、大小与 SHA-256 校验值。</p>
+            <p class="and-sub">Android 双架构正式签名安装包现已开放下载。下载按钮会读取同源更新清单，自动显示最新版本号、大小与 SHA-256 校验值。</p>
           </div>
           <div class="and-download-layout">
             <div class="panel download-card and-dl-card" data-reveal>
@@ -935,10 +935,10 @@
                 </div>
               </div>
               <div class="download-meta">
-                <div class="meta-box"><small>版本</small><strong data-android-version>1.0.0</strong></div>
-                <div class="meta-box"><small>发布日期</small><strong data-android-date>即将公布</strong></div>
-                <div class="meta-box"><small>64 位版大小</small><strong data-android-size="arm64-v8a">—</strong></div>
-                <div class="meta-box"><small>32 位版大小</small><strong data-android-size="armeabi-v7a">—</strong></div>
+                <div class="meta-box"><small>版本</small><strong data-android-version>319.1.6</strong></div>
+                <div class="meta-box"><small>发布日期</small><strong data-android-date>2026年12月31日</strong></div>
+                <div class="meta-box"><small>64 位版大小</small><strong data-android-size="arm64-v8a">81.9 MB</strong></div>
+                <div class="meta-box"><small>32 位版大小</small><strong data-android-size="armeabi-v7a">83.6 MB</strong></div>
               </div>
               <div>
                 <small class="meta-box-label" style="display:block;font-size:11px;font-weight:700;letter-spacing:.04em;color:var(--ink-2);margin-bottom:3px;">SHA-256</small>
@@ -951,8 +951,8 @@
                     <small>适用于绝大多数近年的手机与平板</small>
                   </div>
                   <div class="download-actions and-dl-actions">
-                    <a class="pill pill-primary pill-large is-disabled" data-android-download="arm64-v8a" aria-disabled="true">内测中 · 即将开放下载</a>
-                    <a class="pill pill-outline" data-android-backup="arm64-v8a" hidden aria-disabled="true">备用下载</a>
+                    <a class="pill pill-primary pill-large" data-android-download="arm64-v8a" href="https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/v319.1.6/LearningOS-319.1.6-android-arm64-v8a.apk">下载 64 位版</a>
+                    <a class="pill pill-outline" data-android-backup="arm64-v8a" href="https://pub-03b55b5506494a618d8fcc931770fd03.r2.dev/releases/android/LearningOS-319.1.6-android-arm64-v8a.apk" hidden aria-disabled="true">备用下载</a>
                   </div>
                 </div>
                 <div class="and-variant-row" data-android-variant="armeabi-v7a">
@@ -961,12 +961,12 @@
                     <small>适用于只支持 32 位的旧机型</small>
                   </div>
                   <div class="download-actions and-dl-actions">
-                    <a class="pill pill-outline pill-large is-disabled" data-android-download="armeabi-v7a" aria-disabled="true">内测中 · 即将开放下载</a>
-                    <a class="pill pill-outline" data-android-backup="armeabi-v7a" hidden aria-disabled="true">备用下载</a>
+                    <a class="pill pill-outline pill-large" data-android-download="armeabi-v7a" href="https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/v319.1.6/LearningOS-319.1.6-android-armeabi-v7a.apk">下载 32 位版</a>
+                    <a class="pill pill-outline" data-android-backup="armeabi-v7a" href="https://pub-03b55b5506494a618d8fcc931770fd03.r2.dev/releases/android/LearningOS-319.1.6-android-armeabi-v7a.apk" hidden aria-disabled="true">备用下载</a>
                   </div>
                 </div>
               </div>
-              <p class="download-status" data-android-status role="status">正在准备 Android 安装包，稍后开放下载。</p>
+              <p class="download-status" data-android-status role="status">正在读取最新版本信息…</p>
               <p class="and-dl-notes" data-android-notes hidden></p>
               <p class="and-dl-note">两个架构分别提供独立安装包，请按设备选择 64 位或 32 位版本。版本号、发布日期、大小与 SHA-256 读取自同源更新清单 <code>android/latest.json</code>。正式发布后同时提供 SHA-256 校验值，安装前可自行核对；应用内更新也会通过同一份签名清单检查。</p>
             </div>
@@ -1205,7 +1205,7 @@
             const arch = btn.getAttribute('data-android-download') || 'arm64-v8a';
             const v = variants[arch];
             const label = v.size > 0 ? `下载${ARCH_LABEL[arch]}（${formatSize(v.size)}）` : `下载${ARCH_LABEL[arch]}`;
-            setButton(btn, v.apk, label, '内测中 · 即将开放下载');
+            setButton(btn, v.apk, label, '下载 Android 版');
           });
           backupBtns.forEach((btn) => {
             const arch = btn.getAttribute('data-android-backup') || 'arm64-v8a';
@@ -1225,13 +1225,16 @@
           if (ARCHS.some((arch) => variants[arch].apk)) {
             setStatus('已读取最新版本信息。');
           } else {
-            setStatus('Android 安装包正在准备中，正式发布后会在这里开放下载。');
+            setStatus('Android 安装包暂未开放下载，请稍后再试。');
           }
         })
         .catch(() => {
-          downloadBtns.forEach((btn) => setButton(btn, '', '', '内测中 · 即将开放下载'));
+          downloadBtns.forEach((btn) => {
+            btn.removeAttribute('aria-disabled');
+            btn.classList.remove('is-disabled');
+          });
           backupBtns.forEach((btn) => { btn.hidden = true; });
-          setStatus('暂时读取不到版本信息，请稍后再试；也可以先到 GitHub 查看项目进展。', true);
+          setStatus('暂时读取不到版本信息，请稍后再试；也可以稍后刷新页面或到 GitHub 查看项目进展。', true);
         });
     })();
   </script>

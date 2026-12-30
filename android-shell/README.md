@@ -11,14 +11,15 @@
 
 ## 构建与联调
 
-工程使用 Gradle 9.9.2、AGP 9.5.2 内置 Kotlin、JDK 17、Android SDK 36。当前包名 com.learningos.android.v2，壳版本 1.0.0（versionCode 1）。从本目录执行
+工程使用 Gradle 9.9.2、AGP 9.5.2 内置 Kotlin、JDK 17、Android SDK 36。当前包名 com.learningos.android.v2，壳版本 319.1.6（versionCode 2）。从本目录执行
 
 ```powershell
 .\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
 - 产物位于 app/build/outputs/apk/debug/app-arm64-v8a-debug.apk 与 app-armeabi-v7a-debug.apk（Gradle ABI splits 分别打包，不产 universal APK）。未同步网页时仅 Debug 引入 src/debugFallback 的触感自检页。完整页面由仓库根目录的 node scripts/build-android-bundle.mjs --sync-shell 生成至 app/src/main/assets/www，重新构建后自检页自动退出。
-- 签名采用原始 manifest.json 字节和 Base64 格式 manifest.sig。用 Gradle 属性 otaPublicKey 提供 32 字节裸公钥的 Base64 文本，不传私钥。Debug 默认拒绝无公钥更新。仅本地受控调试且公钥为空时可显式传 -PallowUnsignedDebug=true，仍校验文件大小及 SHA-256。Release 构建要求存在网页入口和公钥，忽略 Debug 开关。
+- 正式发布签名：仓库根目录 `android-shell/keystore.properties` 或环境变量 `LO_ANDROID_KEYSTORE_PROPERTIES` 指向仓库外的签名属性文件（`storeFile`/`storePassword`/`keyAlias`/`keyPassword`），该文件与 `*.jks`/`*.p12` 已 gitignore 且不得提交；Release 构建缺少签名配置会直接失败。构建正式安装包执行 `.\gradlew.bat --offline :app:assembleRelease`，产物位于 `app/build/outputs/apk/release/app-arm64-v8a-release.apk` 与 `app-armeabi-v7a-release.apk`。
+- 热更新签名采用原始 manifest.json 字节和 Base64 格式 manifest.sig。`gradle.properties` 的 `otaPublicKey` 提供 32 字节裸 Ed25519 公钥的 Base64 文本（公钥可入库，不传私钥）；构建签名热更包时用环境变量 `LO_ANDROID_OTA_KEY_FILE` 指向仓库外私钥文件。Debug 默认拒绝无公钥更新。仅本地受控调试且公钥为空时可显式传 -PallowUnsignedDebug=true，仍校验文件大小及 SHA-256。Release 构建要求存在网页入口、公钥与正式签名配置，忽略 Debug 开关。
 - HotUpdater 写入非活动目录，状态文件原子发布。启动时消费 pendingSlot，试运行期间 activeSlot 仍指向最后稳定版本。前端应在首屏挂载后调用 androidBridge.markAppReady()。超时或试运行渲染崩溃会重建 WebView，试运行进程被杀则下次冷启动回退。外置包在 filesDir/packs 下独立存放，当前仅按非空文件量列出状态，安装与校验见 Stage 2。
 - 虚拟域名为 https://appassets.learningos.local/ 。WebView 禁用混合内容，XML 默认拒绝明文并单列回环。Android XML 无法按 CIDR 匹配，companion.js 将 HTTP 的 /api/v1/ fetch 转到一次性同源请求，Transport 仅向 RFC1918 和 127/8 字面 IPv4 直连，使用系统 org.apache.http.legacy 解析分块响应，不接受重定向。公网更新仅走 HTTPS，文件与清单须同源。
 - EasyTier 仅从 nativeLibraryDir 启动，日志保留脱敏事件。进程进入后台 60 秒后终止子进程，回到前台只按仍有效的配置恢复。旧 src/lib/storage/companion.ts 的 ensureAndroidP2pTunnel 仍有 Tauri 判断，协调方需核对移动页面是否直接使用 androidBridge 的 P2P 接口。

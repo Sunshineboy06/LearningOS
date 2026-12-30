@@ -4,6 +4,14 @@ def publicKey = providers.gradleProperty('otaPublicKey').getOrElse('')
 if (publicKey && (!(publicKey ==~ /[A-Za-z0-9+\/]{43}=?/) || publicKey.decodeBase64().length != 32)) {
     throw new GradleException('otaPublicKey 必须是 Base64 编码的 32 字节 Ed25519 公钥')
 }
+def signingProps = new Properties()
+def signingPropsPath = providers.gradleProperty('androidSigningProperties').orNull
+    ?: System.getenv('LO_ANDROID_KEYSTORE_PROPERTIES')
+if (!signingPropsPath && rootProject.file('keystore.properties').exists()) signingPropsPath = rootProject.file('keystore.properties').absolutePath
+if (signingPropsPath) {
+    def signingPropsFile = file(signingPropsPath)
+    if (signingPropsFile.exists()) signingPropsFile.withInputStream { signingProps.load(it) }
+}
 android {
     namespace = 'com.learningos.android.v2'
     compileSdk 36
@@ -12,8 +20,8 @@ android {
         applicationId 'com.learningos.android.v2'
         minSdk 26
         targetSdk 36
-        versionCode 1
-        versionName '1.0.0'
+        versionCode 2
+        versionName '319.1.6'
         buildConfigField 'String', 'OTA_KEY', '"' + publicKey + '"'
         buildConfigField 'boolean', 'ALLOW_UNSIGNED', 'false'
     }
@@ -30,11 +38,22 @@ android {
             universalApk = false
         }
     }
+    signingConfigs {
+        release {
+            if (signingProps['storeFile']) {
+                storeFile file(signingProps['storeFile'])
+                storePassword signingProps['storePassword']
+                keyAlias signingProps['keyAlias']
+                keyPassword signingProps['keyPassword']
+            }
+        }
+    }
     buildTypes {
         debug {
             buildConfigField 'boolean', 'ALLOW_UNSIGNED', (providers.gradleProperty('allowUnsignedDebug').orNull == 'true').toString()
         }
         release {
+            signingConfig signingConfigs.release
             minifyEnabled = true
             shrinkResources = true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'sherpa.pro'
@@ -54,6 +73,9 @@ tasks.register('verifyReleaseInputs') {
     doLast {
         if (!publicKey || !file('src/main/assets/www/index.html').isFile()) {
             throw new GradleException('Release 需要配置 otaPublicKey 并同步移动端网页包')
+        }
+        if (!android.signingConfigs.release.storeFile?.isFile()) {
+            throw new GradleException('Release 需要配置正式签名密钥（keystore.properties 或 LO_ANDROID_KEYSTORE_PROPERTIES）')
         }
     }
 }

@@ -19,7 +19,7 @@
 - **静下心想搞懂一节课的时候**，它把资料排版、板书整理、上下文查证这些杂活接过去。卡住了随手一问，推导的断层当场补上，想通的还是你自己。
 - **平时松懈了一阵、考前要突击的时候**，它把这学期哪怕只有三五次认真听课留下的板书、提问和错题找回来串成体系，让平时的每一点认真都兑现成考前的底气。
 
-当前正式版为 **V319.1.5**，提供 Windows 10 / 11（64 位）桌面应用，Android v2 原生版已发布（[官网](https://android.learningos2026.xyz/)）。基础阅读、查词、记笔记和间隔复习无需注册或配置 AI；接入模型后，可以使用结合资料的问答、双语翻译、板书识别、写作批改和出题等功能。
+当前正式版为 **V319.1.6**，提供 Windows 10 / 11（64 位）桌面应用，Android v2 原生版已发布（[官网](https://android.learningos2026.xyz/)）。基础阅读、查词、记笔记和间隔复习无需注册或配置 AI；接入模型后，可以使用结合资料的问答、双语翻译、板书识别、写作批改和出题等功能。
 
 ## 六个空间
 
@@ -94,7 +94,7 @@ Ice 支持上传 PDF、Word、PPT、Excel、Markdown、文本与常见代码文�
 
 ## 下载与更新
 
-当前正式版 **V319.1.5** 提供 Windows 10 / 11（64 位）安装包：
+当前正式版 **V319.1.6** 提供 Windows 10 / 11（64 位）安装包：
 
 - 官网下载：[https://learningos2026.xyz/download/](https://learningos2026.xyz/download/)（主按钮走 CNB 国内加速线路，Cloudflare R2 作为备用线路）
 - GitHub Releases：[https://github.com/Sunshineboy06/LearningOS/releases](https://github.com/Sunshineboy06/LearningOS/releases)

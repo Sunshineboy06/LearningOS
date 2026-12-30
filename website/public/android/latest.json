@@ -1,34 +1,34 @@
 {
-  "version": "1.0.0",
-  "pub_date": "",
-  "notes": "",
+  "version": "319.1.6",
+  "pub_date": "2026-12-31T02:45:00+08:00",
+  "notes": "正式签名双架构安装包；新增课堂录音本地转写与课堂记录回看、Ice 公式排版、扫码配对，修复朗读混排与 PDF 分块等问题。",
   "min_android": "8.0",
   "arch": "arm64-v8a",
-  "size": 0,
-  "sha256": "",
+  "size": 85840697,
+  "sha256": "e7bd52a00e480b2b9386f7c984ad7f7dc43934df10da5cbb659fdee0a09f84ee",
   "downloads": {
-    "apk": "",
-    "backup_apk": ""
+    "apk": "https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/v319.1.6/LearningOS-319.1.6-android-arm64-v8a.apk",
+    "backup_apk": "https://pub-03b55b5506494a618d8fcc931770fd03.r2.dev/releases/android/LearningOS-319.1.6-android-arm64-v8a.apk"
   },
   "variants": [
     {
       "arch": "arm64-v8a",
       "label": "64 位版（推荐）",
-      "size": 0,
-      "sha256": "",
+      "size": 85840697,
+      "sha256": "e7bd52a00e480b2b9386f7c984ad7f7dc43934df10da5cbb659fdee0a09f84ee",
       "downloads": {
-        "apk": "",
-        "backup_apk": ""
+        "apk": "https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/v319.1.6/LearningOS-319.1.6-android-arm64-v8a.apk",
+        "backup_apk": "https://pub-03b55b5506494a618d8fcc931770fd03.r2.dev/releases/android/LearningOS-319.1.6-android-arm64-v8a.apk"
       }
     },
     {
       "arch": "armeabi-v7a",
       "label": "32 位版",
-      "size": 0,
-      "sha256": "",
+      "size": 87707191,
+      "sha256": "c128b9c0a2070903978a40c6264c0d17aa03afea79c54423ef2fea07746263e9",
       "downloads": {
-        "apk": "",
-        "backup_apk": ""
+        "apk": "https://cnb.cool/sunshineboy06/learningos-release/-/releases/download/v319.1.6/LearningOS-319.1.6-android-armeabi-v7a.apk",
+        "backup_apk": "https://pub-03b55b5506494a618d8fcc931770fd03.r2.dev/releases/android/LearningOS-319.1.6-android-armeabi-v7a.apk"
       }
     }
   ]

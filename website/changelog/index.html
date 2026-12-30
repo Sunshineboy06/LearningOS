@@ -129,7 +129,7 @@
       <div class="wrap">
         <div class="panel">
           <div class="changelog-toolbar">
-            <span class="cl-count">共 12 个版本 · 点击版本标题展开或收起详细改动</span>
+            <span class="cl-count">共 13 个版本 · 点击版本标题展开或收起详细改动</span>
             <span class="cl-btns">
               <button type="button" data-cl-open>展开全部</button>
               <button type="button" data-cl-close>收起全部</button>
@@ -137,6 +137,24 @@
           </div>
           <div class="changelog-list">
             <details class="cl-entry" open>
+              <summary>
+                <span class="cl-date">2026-12-31</span>
+                <span class="cl-version">319.1.6</span>
+                <span class="cl-title">安卓签名安装包开放下载，课堂记录与伴侣扫码完善</span>
+                <span class="cl-toggle" aria-hidden="true"></span>
+                <span class="cl-brief">正式发布双架构（64 位 / 32 位）签名的 Android 安装包并开放官网下载与签名热更新；安卓端上线课堂录音本地转写与课堂记录回看、电脑伴侣扫码配对、Ice 公式与 Markdown 排版；桌面端新增课程短期任务与老师备注、消息提醒分级、Ice 桌宠欢迎动作，并修复中英混排朗读与旧 PDF 分块问题。</span>
+              </summary>
+              <div class="cl-body">
+                <ul>
+                  <li><strong>安卓端正式安装包与更新</strong>：双架构（arm64-v8a 64 位 / armeabi-v7a 32 位）正式签名 APK 在官网 <a href="https://android.learningos2026.xyz/">https://android.learningos2026.xyz/</a> 开放下载并附 SHA-256 校验；内置 OTA 公钥，配套 Ed25519 签名热更新清单，应用内与后台定期检查可发现并应用前端增量更新，异常自动回退内置安全版。安卓端 Ice 回复改用安全 Markdown 与数理公式排版，支持公式卡片横向滚动；轻点 Ice 球即开、对话卡从冰球位置展开；英语朗读混排清洗与分句统一，不再误读中文与符号；修复移动端主题切换时天空背景与状态栏未同步、Ice 球点击触发马达震动、旧 PDF 分块加载异常等问题，更新安卓端品牌自适应图标。</li>
+                  <li><strong>课堂记录与电脑伴侣扫码配对</strong>：安卓端课堂录音支持电脑远端 / 本机离线 SenseVoice / 仅存录音三通道自动选择，新增课堂记录卡回看录音、板书与转写，支持离线补转离线录音；移除已废弃的云端转写配置。电脑伴侣支持双向扫码配对：桌面端生成内联二维码与 6 位配对码并排展示，手机端新增「扫码配对」弹层（WebView 原生相机 + 二维码识别），保留 USB 一键、附近发现与手动表单兜底，配对串自动补充 USB 回环地址。</li>
+                  <li><strong>桌面端课程与消息提醒</strong>：课程详情新增「短期任务」与「老师备注」常驻面板，支持快捷添加、勾选完成与编辑备注，新建 / 编辑课程可填写备注；课程备注随同步与备份保存，安卓端课程卡片与详情同步展示。消息提醒按紧急 / 注意 / 提示 / 完成分级排序，并按学习任务、考试与课程、AI 与预算、后台任务、系统与数据分类筛选。桌面端 Ice 桌宠启动时自动招手欢迎并演示当前装扮专属动作。</li>
+                  <li><strong>阅读、听力与稳定性</strong>：修复英语听力与阅读器在英文材料中混有中文 / 符号时的朗读不匹配：共享 speechText 清洗与 splitSentences 分句，跳过纯中文与不可读句，页面原文保持不变。旧 PDF 分块在启动时自动自检并纠正，桌面端与安卓端同步接入；修复英语听力断句分块与 PDF 朗读截断。平板横屏输入法升起时 Ice 侧卡撑满键盘上方空间且消息自动贴底；动效弹簧时长、分段页签与切页加载条统一对齐，减少卡顿与错位。</li>
+                </ul>
+              </div>
+            </details>
+
+            <details class="cl-entry">
               <summary>
                 <span class="cl-date">2026-12-30</span>
                 <span class="cl-version">319.1.5</span>
