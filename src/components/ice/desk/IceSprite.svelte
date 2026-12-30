@@ -8,7 +8,7 @@
   import { idleFrame } from './petIdle';
   import type { IceDeskMotion } from '../../../lib';
 
-  type SpriteMotion = IceDeskMotion | 'hello' | 'eye' | 'walk' | 'jump';
+  type SpriteMotion = IceDeskMotion | 'hello' | 'eye' | 'walk' | 'jump' | 'signature';
 
 
   const SPRITE_FOR_MOTION: Record<SpriteMotion, SpriteName> = {
@@ -24,7 +24,8 @@
     talk: 'talk',
     done: 'nod',
     question: 'question',
-    celebrate: 'celebrate'
+    celebrate: 'celebrate',
+    signature: 'signature'
   };
 
   const FRAME_WIDTH = 144;
@@ -115,18 +116,26 @@
       }
     }
 
-    function paint() {
+    function resolveName(name: SpriteName): SpriteName {
+    if (name !== 'signature') return name;
+    if (portrait || skin === 'cloud') return 'idle';
+    return 'signature';
+  }
+
+  function paint() {
       stopTimer();
       const usingSkin = Boolean(portrait || (rig && skin !== 'cloud'));
-      const readyImage = image && imageFor === currentName ? image : undefined;
+      const shown = resolveName(currentName);
+      const readyImage = image && imageFor === shown ? image : undefined;
       if (!mounted || !isActive || !canvas || (!usingSkin && !readyImage) || document.hidden) return;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
-      const idle = currentName === 'idle' || (skin === 'cloud' && currentName === 'eye') ? idleFrame(reduced?.matches ? 0 : frameIndex) : null;
-      const frame = idle?.index ?? (currentName === 'walk'
+      const idle = shown === 'idle' || (skin === 'cloud' && shown === 'eye') ? idleFrame(reduced?.matches ? 0 : frameIndex) : null;
+      const signature = shown === 'signature';
+      const frame = idle?.index ?? (shown === 'walk'
         ? (reduced?.matches ? (leftward ? STRIDE : 0) + STRIDE / 2 : strideFrame)
-        : reduced?.matches ? 28 : frameIndex % FRAME_COUNT);
-      const jumping = currentName === 'jump';
+        : reduced?.matches ? 28 : frameIndex % (signature ? 60 : FRAME_COUNT));
+      const jumping = shown === 'jump';
       const columns = jumping ? 6 : FRAME_COLUMNS;
       const index = jumping && reduced?.matches ? 0 : frame;
       const sx = (index % columns) * FRAME_WIDTH;
@@ -149,24 +158,24 @@
       let studyFrame: number | undefined;
       if (portrait && (skin === 'reading' || skin === 'coach')) {
         player.pointer = gazeTarget?.point;
-        const sceneMotion = player.hoverMotion(currentName);
+        const sceneMotion = player.hoverMotion(shown);
         studyFrame = player.tick(sceneMotion,performance.now(),index);
         paintScene(ctx, portrait, skin, sceneMotion, studyFrame, !!reduced?.matches, elapsed, profile, player);
       } else if (usingSkin && rig) {
-        paintSkin(ctx, rig, skin as Exclude<Skin, 'cloud'>, currentName, index, !!reduced?.matches);
-      } else if (readyImage && usesPortrait(currentName, 'cloud')) {
-        paintPortrait(ctx, readyImage, 'cloud', currentName, index, !!reduced?.matches);
+        paintSkin(ctx, rig, skin as Exclude<Skin, 'cloud'>, shown, index, !!reduced?.matches);
+      } else if (readyImage && usesPortrait(shown, 'cloud')) {
+        paintPortrait(ctx, readyImage, 'cloud', shown, index, !!reduced?.matches);
       } else if (readyImage) {
         ctx.drawImage(readyImage, sx, sy, FRAME_WIDTH, FRAME_HEIGHT, 0, 0, FRAME_WIDTH, FRAME_HEIGHT);
       }
       ctx.globalAlpha = 1;
       if (changing) paintPuffs(ctx, elapsed);
       else outgoing = undefined;
-      const advancing = currentName !== 'walk' && !(jumping && (studyFrame ?? frameIndex) >= 17);
+      const advancing = shown !== 'walk' && !(jumping && (studyFrame ?? frameIndex) >= 17);
       if (!reduced?.matches && (advancing || changing)) {
         if (advancing) frameIndex++;
         const interval = portrait
-          ? (currentName === 'idle' && player.age > 1500 ? 50 : 30)
+          ? (shown === 'idle' && player.age > 1500 ? 50 : 30)
           : idle?.delay ?? (jumping ? 30 : ACTIVE_FRAME_MS);
         timer = setTimeout(paint, changing ? 35 : interval);
       }
@@ -178,41 +187,46 @@
       stopRetry();
       currentName = name;
       frameIndex = 0;
+      const shown = resolveName(name);
+      if (shown === 'signature') {
+        if (rig && skin !== 'cloud') paint();
+        return;
+      }
       if (portrait || (rig && skin !== 'cloud')) {
         idleRetryCount = 0;
         paint();
         return;
       }
-      const cached = cache.get(name);
+      const cached = cache.get(shown);
       if (cached) {
         image = cached;
-        imageFor = name;
+        imageFor = shown;
         idleRetryCount = 0;
         paint();
         return;
       }
       const img = new Image();
       img.decoding = 'async';
-      img.src = usesPortrait(name, 'cloud') ? './ice/skins/cloud.webp' : `./ice/motion/${name === 'eye' ? 'idle' : name}.webp`;
+      img.src = usesPortrait(shown, 'cloud') ? './ice/skins/cloud.webp' : `./ice/motion/${shown === 'eye' ? 'idle' : shown}.webp`;
       const ready = typeof img.decode === 'function' ? img.decode() : undefined;
       void Promise.resolve(ready)
         .then(() => {
           if (!mounted || id !== sequence) return;
-          cache.set(name, img);
+          cache.set(shown, img);
           while (cache.size > 6) {
             const oldest = cache.keys().next().value as SpriteName | undefined;
             if (!oldest) break;
             cache.delete(oldest);
           }
           image = img;
-          imageFor = name;
+          imageFor = shown;
           idleRetryCount = 0;
           frameIndex = 0;
           paint();
         })
         .catch(() => {
           if (!mounted || id !== sequence) return;
-          if (name !== 'idle') {
+          if (shown !== 'idle') {
             activate('idle');
             return;
           }
@@ -233,14 +247,14 @@
       if (!on) {
         stopTimer();
       } else if (mounted) {
-        if (currentName === 'idle') frameIndex = 0;
+        if (resolveName(currentName) === 'idle') frameIndex = 0;
         paint();
       }
     }
 
     function onVisibility() {
       if (!document.hidden) {
-        if (currentName === 'idle') frameIndex = 0;
+        if (resolveName(currentName) === 'idle') frameIndex = 0;
         paint();
       } else {
         stopTimer();

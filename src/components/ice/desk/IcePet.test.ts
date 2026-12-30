@@ -267,6 +267,83 @@ describe('Cloud Ice interactions', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it('waves a welcome and performs the outfit signature action once on desktop startup', async () => {
+    localStorage.setItem('lo.ice.pet.skin', 'bear');
+    vi.useFakeTimers();
+    try {
+      app = mount(IcePet, { target: document.body });
+      await vi.advanceTimersByTimeAsync(80);
+      expect(pose()).toBe('idle');
+      await vi.advanceTimersByTimeAsync(700);
+      expect(pose()).toBe('hello');
+      await vi.advanceTimersByTimeAsync(3600);
+      expect(pose()).toBe('signature');
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(pose()).toBe('idle');
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(pose()).toBe('idle');
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('only waves on startup for the cloud outfit', async () => {
+    vi.useFakeTimers();
+    try {
+      app = mount(IcePet, { target: document.body });
+      await vi.advanceTimersByTimeAsync(80);
+      await vi.advanceTimersByTimeAsync(700);
+      expect(pose()).toBe('hello');
+      await vi.advanceTimersByTimeAsync(3600);
+      expect(pose()).toBe('idle');
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('cancels the startup welcome when a task starts and stays idle afterwards', async () => {
+    localStorage.setItem('lo.ice.pet.skin', 'sakura');
+    vi.useFakeTimers();
+    try {
+      app = mount(IcePet, { target: document.body });
+      await vi.advanceTimersByTimeAsync(80);
+      await vi.advanceTimersByTimeAsync(700);
+      expect(pose()).toBe('hello');
+      mocks.patchHandler?.({ epoch: 1, seq: 2, kind: 'snapshot', snapshot: {
+        ...snapshot(false), seq: 2, motion: 'think'
+      } });
+      flushSync();
+      expect(pose()).toBe('think');
+      mocks.patchHandler?.({ epoch: 1, seq: 3, kind: 'snapshot', snapshot: {
+        ...snapshot(false), seq: 3, motion: 'idle'
+      } });
+      flushSync();
+      expect(pose()).toBe('idle');
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(pose()).toBe('idle');
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('does not auto-greet with reduced motion', async () => {
+    localStorage.setItem('lo.ice.pet.skin', 'bear');
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('prefers-reduced-motion'),
+      media: query,
+      onchange: null,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent() { return false; }
+    }));
+    vi.useFakeTimers();
+    try {
+      app = mount(IcePet, { target: document.body });
+      await vi.advanceTimersByTimeAsync(80);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(pose()).toBe('idle');
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('settles after one completion and leaves the panel listening', async () => {
     mocks.snapshot = { ...snapshot(true), motion: 'done' };
     vi.useFakeTimers();

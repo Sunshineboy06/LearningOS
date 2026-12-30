@@ -1,5 +1,5 @@
-import { expect, it } from 'vitest';
-import { usesPortrait, readingBeat, bearPose, pose, relaxedArm } from './skinMotion';
+import { expect, it, vi } from 'vitest';
+import { usesPortrait, readingBeat, bearPose, pose, relaxedArm, paintSkin, type SkinRig } from './skinMotion';
 
 it('blinks briefly and returns to open eyes', () => {
   expect(pose('idle',22,false).closed).toBe(1);
@@ -48,6 +48,35 @@ it('keeps reading stationary in reduced motion and curls the page before returni
 
 it('chooses distinct bear gestures instead of generic sleeves', () => {
   expect(['listen','think','talk','question','jump','signature'].map(bearPose)).toEqual([0,1,2,3,4,5]);
+});
+
+it('animates the signature action for every procedural outfit and holds still in reduced motion', () => {
+  vi.stubGlobal('Path2D', class {
+    rect() {}
+    moveTo() {}
+    ellipse() {}
+    addPath() {}
+  });
+  const rig = new Proxy({}, { get: () => ({ naturalWidth: 1254 }) }) as unknown as SkinRig;
+  const draw = (skin: 'bear' | 'penguin' | 'sakura' | 'space', frame: number, reduced = false) => {
+    const calls: unknown[][] = [];
+    const ctx = new Proxy({}, {
+      get: (_, key) => (...args: unknown[]) => {
+        calls.push([key, ...args]);
+        if (key === 'createRadialGradient' || key === 'createLinearGradient') return { addColorStop() {} };
+      }
+    }) as unknown as CanvasRenderingContext2D;
+    paintSkin(ctx, rig, skin, 'signature', frame, reduced);
+    return calls;
+  };
+  try {
+    for (const skin of ['bear', 'penguin', 'sakura', 'space'] as const) {
+      expect(draw(skin, 20)).not.toEqual(draw(skin, 45));
+      expect(draw(skin, 20, true)).toEqual(draw(skin, 45, true));
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 it('returns between lines without teleporting and lets the page settle on all four books', () => {

@@ -2,7 +2,7 @@ import type { SceneSkin } from './sceneSkin';
 import { STRIDE } from './petGait';
 import { page, pose, readingBeat, smooth } from './skinMotion';
 
-export type SpriteName = 'hello' | 'idle' | 'listen' | 'think' | 'talk' | 'nod' | 'read' | 'question' | 'eye' | 'walk' | 'celebrate' | 'jump';
+export type SpriteName = 'hello' | 'idle' | 'listen' | 'think' | 'talk' | 'nod' | 'read' | 'question' | 'eye' | 'walk' | 'celebrate' | 'jump' | 'signature';
 type Brush = CanvasRenderingContext2D;
 const { PI, sin, cos } = Math;
 const tau = PI*2;

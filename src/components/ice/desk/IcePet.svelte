@@ -23,6 +23,7 @@
     type IceDeskHitRect,
     type IceDeskStateView
   } from './deskTauri';
+  import { preferences } from './petSkin';
   import {
     PET_SCALE_DEFAULT,
     PET_SCALE_MAX,
@@ -33,6 +34,9 @@
 
   const HINT_TEXTS = ['左键打开快捷对话', '右键打开或关闭 Learning OS'] as const;
   const SCALE_COMMIT_DELAY_MS = 220;
+  const WELCOME_DELAY_MS = 700;
+  const WELCOME_HELLO_MS = 3600;
+  const WELCOME_SIGNATURE_MS = 3000;
 
   let snapshot = $state<IceDeskSnapshot | null>(null);
   let petScale = $state(1);
@@ -109,17 +113,82 @@
   let renderScale = $derived(normalizePetScale(visualScale));
   let spriteActive = $derived(petVisible && !docHidden);
   let greeting = $state(false);
+  let welcome = $state<'hello' | 'signature' | null>(null);
+  let welcomeStarted = false;
+  let welcomeTimer: ReturnType<typeof setTimeout> | undefined;
   let resting = $derived<'listen' | 'hello' | 'eye' | 'idle'>(snapshot?.panelOpen ? 'listen' : hintHovered ? (greeting ? 'hello' : 'eye') : 'idle');
   let responded = $state(false);
   let tap = $state<'jump' | 'bounce' | null>(null);
   let tapTimer: ReturnType<typeof setTimeout> | undefined;
   let approval = $derived(!!snapshot?.pendingApproval || snapshot?.notice === 'approval' || motion === 'question');
   let atRest = $derived(motion === 'idle' || (responded && (motion === 'done' || motion === 'celebrate')));
-  let visual = $derived.by<IceDeskMotion | 'hello' | 'walk' | 'eye' | 'jump'>(() => {
+  let visual = $derived.by<IceDeskMotion | 'hello' | 'walk' | 'eye' | 'jump' | 'signature'>(() => {
     if (walkFrame !== null) return 'walk';
     if (approval || snapshot?.notice === 'error' || snapshot?.activeTurn?.phase === 'error') return 'question';
-    if (atRest) return tap === 'jump' ? 'jump' : resting;
+    if (atRest) {
+      if (tap === 'jump') return 'jump';
+      if (welcome && motion === 'idle' && !hintHovered && !snapshot?.panelOpen) return welcome;
+      return resting;
+    }
     return motion;
+  });
+
+  function clearWelcome() {
+    if (welcomeTimer) {
+      clearTimeout(welcomeTimer);
+      welcomeTimer = undefined;
+    }
+    welcome = null;
+  }
+
+  function cancelWelcome() {
+    welcomeStarted = true;
+    clearWelcome();
+  }
+
+  function canWelcome() {
+    return (
+      spriteActive &&
+      !approval &&
+      !snapshot?.panelOpen &&
+      motion === 'idle' &&
+      !hintHovered &&
+      dragPointer === null &&
+      !moving &&
+      walkFrame === null &&
+      !tap &&
+      !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    );
+  }
+
+  function startWelcome() {
+    if (welcomeStarted || !desktopWindow) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    welcomeStarted = true;
+    welcomeTimer = setTimeout(() => {
+      welcomeTimer = undefined;
+      if (!canWelcome()) return;
+      welcome = 'hello';
+      welcomeTimer = setTimeout(() => {
+        welcomeTimer = undefined;
+        if (!canWelcome() || preferences().choice === 'cloud') {
+          clearWelcome();
+          return;
+        }
+        welcome = 'signature';
+        welcomeTimer = setTimeout(() => {
+          welcomeTimer = undefined;
+          clearWelcome();
+        }, WELCOME_SIGNATURE_MS);
+      }, WELCOME_HELLO_MS);
+    }, WELCOME_DELAY_MS);
+  }
+
+  $effect(() => {
+    if (!welcome) return;
+    if (!spriteActive || approval || snapshot?.panelOpen || motion !== 'idle' || hintHovered) {
+      clearWelcome();
+    }
   });
 
   $effect(() => {
@@ -399,6 +468,7 @@
 
   function onPointerDown(event: PointerEvent) {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
+    cancelWelcome();
     hintHovered = false;
     dragPointer = event.pointerId;
     startX = event.clientX;
@@ -513,6 +583,7 @@
   async function hidePet(event: MouseEvent) {
     event.preventDefault();
     event.stopPropagation();
+    cancelWelcome();
     stopHint();
     try {
       const state = await setIceDeskHidden(true);
@@ -634,7 +705,10 @@
         const current = await fetchDeskSnapshot();
         if (active) acceptSnapshot(current);
         const state = await getIceDeskState();
-        if (active) applyState(state, true);
+        if (active) {
+          applyState(state, true);
+          startWelcome();
+        }
       })().catch(() => {});
     }
     return () => {
@@ -642,6 +716,7 @@
       endTap();
       dragId++;
       resetWalk();
+      clearWelcome();
       if (hitFrame) {
         cancelAnimationFrame(hitFrame);
         hitFrame = 0;
