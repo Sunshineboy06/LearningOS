@@ -7,10 +7,13 @@ import {
   listNotifications,
   markAllNotificationsRead,
   markNotificationRead,
+  notificationCategory,
   onNotificationsChanged,
   refreshNotifications,
+  sortNotificationsByLevel,
   unreadNotificationCount
 } from './notifications';
+import type { AppNotification } from './types';
 import { dueCount } from './review';
 import { saveWord } from './words';
 
@@ -133,6 +136,92 @@ describe('notifications center (F3)', () => {
     expect(await listNotifications({ unreadOnly: true })).toHaveLength(0);
     expect(spy).toHaveBeenCalled();
     unsub();
+  });
+
+  it('grades tasks and AI failures by urgency and classifies/sorts notifications', async () => {
+    const now = new Date(2026, 4, 20, 9, 0, 0).getTime(); // 2026-05-20
+    await db.spaces.put({
+      id: 'sp-grade',
+      name: '线性代数',
+      category: 'math',
+      description: '',
+      status: 'active',
+      isFavorite: false,
+      createdAt: now - 50_000,
+      updatedAt: now - 50_000
+    });
+    const task = (id: string, title: string, dueDate: string, priority: 1 | 2 | 3) => ({
+      id,
+      spaceId: 'sp-grade',
+      title,
+      priority,
+      estimatedMinutes: 30,
+      dueDate,
+      status: 'todo' as const,
+      sourceType: 'manual' as const,
+      createdAt: now - 20_000,
+      updatedAt: now - 20_000
+    });
+    await db.studyTasks.bulkPut([
+      task('t-overdue', '补交作业', '2026-05-19', 2),
+      task('t-today-low', '整理笔记', '2026-05-20', 2),
+      task('t-today-high', '提交实验报告', '2026-05-20', 1),
+      task('t-soon', '预习第六章', '2026-05-22', 3),
+      task('t-far', '期末复习', '2026-06-10', 1)
+    ]);
+    for (let i = 0; i < 5; i++) {
+      await recordAiUsage({
+        providerId: 'p-grade',
+        model: 'deepseek-chat',
+        feature: 'chat',
+        promptTokens: 0,
+        completionTokens: 0,
+        success: false,
+        errorCode: 'http_503',
+        createdAt: now - 10_000 + i * 100
+      });
+    }
+
+    const list = await refreshNotifications(now);
+    const byKey = new Map(list.map((item) => [item.dedupeKey, item]));
+    expect(byKey.get('task_due:t-overdue')?.level).toBe('urgent');
+    expect(byKey.get('task_due:t-today-low')?.level).toBe('warning');
+    expect(byKey.get('task_due:t-today-high')?.level).toBe('urgent');
+    expect(byKey.get('task_due:t-soon')).toMatchObject({
+      level: 'info',
+      type: 'task_due'
+    });
+    expect(byKey.get('task_due:t-soon')?.title).toContain('任务即将到期');
+    expect(byKey.has('task_due:t-far')).toBe(false);
+    const aiFail = list.find((item) => item.dedupeKey?.startsWith('ai_fail:'));
+    expect(aiFail?.level).toBe('urgent');
+
+    const make = (partial: Partial<AppNotification>): AppNotification => ({
+      id: partial.id ?? 'n',
+      type: partial.type ?? 'system',
+      level: partial.level ?? 'info',
+      title: 't',
+      message: 'm',
+      read: false,
+      createdAt: now,
+      ...partial
+    });
+    expect(notificationCategory(make({ type: 'task_due' }))).toBe('study');
+    expect(notificationCategory(make({ type: 'exam_upcoming' }))).toBe('course');
+    expect(notificationCategory(make({ type: 'system', dedupeKey: 'course_auto_archived:a:2026-01-01' }))).toBe('course');
+    expect(notificationCategory(make({ type: 'budget_warning' }))).toBe('ai');
+    expect(notificationCategory(make({ type: 'system', dedupeKey: 'ai_fail:p:m:2026-05-20' }))).toBe('ai');
+    expect(notificationCategory(make({ type: 'system', dedupeKey: 'background:task-1' }))).toBe('background');
+    expect(notificationCategory(make({ type: 'backup_reminder' }))).toBe('system');
+
+    const sorted = sortNotificationsByLevel([
+      make({ id: 'info-new', level: 'info', createdAt: 300 }),
+      make({ id: 'success', level: 'success', createdAt: 400 }),
+      make({ id: 'warn', level: 'warning', createdAt: 100 }),
+      make({ id: 'urgent-old', level: 'urgent', createdAt: 50 }),
+      make({ id: 'urgent-new', level: 'urgent', createdAt: 200 })
+    ]);
+    expect(sorted.map((item) => item.id)).toEqual(['urgent-new', 'urgent-old', 'warn', 'info-new', 'success']);
   });
 
   it('auto-archives courses 3+ days after their latest final exam, notifies once, and respects manual restore', async () => {

@@ -39,6 +39,7 @@
   import ExamsTab from '../components/spaces/ExamsTab.svelte';
   import LessonsTab from '../components/spaces/LessonsTab.svelte';
   import CourseStatus from '../components/spaces/CourseStatus.svelte';
+  import CourseTasksNotes from '../components/spaces/CourseTasksNotes.svelte';
 
   interface Props {
     atlas?: boolean;
@@ -640,6 +641,10 @@
         </summary>
         {@render overview(space.name)}
       </details>
+    {/if}
+
+    {#if !plannerOpen}
+      <CourseTasksNotes space={space} onOpenPlanner={openPlanner} onChanged={handleChildChanged} />
     {/if}
 
     <section class="tab-body" role="tabpanel" data-tour="space-detail-body">

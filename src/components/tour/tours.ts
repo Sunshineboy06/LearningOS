@@ -1040,7 +1040,7 @@ export const TOURS = {
     steps: [
       {
         title: '自动提醒中心',
-        body: '消息提醒汇总复习到期、计划任务截止、考试倒计时、AI 预算阈值和模型连续异常；可以点「重新检测」立即扫描最新状态。',
+        body: '消息提醒按紧急、注意、提示、完成分级，并按学习任务、考试与课程、AI 与预算、后台任务、系统与数据分类；可以点「重新检测」立即扫描最新状态。',
         selector: '[data-tour="notif-head"]',
         selectors: ['.page-head'],
         placement: 'bottom'
@@ -1053,8 +1053,8 @@ export const TOURS = {
         placement: 'bottom'
       },
       {
-        title: '状态与类型筛选',
-        body: '在提醒分区按全部 / 未读切换，再按提醒类型过滤；未读数量会同步显示在导航铃铛上。',
+        title: '按级别与分类筛选',
+        body: '先按全部 / 未读切换，再点级别胶囊或分类标签过滤；提醒会按紧急程度分组排列，未读数量同步显示在导航铃铛上。',
         selector: '[data-tour="notif-filters"]',
         selectors: ['.toolbar'],
         placement: 'bottom'

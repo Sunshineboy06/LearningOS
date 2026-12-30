@@ -200,6 +200,26 @@ describe('SpaceDetailView B2 layout', () => {
     expect(document.querySelector('.knowledge-tab')).toBeNull();
   });
 
+  it('shows short-term tasks and teacher notes in the course overview strip', async () => {
+    const space = await createSpace({
+      name: `任务备注测试${Math.random().toString(36).slice(2, 6)}`,
+      category: 'math',
+      notes: '老师要求周三前交实验报告'
+    });
+    await createStudyTask({
+      spaceId: space.id,
+      title: '第三章习题 P52',
+      dueDate: '2099-01-05'
+    });
+    app = mount(SpaceDetailView, { target: document.body, props: props(space.id) });
+    flushSync();
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-course-brief]')?.textContent).toContain('第三章习题 P52');
+    });
+    expect(document.querySelector('[data-course-notes]')?.textContent).toContain('老师要求周三前交实验报告');
+    expect(document.querySelectorAll('.tab-nav .tab-btn')).toHaveLength(4);
+  });
+
   it('opens the planner editor from ?tab=plan and from the 本周任务 status entry', async () => {
     const { space, p } = await mountCourse('plan');
     await vi.waitFor(() => expect(document.querySelector('.planner-shell')).not.toBeNull());

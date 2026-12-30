@@ -1019,9 +1019,11 @@ export {
   markNotificationRead,
   markAllNotificationsRead,
   dismissNotification,
-  onNotificationsChanged
+  onNotificationsChanged,
+  notificationCategory,
+  sortNotificationsByLevel
 } from './notifications';
-export type { ListNotificationsOptions } from './notifications';
+export type { ListNotificationsOptions, NotificationCategory } from './notifications';
 
 // Global hybrid search (G1).
 export {

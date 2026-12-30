@@ -115,10 +115,13 @@
     listNotifications,
     markAllNotificationsRead,
     markNotificationRead,
+    notificationCategory,
     onIceTasksChanged,
     onNotificationsChanged,
     refreshNotifications,
+    sortNotificationsByLevel,
     updateSpace,
+    type NotificationCategory,
     type NotificationLevel,
     type NotificationType
   } from '../lib';
@@ -147,19 +150,44 @@
     sync_status: '同步状态'
   };
 
-  const FILTER_TYPES: NotificationType[] = [
-    'review_due',
-    'task_due',
-    'exam_upcoming',
-    'budget_warning',
+  const CATEGORY_ORDER: NotificationCategory[] = [
+    'study',
+    'course',
+    'ai',
+    'background',
     'system'
   ];
+
+  const CATEGORY_LABELS: Record<NotificationCategory, string> = {
+    study: '学习任务',
+    course: '考试与课程',
+    ai: 'AI 与预算',
+    background: '后台任务',
+    system: '系统与数据'
+  };
+
+  const CATEGORY_ICONS: Record<NotificationCategory, 'lesson' | 'exam' | 'sparkles' | 'clock' | 'settings'> = {
+    study: 'lesson',
+    course: 'exam',
+    ai: 'sparkles',
+    background: 'clock',
+    system: 'settings'
+  };
+
+  const LEVEL_ORDER: NotificationLevel[] = ['urgent', 'warning', 'info', 'success'];
 
   const LEVEL_LABELS: Record<NotificationLevel, string> = {
     urgent: '紧急',
     warning: '注意',
     info: '提示',
     success: '完成'
+  };
+
+  const LEVEL_HINTS: Record<NotificationLevel, string> = {
+    urgent: '需要尽快处理',
+    warning: '近期留意',
+    info: '了解即可',
+    success: '已完成'
   };
 
   let section = $state<'alerts' | 'tasks'>(untrack(() => (initialTab === 'tasks' ? 'tasks' : 'alerts')));
@@ -169,7 +197,8 @@
   let loading = $state(true);
   let refreshing = $state(false);
   let activeTab = $state<'all' | 'unread'>('all');
-  let selectedType = $state<NotificationType | ''>('');
+  let selectedCategory = $state<NotificationCategory | ''>('');
+  let selectedLevel = $state<NotificationLevel | ''>('');
   let statusBanner = $state<{ kind: 'success' | 'error'; text: string } | null>(null);
 
   $effect(() => {
@@ -205,18 +234,42 @@
   ]);
 
   let visibleItems = $derived.by(() => {
-    return items.filter((n) => {
+    const filtered = items.filter((n) => {
       if (activeTab === 'unread' && n.read) return false;
-      if (selectedType && n.type !== selectedType) return false;
+      if (selectedCategory && notificationCategory(n) !== selectedCategory) return false;
+      if (selectedLevel && n.level !== selectedLevel) return false;
       return true;
     });
+    return sortNotificationsByLevel(filtered);
   });
 
-  let typeCounts = $derived.by(() => {
-    const map = new Map<NotificationType, number>();
+  let groupedItems = $derived.by(() => {
+    const levels = selectedLevel ? [selectedLevel] : LEVEL_ORDER;
+    return levels
+      .map((level) => ({
+        level,
+        items: visibleItems.filter((item) => item.level === level)
+      }))
+      .filter((group) => group.items.length > 0);
+  });
+
+  let categoryCounts = $derived.by(() => {
+    const map = new Map<NotificationCategory, number>();
     for (const item of items) {
       if (activeTab === 'unread' && item.read) continue;
-      map.set(item.type, (map.get(item.type) ?? 0) + 1);
+      if (selectedLevel && item.level !== selectedLevel) continue;
+      const category = notificationCategory(item);
+      map.set(category, (map.get(category) ?? 0) + 1);
+    }
+    return map;
+  });
+
+  let levelCounts = $derived.by(() => {
+    const map = new Map<NotificationLevel, number>();
+    for (const item of items) {
+      if (activeTab === 'unread' && item.read) continue;
+      if (selectedCategory && notificationCategory(item) !== selectedCategory) continue;
+      map.set(item.level, (map.get(item.level) ?? 0) + 1);
     }
     return map;
   });
@@ -396,7 +449,7 @@
       <p class="page-subtitle">
         {section === 'tasks'
           ? '统一查看 Ice 后台定时与周期计划，以及可继续的课程、备考、英语练习与中断任务。'
-          : '本地自动监测复习到期、计划任务截止、考试倒计时、AI 预算阈值与模型连续异常。'}
+          : '按紧急程度分级、按学习任务 / 考试课程 / AI 预算 / 后台任务 / 系统分类整理，自动监测任务截止、考试倒计时、预算阈值与模型异常。'}
       </p>
     </div>
 
@@ -454,37 +507,66 @@
 
   <!-- Filter toolbar -->
   <div class="toolbar" data-tour="notif-filters">
-    <SegmentedTabs
-      items={[
-        { key: 'all', label: '全部', count: items.length },
-        { key: 'unread', label: '未读', count: unreadCount }
-      ]}
-      value={activeTab}
-      ariaLabel="提醒状态筛选"
-      role="tablist"
-      class="tab-group"
-      itemClass="tab-btn"
-      onSelect={(key) => (activeTab = key as 'all' | 'unread')}
-    />
+    <div class="filter-row">
+      <SegmentedTabs
+        items={[
+          { key: 'all', label: '全部', count: items.length },
+          { key: 'unread', label: '未读', count: unreadCount }
+        ]}
+        value={activeTab}
+        ariaLabel="提醒状态筛选"
+        role="tablist"
+        class="tab-group"
+        itemClass="tab-btn"
+        onSelect={(key) => (activeTab = key as 'all' | 'unread')}
+      />
 
-    <div class="type-filters" role="group" aria-label="按提醒类型筛选">
+      <div class="level-filter" role="group" aria-label="按提醒级别筛选">
+        <button
+          type="button"
+          class="level-pill is-all"
+          class:is-active={selectedLevel === ''}
+          aria-pressed={selectedLevel === ''}
+          onclick={() => (selectedLevel = '')}
+        >
+          全部级别
+        </button>
+        {#each LEVEL_ORDER as level (level)}
+          {@const cnt = levelCounts.get(level) ?? 0}
+          <button
+            type="button"
+            class="level-pill level-{level}"
+            class:is-active={selectedLevel === level}
+            aria-pressed={selectedLevel === level}
+            onclick={() => (selectedLevel = selectedLevel === level ? '' : level)}
+          >
+            <span class="level-dot" aria-hidden="true"></span>
+            <span>{LEVEL_LABELS[level]}</span>
+            <span class="chip-num">{cnt}</span>
+          </button>
+        {/each}
+      </div>
+    </div>
+
+    <div class="type-filters" role="group" aria-label="按提醒分类筛选">
       <button
         type="button"
         class="filter-chip"
-        class:is-active={selectedType === ''}
-        onclick={() => (selectedType = '')}
+        class:is-active={selectedCategory === ''}
+        onclick={() => (selectedCategory = '')}
       >
-        全部类型
+        全部分类
       </button>
-      {#each FILTER_TYPES as type (type)}
-        {@const cnt = typeCounts.get(type) ?? 0}
+      {#each CATEGORY_ORDER as cat (cat)}
+        {@const cnt = categoryCounts.get(cat) ?? 0}
         <button
           type="button"
-          class="filter-chip"
-          class:is-active={selectedType === type}
-          onclick={() => (selectedType = selectedType === type ? '' : type)}
+          class="filter-chip cat-{cat}"
+          class:is-active={selectedCategory === cat}
+          onclick={() => (selectedCategory = selectedCategory === cat ? '' : cat)}
         >
-          <span>{TYPE_LABELS[type]}</span>
+          <Icon name={CATEGORY_ICONS[cat]} size={13} />
+          <span>{CATEGORY_LABELS[cat]}</span>
           {#if cnt > 0}
             <span class="chip-num">{cnt}</span>
           {/if}
@@ -507,20 +589,25 @@
         </svg>
       </div>
       <h2 class="empty-title">
-        {activeTab === 'unread' ? '没有未读提醒' : selectedType ? '该类型下暂无提醒' : '一切井然有序'}
+        {activeTab === 'unread'
+          ? '没有未读提醒'
+          : selectedCategory || selectedLevel
+            ? '当前筛选下暂无提醒'
+            : '一切井然有序'}
       </h2>
       <p class="empty-desc">
         {activeTab === 'unread'
           ? '所有待办提醒都已查看完毕，可切换至「全部」回看历史提醒。'
           : '点击右上角「重新检测」可立即扫描最新复习队列、学习计划与预算状态。'}
       </p>
-      {#if activeTab === 'unread' || selectedType}
+      {#if activeTab === 'unread' || selectedCategory || selectedLevel}
         <button
           type="button"
           class="btn btn-sm"
           onclick={() => {
             activeTab = 'all';
-            selectedType = '';
+            selectedCategory = '';
+            selectedLevel = '';
           }}
         ><Icon name="bell" size={16} />
           查看全部提醒
@@ -529,70 +616,82 @@
     </div>
   {:else}
     <ul class="notif-list" data-tour="notif-list">
-      {#each visibleItems as item (item.id)}
-        <li
-          class="notif-card level-{item.level}"
-          class:is-unread={!item.read}
-        >
-          <div class="level-stripe" aria-hidden="true"></div>
-
-          <button
-            type="button"
-            class="notif-main"
-            onclick={() => void handleOpen(item)}
+      {#each groupedItems as group (group.level)}
+        <li class="notif-group-head" data-notif-group={group.level}>
+          <span class="level-badge level-{group.level}">{LEVEL_LABELS[group.level]}</span>
+          <span class="group-hint">{LEVEL_HINTS[group.level]}</span>
+          <span class="group-count">{group.items.length} 条</span>
+        </li>
+        {#each group.items as item (item.id)}
+          {@const category = notificationCategory(item)}
+          <li
+            class="notif-card level-{item.level}"
+            class:is-unread={!item.read}
           >
-            <div class="notif-meta">
-              {#if !item.read}
-                <span class="unread-dot" aria-label="未读"></span>
-              {/if}
-              <span class="level-badge level-{item.level}">{LEVEL_LABELS[item.level]}</span>
-              <span class="type-badge">{TYPE_LABELS[item.type] ?? item.type}</span>
-              <time class="notif-time">{formatRelativeTime(item.createdAt)}</time>
-            </div>
+            <div class="level-stripe" aria-hidden="true"></div>
 
-            <h2 class="notif-title">{item.title}</h2>
-            <p class="notif-msg">{item.message}</p>
-
-            <div class="notif-cta">
-              <span>{actionLabel(item)}</span>
-              <Icon name="external" size={13} />
-            </div>
-          </button>
-
-          <div class="notif-actions">
-            {#if item.dedupeKey?.startsWith('course_auto_archived:') && item.spaceId && !restoredNotifIds[item.id]}
-              <button
-                type="button"
-                class="btn btn-sm restore-course-btn"
-                data-restore-course={item.spaceId}
-                disabled={restoringCourseId === item.spaceId}
-                onclick={(e) => void handleRestoreCourse(item, e)}
-              >
-                {restoringCourseId === item.spaceId ? '恢复中…' : '一键恢复课程'}
-              </button>
-            {/if}
-            {#if !item.read}
-              <button
-                type="button"
-                class="icon-btn"
-                title="标为已读"
-                aria-label="标为已读"
-                onclick={(e) => void handleMarkRead(item, e)}
-              >
-                <Icon name="check" size={16} />
-              </button>
-            {/if}
             <button
               type="button"
-              class="icon-btn dismiss-btn"
-              title="忽略此提醒"
-              aria-label="忽略此提醒"
-              onclick={(e) => void handleDismiss(item, e)}
+              class="notif-main"
+              onclick={() => void handleOpen(item)}
             >
-              <Icon name="close" size={15} />
+              <div class="notif-meta">
+                {#if !item.read}
+                  <span class="unread-dot" aria-label="未读"></span>
+                {/if}
+                <span class="level-badge level-{item.level}">{LEVEL_LABELS[item.level]}</span>
+                <span class="cat-badge cat-{category}">
+                  <Icon name={CATEGORY_ICONS[category]} size={12} />
+                  {CATEGORY_LABELS[category]}
+                </span>
+                <span class="type-badge">{TYPE_LABELS[item.type] ?? item.type}</span>
+                <time class="notif-time">{formatRelativeTime(item.createdAt)}</time>
+              </div>
+
+              <h2 class="notif-title">{item.title}</h2>
+              <p class="notif-msg">{item.message}</p>
+
+              <div class="notif-cta">
+                <span>{actionLabel(item)}</span>
+                <Icon name="external" size={13} />
+              </div>
             </button>
-          </div>
-        </li>
+
+            <div class="notif-actions">
+              {#if item.dedupeKey?.startsWith('course_auto_archived:') && item.spaceId && !restoredNotifIds[item.id]}
+                <button
+                  type="button"
+                  class="btn btn-sm restore-course-btn"
+                  data-restore-course={item.spaceId}
+                  disabled={restoringCourseId === item.spaceId}
+                  onclick={(e) => void handleRestoreCourse(item, e)}
+                >
+                  {restoringCourseId === item.spaceId ? '恢复中…' : '一键恢复课程'}
+                </button>
+              {/if}
+              {#if !item.read}
+                <button
+                  type="button"
+                  class="icon-btn"
+                  title="标为已读"
+                  aria-label="标为已读"
+                  onclick={(e) => void handleMarkRead(item, e)}
+                >
+                  <Icon name="check" size={16} />
+                </button>
+              {/if}
+              <button
+                type="button"
+                class="icon-btn dismiss-btn"
+                title="忽略此提醒"
+                aria-label="忽略此提醒"
+                onclick={(e) => void handleDismiss(item, e)}
+              >
+                <Icon name="close" size={15} />
+              </button>
+            </div>
+          </li>
+        {/each}
       {/each}
     </ul>
   {/if}
@@ -688,6 +787,170 @@
     flex-direction: column;
     gap: 12px;
     margin-bottom: 20px;
+  }
+
+  .filter-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .level-filter {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .level-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 11px;
+    border-radius: 99px;
+    border: 1px solid var(--rule);
+    background: var(--card);
+    color: var(--ink-2);
+    font-size: 12px;
+    font-weight: 550;
+    transition:
+      border-color var(--duration-fast) ease,
+      background-color var(--duration-fast) ease,
+      color var(--duration-fast) ease;
+  }
+
+  .level-pill:hover {
+    border-color: var(--rule-strong);
+    color: var(--ink);
+  }
+
+  .level-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ink-3);
+  }
+
+  .level-pill.level-urgent .level-dot {
+    background: var(--danger);
+  }
+
+  .level-pill.level-warning .level-dot {
+    background: var(--brass);
+  }
+
+  .level-pill.level-info .level-dot {
+    background: var(--green-700);
+  }
+
+  .level-pill.level-success .level-dot {
+    background: var(--success);
+  }
+
+  .level-pill.is-active {
+    background: var(--paper-2);
+    border-color: var(--rule-strong);
+    color: var(--ink);
+    font-weight: 650;
+  }
+
+  .level-pill.level-urgent.is-active {
+    background: var(--danger-wash);
+    border-color: color-mix(in srgb, var(--danger) 35%, transparent);
+    color: var(--danger);
+  }
+
+  .level-pill.level-warning.is-active {
+    background: var(--brass-wash);
+    border-color: color-mix(in srgb, var(--brass) 40%, transparent);
+    color: var(--brass-ink);
+  }
+
+  .level-pill.level-info.is-active {
+    background: var(--green-wash);
+    border-color: color-mix(in srgb, var(--green-700) 35%, transparent);
+    color: var(--green-800);
+  }
+
+  .level-pill.level-success.is-active {
+    background: var(--success-wash);
+    border-color: color-mix(in srgb, var(--success) 35%, transparent);
+    color: var(--success);
+  }
+
+  .notif-group-head {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 4px 2px 0;
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  .notif-group-head:first-child {
+    margin-top: 0;
+  }
+
+  .group-hint {
+    color: var(--ink-2);
+  }
+
+  .group-count {
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cat-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 1px 8px;
+    border-radius: 99px;
+    background: var(--paper-2);
+    color: var(--ink-2);
+    border: 1px solid var(--rule);
+  }
+
+  .cat-badge.cat-study {
+    background: var(--green-wash);
+    color: var(--green-800);
+    border-color: color-mix(in srgb, var(--green-700) 22%, transparent);
+  }
+
+  .cat-badge.cat-course {
+    background: var(--brass-wash);
+    color: var(--brass-ink);
+    border-color: color-mix(in srgb, var(--brass) 24%, transparent);
+  }
+
+  .cat-badge.cat-ai {
+    background: color-mix(in srgb, var(--cv3) 14%, var(--card));
+    color: var(--ink);
+    border-color: color-mix(in srgb, var(--cv3) 28%, transparent);
+  }
+
+  .cat-badge.cat-background {
+    background: color-mix(in srgb, var(--cv4) 13%, var(--card));
+    color: var(--ink);
+    border-color: color-mix(in srgb, var(--cv4) 26%, transparent);
+  }
+
+  .cat-badge.cat-system {
+    background: var(--paper-2);
+    color: var(--ink-2);
+  }
+
+  .filter-chip.cat-study :global(svg) {
+    color: var(--green-700);
+  }
+
+  .filter-chip.cat-course :global(svg) {
+    color: var(--brass);
   }
 
 

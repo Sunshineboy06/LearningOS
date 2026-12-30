@@ -38,6 +38,10 @@ const api = vi.hoisted(() => ({
   listLessons: vi.fn(),
   listArticles: vi.fn(),
   listLocalArticleIds: vi.fn(),
+  listStudyTasks: vi.fn(),
+  createStudyTask: vi.fn(),
+  setTaskStatus: vi.fn(),
+  onPlannerChanged: vi.fn(() => () => {}),
   getVocabBookToday: vi.fn(),
   getVocabGoalState: vi.fn(),
   listVocabBooks: vi.fn(),
@@ -136,6 +140,7 @@ beforeEach(() => {
       name: '数学分析',
       category: 'math',
       description: '极限、连续与级数',
+      notes: '周三前交实验报告；期末不考第 7 章',
       status: 'active',
       isFavorite: true,
       createdAt: now,
@@ -146,6 +151,7 @@ beforeEach(() => {
       name: '数据结构',
       category: 'programming',
       description: '线性表与树',
+      notes: '老师要求带计算器',
       status: 'active',
       isFavorite: false,
       createdAt: now,
@@ -222,6 +228,35 @@ beforeEach(() => {
     }
   ]);
   api.listLocalArticleIds.mockResolvedValue(new Set(['art-course-1']));
+  api.listStudyTasks.mockImplementation(async (spaceId?: string) =>
+    spaceId === 'sp-1'
+      ? [
+          {
+            id: 'task-hw-1',
+            spaceId: 'sp-1',
+            title: '第三章习题 P52',
+            priority: 1,
+            estimatedMinutes: 30,
+            dueDate: '2099-01-05',
+            status: 'todo',
+            sourceType: 'manual',
+            createdAt: now,
+            updatedAt: now
+          }
+        ]
+      : []
+  );
+  api.createStudyTask.mockImplementation(async (input: Record<string, unknown>) => ({
+    id: 'task-new',
+    priority: 2,
+    estimatedMinutes: 30,
+    status: 'todo',
+    sourceType: 'manual',
+    createdAt: now,
+    updatedAt: now,
+    ...input
+  }));
+  api.setTaskStatus.mockImplementation(async () => undefined);
 
   api.getVocabBookToday.mockResolvedValue({
     book: {
@@ -613,6 +648,36 @@ describe('T21 三档响应式重排与 Apple HIG 留白', () => {
     finish();
     await settle();
     expect(today.onNavigate).not.toHaveBeenCalled();
+  });
+
+  it('课程详情突出显示短期任务与老师备注，并可在手机上添加和勾选任务', async () => {
+    const page = render(MobileCoursesView, 'phone');
+    await settle();
+    expect(q('[data-course-note-preview="sp-1"]')?.textContent).toContain('周三前交实验报告');
+    expect(q('[data-course-id="sp-1"]')?.textContent).toContain('待办 1');
+
+    q<HTMLButtonElement>('[data-course-id="sp-1"]')!.click();
+    flushSync();
+    await settle();
+    expect(q('[data-course-tasks]')?.textContent).toContain('第三章习题 P52');
+    expect(q('[data-course-notes]')?.textContent).toContain('周三前交实验报告；期末不考第 7 章');
+
+    const input = q<HTMLInputElement>('[data-course-tasks] input[type="text"]')!;
+    input.value = '周五交实验报告';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    q<HTMLButtonElement>('[data-action="add-course-task"]')!.click();
+    await settle();
+    expect(api.createStudyTask).toHaveBeenCalledWith({
+      spaceId: 'sp-1',
+      title: '周五交实验报告',
+      dueDate: null
+    });
+
+    q<HTMLButtonElement>('[data-course-task-id="task-hw-1"] .m-task-check')!.click();
+    await settle();
+    expect(api.setTaskStatus).toHaveBeenCalledWith('task-hw-1', 'done');
+    expect(page.onImmersiveChange).not.toHaveBeenCalled();
   });
 
   it('回看历史课次不启动录音，优先显示确认笔记，可直接打开课件', async () => {

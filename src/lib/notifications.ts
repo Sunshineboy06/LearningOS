@@ -7,8 +7,36 @@ export const onNotificationsChanged = notificationsChanged.subscribe;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const EXAM_LOOKAHEAD_DAYS = 14;
+const TASK_LOOKAHEAD_DAYS = 3;
 const FINAL_EXAM_AUTO_ARCHIVE_DAYS = 3;
 const AI_CONSECUTIVE_FAIL_THRESHOLD = 3;
+const AI_CONSECUTIVE_FAIL_URGENT = 5;
+
+export type NotificationCategory = 'study' | 'course' | 'ai' | 'background' | 'system';
+
+const LEVEL_RANK: Record<NotificationLevel, number> = {
+  urgent: 0,
+  warning: 1,
+  info: 2,
+  success: 3
+};
+
+/** Maps any notification (including legacy/background rows) into a stable UI category. */
+export function notificationCategory(item: AppNotification): NotificationCategory {
+  const key = item.dedupeKey ?? '';
+  if (item.type === 'task_due' || item.type === 'review_due') return 'study';
+  if (item.type === 'exam_upcoming' || key.startsWith('course_auto_archived:')) return 'course';
+  if (item.type === 'budget_warning' || key.startsWith('ai_fail:')) return 'ai';
+  if (key.startsWith('background:')) return 'background';
+  return 'system';
+}
+
+/** Highest urgency first; within the same level newest first. */
+export function sortNotificationsByLevel(items: AppNotification[]): AppNotification[] {
+  return [...items].sort(
+    (a, b) => LEVEL_RANK[a.level] - LEVEL_RANK[b.level] || b.createdAt - a.createdAt
+  );
+}
 const DERIVED_DEDUPE_PREFIXES = [
   'review_due:',
   'review_due_words:',
@@ -64,6 +92,14 @@ function parseIsoDateStart(dateStr: string): number | null {
   return d.getTime();
 }
 
+function shiftDayKey(dayStr: string, offsetDays: number): string {
+  const start = parseIsoDateStart(dayStr);
+  if (start === null) return dayStr;
+  const d = new Date(start);
+  d.setDate(d.getDate() + offsetDays);
+  return dayKey(d.getTime());
+}
+
 export async function refreshNotifications(now = Date.now()): Promise<AppNotification[]> {
   const todayStr = dayKey(now);
   const todayStart = parseIsoDateStart(todayStr)!;
@@ -81,26 +117,46 @@ export async function refreshNotifications(now = Date.now()): Promise<AppNotific
   // 1. Dated review queues are surfaced as action items on Today, never as unread alerts.
   // Legacy review_due rows stay readable, and stale derived ones are auto-dismissed below.
 
-  // 2. Today's & overdue studyTasks (skip tasks belonging to soft-deleted/missing spaces).
+  // 2. Today's, overdue and soon-due studyTasks (skip tasks belonging to soft-deleted/missing spaces).
   const activeSpaces = new Map(spacesRaw.filter((s) => !s.deletedAt).map((s) => [s.id, s]));
+  const taskLookaheadKey = shiftDayKey(todayStr, TASK_LOOKAHEAD_DAYS);
   for (const task of tasksRaw) {
     if (task.deletedAt) continue;
     if (!activeSpaces.has(task.spaceId)) continue;
     if (task.status !== 'todo' && task.status !== 'doing') continue;
-    if (!task.dueDate || task.dueDate > todayStr) continue;
-    const isOverdue = task.dueDate < todayStr;
+    if (!task.dueDate || task.dueDate > taskLookaheadKey) continue;
     const spaceName = activeSpaces.get(task.spaceId)?.name;
+    const prefix = spaceName ? `【${spaceName}】` : '';
+    const actionRoute = `#/spaces/${encodeURIComponent(task.spaceId)}?tab=plan`;
+    const isOverdue = task.dueDate < todayStr;
+    const isToday = task.dueDate === todayStr;
+    if (!isOverdue && !isToday) {
+      const dueStart = parseIsoDateStart(task.dueDate);
+      const daysLeft = dueStart === null ? 0 : Math.round((dueStart - todayStart) / DAY_MS);
+      candidates.push({
+        dedupeKey: `task_due:${task.id}`,
+        type: 'task_due',
+        level: 'info',
+        title: `任务即将到期：${task.title}`,
+        message: `${prefix}将于 ${task.dueDate} 到期（还有 ${daysLeft} 天），预计投入 ${task.estimatedMinutes} 分钟。`,
+        spaceId: task.spaceId,
+        articleId: task.articleId,
+        actionRoute
+      });
+      continue;
+    }
+    const level: NotificationLevel = isOverdue || task.priority === 1 ? 'urgent' : 'warning';
     candidates.push({
       dedupeKey: `task_due:${task.id}`,
       type: 'task_due',
-      level: isOverdue ? 'urgent' : 'warning',
+      level,
       title: isOverdue ? `学习任务已逾期：${task.title}` : `今日计划任务：${task.title}`,
       message: isOverdue
-        ? `${spaceName ? `【${spaceName}】` : ''}原定 ${task.dueDate} 完成，请尽快安排补齐或调整排期。`
-        : `${spaceName ? `【${spaceName}】` : ''}预计投入 ${task.estimatedMinutes} 分钟，今日到期。`,
+        ? `${prefix}原定 ${task.dueDate} 完成，请尽快安排补齐或调整排期。`
+        : `${prefix}预计投入 ${task.estimatedMinutes} 分钟，今日到期。`,
       spaceId: task.spaceId,
       articleId: task.articleId,
-      actionRoute: `#/spaces/${encodeURIComponent(task.spaceId)}?tab=plan`
+      actionRoute
     });
   }
 
@@ -226,7 +282,7 @@ export async function refreshNotifications(now = Date.now()): Promise<AppNotific
       candidates.push({
         dedupeKey: `ai_fail:${groupKey}:${todayStr}`,
         type: 'system',
-        level: 'warning',
+        level: consecutiveFailures >= AI_CONSECUTIVE_FAIL_URGENT ? 'urgent' : 'warning',
         title: `AI 模型连续调用失败（${latest.model}）`,
         message: `近 24 小时内模型 ${latest.model} 已连续失败 ${consecutiveFailures} 次${latest.errorCode ? `（最近错误：${latest.errorCode}）` : ''}，请检查密钥、网络或切换备用服务商。`,
         actionRoute: '#/settings?tab=ai'

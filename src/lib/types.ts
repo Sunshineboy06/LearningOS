@@ -1015,6 +1015,8 @@ export interface StudySpace {
   name: string;
   category: SpaceCategory;
   description: string;
+  /** Free-form course memo shown prominently on desktop and Android. */
+  notes?: string;
   targetScore?: number | null;
   examDate?: string | null;
   status: SpaceStatus;

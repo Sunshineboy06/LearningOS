@@ -27,6 +27,7 @@ export interface CreateSpaceInput {
   name: string;
   category?: SpaceCategory;
   description?: string;
+  notes?: string;
   targetScore?: number | null;
   examDate?: string | null;
   isFavorite?: boolean;
@@ -36,6 +37,7 @@ export interface UpdateSpacePatch {
   name?: string;
   category?: SpaceCategory;
   description?: string;
+  notes?: string;
   targetScore?: number | null;
   examDate?: string | null;
   status?: SpaceStatus;
@@ -133,6 +135,7 @@ export async function createSpace(input: CreateSpaceInput): Promise<StudySpace> 
     name,
     category,
     description: input.description?.trim() ?? '',
+    ...(input.notes?.trim() ? { notes: input.notes.trim() } : {}),
     targetScore: normalizeTargetScore(input.targetScore),
     examDate: normalizeExamDate(input.examDate),
     status: 'active',
@@ -225,6 +228,11 @@ export async function updateSpace(
     name: nextName,
     category: nextCategory,
     description: patch.description !== undefined ? patch.description.trim() : existing.description,
+    ...(patch.notes !== undefined
+      ? patch.notes.trim()
+        ? { notes: patch.notes.trim() }
+        : { notes: undefined }
+      : {}),
     targetScore: patch.targetScore !== undefined ? normalizeTargetScore(patch.targetScore) : existing.targetScore,
     examDate: patch.examDate !== undefined ? normalizeExamDate(patch.examDate) : existing.examDate,
     status: patch.status ?? existing.status,

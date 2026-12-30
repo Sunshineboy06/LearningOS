@@ -44,8 +44,17 @@ describe('study spaces (R8)', () => {
     await updateSpace(s2.id, { description: '进程与内存管理', targetScore: 95 });
     expect((await getSpace(s2.id))?.targetScore).toBe(95);
 
+    // Course notes (teacher instructions) round-trip and can be cleared.
+    const noted = await createSpace({ name: '编译原理', notes: '  周三交实验报告  ' });
+    expect(noted.notes).toBe('周三交实验报告');
+    const updatedNotes = await updateSpace(noted.id, { notes: '期末不考第 7 章' });
+    expect(updatedNotes?.notes).toBe('期末不考第 7 章');
+    const clearedNotes = await updateSpace(noted.id, { notes: '   ' });
+    expect(clearedNotes?.notes).toBeUndefined();
+
     await archiveSpace(s2.id);
-    expect((await listSpaces()).map((s) => s.id)).toEqual([s1.id]);
+    expect((await listSpaces()).map((s) => s.id)).toContain(s1.id);
+    expect((await listSpaces()).map((s) => s.id)).not.toContain(s2.id);
     expect((await listSpaces({ includeArchived: true })).map((s) => s.id)).toContain(s2.id);
 
     await restoreSpace(s2.id);

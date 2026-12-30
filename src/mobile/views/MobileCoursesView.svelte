@@ -9,15 +9,20 @@
   import { onDestroy, onMount, untrack } from 'svelte';
   import * as libApi from '../../lib';
   import {
+    createStudyTask,
     listArticles,
     listLessons,
     listLocalArticleIds,
     listSpaces,
+    listStudyTasks,
+    onPlannerChanged,
+    setTaskStatus,
     type ArticleSummary,
     type DictEntry,
     type Lesson,
     type SpaceCategory,
-    type StudySpace
+    type StudySpace,
+    type StudyTask
   } from '../../lib';
   import { androidBridge, type MobileFormFactor, type ClassAssetSession, type ClassRecordingSegment, type ClassRecordingStatus } from '../bridge';
   import { mobileToast } from '../theme/toast.svelte';
@@ -97,10 +102,17 @@
   };
 
   let spaces = $state<StudySpace[]>([]);
+  let tasksBySpace = $state<Record<string, StudyTask[]>>({});
   let selectedId = $state<string | null>(null);
   let lessons = $state<Lesson[]>([]);
   let materials = $state<ArticleSummary[]>([]);
   let localArticleIds = $state<Set<string>>(new Set());
+  let addingTask = $state(false);
+  let newTaskTitle = $state('');
+  let newTaskDue = $state('');
+  let taskBusyIds = $state<Set<string>>(new Set());
+  let taskError = $state('');
+  let taskNotice = $state('');
   let loading = $state(true);
   let detailLoading = $state(false);
   let detailOpen = $state(false);
@@ -133,6 +145,19 @@
   const checkedWords = new Set<string>();
 
   const selectedSpace = $derived(spaces.find((space) => space.id === selectedId) ?? null);
+  const selectedTasks = $derived(selectedId ? (tasksBySpace[selectedId] ?? []) : []);
+  const selectedOpenTasks = $derived(
+    selectedTasks
+      .filter((task) => task.status === 'todo' || task.status === 'doing')
+      .slice()
+      .sort(
+        (a, b) =>
+          (a.dueDate ?? '9999-12-31').localeCompare(b.dueDate ?? '9999-12-31') ||
+          a.priority - b.priority ||
+          b.createdAt - a.createdAt
+      )
+  );
+  const selectedDoneCount = $derived(selectedTasks.filter((task) => task.status === 'done').length);
   const detailVisible = $derived(
     isLandscape ? Boolean(selectedSpace) : detailOpen && Boolean(selectedSpace)
   );
@@ -156,11 +181,22 @@
     })
   );
 
+  let unsubPlanner: (() => void) | null = null;
+
   onMount(() => {
     void loadSpaces();
+    try {
+      unsubPlanner = onPlannerChanged(() => {
+        if (selectedId) void loadTasks(selectedId);
+      });
+    } catch {
+      unsubPlanner = null;
+    }
   });
 
   onDestroy(() => {
+    unsubPlanner?.();
+    unsubPlanner = null;
     if (activeSession) onImmersiveChange?.(false);
     stopRecordingPoll();
     resetAsrPipeline();
@@ -222,6 +258,7 @@
       spaces = [];
     }
     loading = false;
+    void loadAllTasks(spaces.map((space) => space.id));
     const requested = spaces.find(space => space.id === openSpaceId);
     if (requested) {
       selectCourse(requested, { silent: true, openDetail: true });
@@ -230,19 +267,114 @@
     }
   }
 
+  async function loadAllTasks(ids: string[]) {
+    if (ids.length === 0) return;
+    const entries = await Promise.all(
+      ids.map(async (id) => {
+        try {
+          const rows = await listStudyTasks(id);
+          return [id, rows.filter((task) => !task.deletedAt)] as const;
+        } catch {
+          return [id, null] as const;
+        }
+      })
+    );
+    const next = { ...tasksBySpace };
+    for (const [id, rows] of entries) {
+      if (rows) next[id] = rows;
+    }
+    tasksBySpace = next;
+  }
+
+  async function loadTasks(spaceId: string) {
+    try {
+      const rows = await listStudyTasks(spaceId);
+      tasksBySpace = { ...tasksBySpace, [spaceId]: rows.filter((task) => !task.deletedAt) };
+    } catch {
+      // Keep existing rows when offline or mocked.
+    }
+  }
+
+  function localTodayStr(): string {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  }
+
+  function taskDueMeta(task: StudyTask): { label: string; tone: 'overdue' | 'today' | 'soon' | 'later' | 'none' } {
+    if (!task.dueDate) return { label: '未排日期', tone: 'none' };
+    const today = localTodayStr();
+    if (task.dueDate < today) return { label: `逾期 ${formatDate(task.dueDate)}`, tone: 'overdue' };
+    if (task.dueDate === today) return { label: '今天截止', tone: 'today' };
+    const base = new Date();
+    base.setDate(base.getDate() + 1);
+    const tomorrow = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, '0')}-${String(base.getDate()).padStart(2, '0')}`;
+    if (task.dueDate === tomorrow) return { label: '明天截止', tone: 'soon' };
+    return { label: `${formatDate(task.dueDate)} 截止`, tone: 'later' };
+  }
+
+  function openTasksFor(spaceId: string): StudyTask[] {
+    return (tasksBySpace[spaceId] ?? []).filter(
+      (task) => task.status === 'todo' || task.status === 'doing'
+    );
+  }
+
+  async function addCourseTask() {
+    const space = selectedSpace;
+    const title = newTaskTitle.trim();
+    if (!space || !title || addingTask) return;
+    addingTask = true;
+    taskError = '';
+    taskNotice = '';
+    try {
+      await createStudyTask({ spaceId: space.id, title, dueDate: newTaskDue.trim() || null });
+      newTaskTitle = '';
+      newTaskDue = '';
+      taskNotice = `已添加任务「${title}」`;
+      androidBridge.haptic('tap');
+      await loadTasks(space.id);
+    } catch (err) {
+      taskError = err instanceof Error ? err.message : '添加任务失败';
+    } finally {
+      addingTask = false;
+    }
+  }
+
+  async function toggleCourseTask(task: StudyTask) {
+    if (taskBusyIds.has(task.id)) return;
+    taskBusyIds = new Set([...taskBusyIds, task.id]);
+    try {
+      await setTaskStatus(task.id, task.status === 'done' ? 'todo' : 'done');
+      androidBridge.haptic('selection');
+      await loadTasks(task.spaceId);
+    } catch (err) {
+      mobileToast.error('更新任务失败', err instanceof Error ? err.message : undefined);
+    } finally {
+      const next = new Set(taskBusyIds);
+      next.delete(task.id);
+      taskBusyIds = next;
+    }
+  }
+
   async function loadDetail(spaceId: string) {
     const token = ++loadToken;
     detailLoading = true;
-    const [lessonRes, materialRes, localRes] = await Promise.allSettled([
+    const [lessonRes, materialRes, localRes, taskRes] = await Promise.allSettled([
       listLessons(spaceId),
       listArticles({ spaceId }),
-      listLocalArticleIds()
+      listLocalArticleIds(),
+      listStudyTasks(spaceId)
     ]);
     if (token !== loadToken) return;
     lessons = lessonRes.status === 'fulfilled' ? lessonRes.value : [];
     materials = materialRes.status === 'fulfilled' ? materialRes.value : [];
     localArticleIds =
       localRes.status === 'fulfilled' && localRes.value ? localRes.value : new Set<string>();
+    if (taskRes.status === 'fulfilled' && Array.isArray(taskRes.value)) {
+      tasksBySpace = {
+        ...tasksBySpace,
+        [spaceId]: taskRes.value.filter((task) => !task.deletedAt)
+      };
+    }
     detailLoading = false;
     void refreshSessionAssets();
     void refreshPendingCount();
@@ -314,9 +446,13 @@
   function selectCourse(space: StudySpace, opts: { silent?: boolean; openDetail?: boolean } = {}) {
     if (!opts.silent) androidBridge.haptic('selection');
     expandedLessonId = null;
+    taskError = '';
+    taskNotice = '';
     if (selectedId !== space.id) {
       lessons = [];
       materials = [];
+      newTaskTitle = '';
+      newTaskDue = '';
     }
     selectedId = space.id;
     if (opts.openDetail !== false && !isLandscape) detailOpen = true;
@@ -1066,6 +1202,7 @@
           {:else}
             <div class="m-course-grid" data-course-grid="true" data-columns={columns}>
               {#each spaces as space (space.id)}
+                {@const openTaskCount = openTasksFor(space.id).length}
                 <button
                   type="button"
                   class="m-course-card m-card m-pressable"
@@ -1079,10 +1216,19 @@
                     {#if !isLandscape && space.description}
                       <span class="m-course-desc">{space.description}</span>
                     {/if}
+                    {#if !isLandscape && space.notes}
+                      <span class="m-course-note" data-course-note-preview={space.id}>
+                        <Icon name="note" size={13} />
+                        <span>{space.notes}</span>
+                      </span>
+                    {/if}
                     <span class="m-course-meta">
                       <span>{CATEGORY_LABELS[space.category] ?? space.category}</span>
                       {#if space.examDate}
                         <span>· 考试 {formatDate(space.examDate)}</span>
+                      {/if}
+                      {#if openTaskCount > 0}
+                        <span class="m-course-task-count">待办 {openTaskCount}</span>
                       {/if}
                     </span>
                   </span>
@@ -1159,6 +1305,107 @@
               </p>
             {/if}
           </div>
+
+          <section class="m-course-brief" aria-label="课程任务与备注" data-course-brief>
+            <div class="m-brief-card m-card" data-course-tasks>
+              <div class="m-pane-head">
+                <div>
+                  <h3 class="m-pane-title">短期任务</h3>
+                  <p class="m-pane-sub">作业、小测、要交的材料</p>
+                </div>
+                {#if selectedOpenTasks.length > 0}
+                  <span class="m-pane-count">待办 {selectedOpenTasks.length}</span>
+                {/if}
+              </div>
+
+              <form
+                class="m-task-add"
+                onsubmit={(e) => {
+                  e.preventDefault();
+                  void addCourseTask();
+                }}
+              >
+                <input
+                  type="text"
+                  class="m-task-input"
+                  placeholder="例如：第三章习题、周五交实验报告"
+                  aria-label="添加短期任务"
+                  bind:value={newTaskTitle}
+                />
+                <input
+                  type="date"
+                  class="m-task-date"
+                  aria-label="任务截止日期"
+                  bind:value={newTaskDue}
+                />
+                <button
+                  type="submit"
+                  class="m-task-add-btn m-pressable"
+                  data-action="add-course-task"
+                  disabled={addingTask || !newTaskTitle.trim()}
+                >
+                  <Icon name="plus" size={15} />
+                  <span>{addingTask ? '添加中…' : '添加'}</span>
+                </button>
+              </form>
+
+              {#if taskError}
+                <p class="m-brief-msg is-error" role="alert">{taskError}</p>
+              {/if}
+              {#if taskNotice}
+                <p class="m-brief-msg" role="status">{taskNotice}</p>
+              {/if}
+
+              {#if selectedOpenTasks.length === 0}
+                <p class="m-pane-empty">暂无短期任务。作业、小测或要交的材料都可以记在这里。</p>
+              {:else}
+                <ul class="m-task-list">
+                  {#each selectedOpenTasks as task (task.id)}
+                    {@const due = taskDueMeta(task)}
+                    {@const busy = taskBusyIds.has(task.id)}
+                    <li class="m-task-row" data-course-task-id={task.id}>
+                      <button
+                        type="button"
+                        class="m-task-check m-pressable"
+                        aria-label={`完成任务：${task.title}`}
+                        aria-pressed="false"
+                        disabled={busy}
+                        onclick={() => void toggleCourseTask(task)}
+                      >
+                        <span aria-hidden="true"></span>
+                      </button>
+                      <span class="m-task-copy">
+                        <span class="m-task-title">{task.title}</span>
+                        <span class="m-task-meta">
+                          <span class="m-task-due" data-tone={due.tone}>{due.label}</span>
+                          <span class="m-task-prio" data-prio={task.priority}>
+                            {task.priority === 1 ? '高优先' : task.priority === 2 ? '中优先' : '低优先'}
+                          </span>
+                        </span>
+                      </span>
+                    </li>
+                  {/each}
+                </ul>
+                {#if selectedDoneCount > 0}
+                  <p class="m-task-done-note">已完成 {selectedDoneCount} 项</p>
+                {/if}
+              {/if}
+            </div>
+
+            <div class="m-brief-card m-card" data-course-notes>
+              <div class="m-pane-head">
+                <div>
+                  <h3 class="m-pane-title">老师备注</h3>
+                  <p class="m-pane-sub">考试范围、提交要求、注意事项</p>
+                </div>
+              </div>
+              {#if selectedSpace.notes}
+                <p class="m-notes-text" data-notes-content>{selectedSpace.notes}</p>
+              {:else}
+                <p class="m-pane-empty">还没有老师交代的事项。可在电脑端课程里写备注，会同步显示在这里。</p>
+              {/if}
+            </div>
+          </section>
 
           <div class="m-detail-split">
           {#if isTablet}
@@ -1493,6 +1740,235 @@
     flex-wrap: wrap;
     font-size: var(--m-type-meta);
     color: var(--m-ink-3);
+  }
+
+  .m-course-task-count {
+    padding: 1px 8px;
+    border-radius: var(--m-radius-pill);
+    background: var(--m-accent-wash);
+    color: var(--m-primary);
+    font-weight: 600;
+  }
+
+  .m-course-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 5px;
+    font-size: var(--m-type-meta);
+    color: var(--m-ink-2);
+    line-height: 1.45;
+    min-width: 0;
+  }
+
+  .m-course-note :global(svg) {
+    flex: none;
+    margin-top: 0;
+    color: var(--m-ink-3);
+  }
+
+  .m-course-note span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .m-course-brief {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .m-brief-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: var(--card-inset);
+    border-radius: var(--m-radius-md);
+    min-width: 0;
+  }
+
+  .m-task-add {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .m-task-input,
+  .m-task-date {
+    min-height: 40px;
+    padding: 0 12px;
+    border-radius: var(--m-radius-control);
+    border: var(--m-hairline) solid var(--m-rule);
+    background: var(--m-surface);
+    color: var(--m-ink);
+    font: inherit;
+    font-size: var(--m-type-meta);
+    min-width: 0;
+  }
+
+  .m-task-date {
+    grid-column: 1 / 2;
+    width: 100%;
+  }
+
+  .m-task-add-btn {
+    grid-column: 2 / 3;
+    grid-row: 1 / 3;
+    align-self: stretch;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-height: 40px;
+    padding: 0 14px;
+    border: none;
+    border-radius: var(--m-radius-control);
+    background: var(--m-btn-primary-bg);
+    color: var(--m-primary-fg);
+    font: inherit;
+    font-size: var(--m-type-meta);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .m-task-add-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .m-brief-msg {
+    margin: 0;
+    font-size: var(--m-type-meta);
+    color: var(--m-primary);
+  }
+
+  .m-brief-msg.is-error {
+    color: var(--m-danger);
+  }
+
+  .m-task-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .m-task-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 0;
+    border-top: var(--m-hairline) solid var(--m-rule);
+  }
+
+  .m-task-row:first-child {
+    border-top: none;
+    padding-top: 2px;
+  }
+
+  .m-task-check {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    margin-top: 0;
+    border-radius: 7px;
+    border: 1.5px solid var(--m-accent-soft);
+    background: var(--m-surface);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
+
+  .m-task-check span {
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+    background: transparent;
+  }
+
+  .m-task-check:disabled {
+    opacity: 0.5;
+  }
+
+  .m-task-copy {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .m-task-title {
+    font-size: var(--m-type-body);
+    font-weight: 600;
+    color: var(--m-ink);
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  .m-task-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    font-size: var(--m-type-meta);
+    color: var(--m-ink-3);
+  }
+
+  .m-task-due {
+    font-weight: 600;
+  }
+
+  .m-task-due[data-tone='overdue'] {
+    color: var(--m-danger);
+  }
+
+  .m-task-due[data-tone='today'] {
+    color: var(--m-warning);
+  }
+
+  .m-task-due[data-tone='soon'] {
+    color: var(--m-primary);
+  }
+
+  .m-task-prio {
+    padding: 0 6px;
+    border-radius: var(--m-radius-pill);
+    background: var(--m-surface-soft);
+    color: var(--m-ink-2);
+  }
+
+  .m-task-prio[data-prio='1'] {
+    background: var(--m-danger-wash);
+    color: var(--m-danger);
+  }
+
+  .m-task-prio[data-prio='2'] {
+    background: var(--m-warning-wash);
+    color: var(--m-warning);
+  }
+
+  .m-task-done-note {
+    margin: 0;
+    padding-top: 8px;
+    border-top: var(--m-hairline) solid var(--m-rule);
+    font-size: var(--m-type-meta);
+    color: var(--m-ink-3);
+  }
+
+  .m-notes-text {
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: var(--m-radius-control);
+    border: var(--m-hairline) solid var(--m-rule);
+    background: var(--m-surface-soft);
+    color: var(--m-ink);
+    font-size: var(--m-type-body);
+    line-height: 1.65;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 
   .m-empty-actions {
@@ -2177,6 +2653,11 @@
       grid-template-columns: minmax(0, min(36%, var(--m-side-pane))) minmax(0, 1fr);
       align-items: start;
       gap: var(--m-pane-gap);
+    }
+
+    .m-course-brief {
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+      align-items: start;
     }
 
     .m-course-master {

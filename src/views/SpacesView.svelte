@@ -70,6 +70,7 @@
   let formName = $state('');
   let formCategory = $state<SpaceCategory>('general');
   let formDescription = $state('');
+  let formNotes = $state('');
   let formTargetScore = $state<string | number | null>('');
 
   let formFavorite = $state(false);
@@ -295,6 +296,7 @@
     formName = '';
     formCategory = 'general';
     formDescription = '';
+    formNotes = '';
     formTargetScore = '';
 
     formFavorite = false;
@@ -307,6 +309,7 @@
     formName = sp.name;
     formCategory = sp.category;
     formDescription = sp.description;
+    formNotes = sp.notes ?? '';
     formTargetScore = sp.targetScore != null ? String(sp.targetScore) : '';
 
     formFavorite = sp.isFavorite;
@@ -343,6 +346,7 @@
             name,
             category: formCategory,
             description: formDescription.trim(),
+            notes: formNotes.trim(),
             targetScore,
             isFavorite: formFavorite
           }),
@@ -355,6 +359,7 @@
             name,
             category: formCategory,
             description: formDescription.trim(),
+            notes: formNotes.trim(),
             targetScore,
             isFavorite: formFavorite
           }),
@@ -775,6 +780,17 @@
             rows="3"
             placeholder="记录参考书目、考核范围或阶段冲刺目标…"
             bind:value={formDescription}
+          ></textarea>
+        </div>
+
+        <div class="form-field">
+          <label for="sp-notes">课程备注（老师交代的事，可选）</label>
+          <textarea
+            id="sp-notes"
+            class="field-textarea"
+            rows="3"
+            placeholder="例如：周三前交实验报告、期末不考第 7 章、上课要带计算器…"
+            bind:value={formNotes}
           ></textarea>
         </div>
 
