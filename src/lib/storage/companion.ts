@@ -346,8 +346,8 @@ export function addCompanionEndpoint(rawUrl: string, kind?: 'lan' | 'vpn' | 'p2p
   const resolvedKind = kind ?? classifyEndpointKind(url);
   const exists = cur.endpoints.some((ep) => ep.url === url);
   const endpoints = exists
-    ? cur.endpoints.map((ep) => (ep.url === url ? { kind: resolvedKind, url } : ep))
-    : [{ kind: resolvedKind, url }, ...cur.endpoints];
+    ? cur.endpoints.map((ep) => (ep.url === url ? { kind: resolvedKind, url, source: 'manual' as const } : ep))
+    : [{ kind: resolvedKind, url, source: 'manual' as const }, ...cur.endpoints];
   const next: CompanionClientConfig = { ...cur, endpoints };
   saveCompanionConfig(next);
   return next;
@@ -562,28 +562,34 @@ function sanitizeDiscoveredEndpoints(raw: unknown): CompanionEndpoint[] {
   return result;
 }
 
-function mergeDiscoveredEndpoints(
+function mergeRefreshEndpoints(
   endpoints: CompanionEndpoint[],
-  discovered?: CompanionEndpoint[]
+  result: Pick<CompanionPingResult, 'p2p' | 'endpoints' | 'endpoint'> | undefined,
+  p2p?: CompanionP2pConfig
 ): CompanionEndpoint[] {
-  if (!discovered?.length) return endpoints;
-  const seen = new Set(endpoints.map((ep) => ep.url));
-  const extra: CompanionEndpoint[] = [];
+  const merged = mergeP2pIntoEndpoints(endpoints, p2p ?? result?.p2p);
+  const discovered = result?.endpoints;
+  if (!discovered?.length) return merged;
+  const activeUrl = result?.endpoint?.url;
+  const discoveredUrls = new Set(discovered.map((ep) => ep.url));
+  // 只保留当前活动通道、用户手动追加的备用通道与电脑端仍然广播的地址；
+  // 旧的自动发现/配对地址（换了 Wi-Fi 或 VPN 后失效）直接剔除，避免每次探测都打到失效地址。
+  const kept = merged.filter(
+    (ep) =>
+      ep.kind === 'p2p' ||
+      ep.source === 'manual' ||
+      ep.url === activeUrl ||
+      discoveredUrls.has(ep.url)
+  );
+  const p2pEp = kept.find((ep) => ep.kind === 'p2p');
+  const others = kept.filter((ep) => ep.kind !== 'p2p');
+  const seen = new Set(others.map((ep) => ep.url));
   for (const ep of discovered) {
     if (!ep?.url || ep.kind === 'p2p' || seen.has(ep.url)) continue;
     seen.add(ep.url);
-    extra.push(ep);
-    if (extra.length >= 4) break;
+    others.push(ep);
   }
-  return extra.length ? [...endpoints, ...extra] : endpoints;
-}
-
-function mergeRefreshEndpoints(
-  endpoints: CompanionEndpoint[],
-  result: Pick<CompanionPingResult, 'p2p' | 'endpoints'> | undefined,
-  p2p?: CompanionP2pConfig
-): CompanionEndpoint[] {
-  return mergeP2pIntoEndpoints(mergeDiscoveredEndpoints(endpoints, result?.endpoints), p2p ?? result?.p2p);
+  return p2pEp ? [...others, p2pEp] : others;
 }
 
 /**

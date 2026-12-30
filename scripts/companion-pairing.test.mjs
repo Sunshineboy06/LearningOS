@@ -50,6 +50,52 @@ function pollPairing(lanBase, requestId, pollToken) {
 }
 
 describe('Companion approval pairing (免地址 / 验证码配对)', () => {
+  it('P0: pairing payload includes a loopback endpoint so a scanned QR works over USB forwarding', async () => {
+    const { svc, masterBase, masterHeaders } = await createEnabledServer();
+    const startRes = await fetch(`${masterBase}/api/v1/companion/pair/start`, {
+      method: 'POST',
+      headers: masterHeaders,
+      body: '{}'
+    });
+    expect(startRes.status).toBe(200);
+    const pairStart = await startRes.json();
+    const loopback = { kind: 'lan', url: `http://127.0.0.1:${svc.companionPort}` };
+    expect(pairStart.endpoints).toContainEqual(loopback);
+    const loopbackIndex = pairStart.endpoints.findIndex((ep) => ep.url === loopback.url);
+    for (let i = 0; i < pairStart.endpoints.length; i += 1) {
+      if (pairStart.endpoints[i].kind === 'vpn') expect(i).toBeGreaterThan(loopbackIndex);
+    }
+
+    // Complete pairing through that loopback endpoint with the QR nonce.
+    const completeRes = await fetch(`${loopback.url}/api/v1/companion/pair/complete`, {
+      method: 'POST',
+      headers: { Origin: 'http://tauri.localhost', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        pin: pairStart.pin,
+        nonce: pairStart.nonce,
+        deviceId: 'qr-phone-001',
+        deviceName: 'QR Phone',
+        platform: 'android-phone'
+      })
+    });
+    expect(completeRes.status).toBe(200);
+    const completed = await completeRes.json();
+    expect(completed.deviceToken).toMatch(/^lo_dev_/);
+    // The session is one-time and a wrong nonce is rejected.
+    const replay = await fetch(`${loopback.url}/api/v1/companion/pair/complete`, {
+      method: 'POST',
+      headers: { Origin: 'http://tauri.localhost', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        pin: pairStart.pin,
+        nonce: pairStart.nonce,
+        deviceId: 'qr-phone-002',
+        deviceName: 'QR Phone 2',
+        platform: 'android-phone'
+      })
+    });
+    expect(replay.status).toBe(401);
+  });
+
   it('P1: request → desktop approve → phone receives device token exactly once', async () => {
     const { svc, masterBase, masterHeaders, lanBase } = await createEnabledServer();
 

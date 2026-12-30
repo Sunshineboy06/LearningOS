@@ -451,6 +451,21 @@ async function prepareSkyAssets({ root, outDir, log, warnings, report }) {
   return report.sky;
 }
 
+function prepareBrandIcon({ root, outDir, log, warnings, report }) {
+  const src = join(root, 'public', 'favicon.svg');
+  const dest = join(outDir, 'favicon.svg');
+  if (!existsSync(src)) {
+    warnings.push('缺少品牌图标 public/favicon.svg');
+    report.brand = { files: [], bytes: 0 };
+    return report.brand;
+  }
+  copyFileSync(src, dest);
+  const bytes = statSync(dest).size;
+  report.brand = { files: [{ path: 'favicon.svg', bytes }], bytes };
+  log(`[android-assets] 品牌图标: favicon.svg（${bytes} B）`);
+  return report.brand;
+}
+
 export async function prepareAndroidAssets({
   root = resolve(fileURLToPath(new URL('..', import.meta.url))),
   outDir,
@@ -464,13 +479,15 @@ export async function prepareAndroidAssets({
   await prepareSkyAssets({ root, outDir: targetOutDir, log, warnings, report });
   prepareDictPack({ root, outDir: targetOutDir, log, warnings, report });
   preparePdfCmaps({ root, outDir: targetOutDir, log, warnings, report });
+  prepareBrandIcon({ root, outDir: targetOutDir, log, warnings, report });
   for (const warning of warnings) log(`[android-assets] WARN ${warning}`);
   report.warnings = warnings;
   report.totalBytes =
     (report.ice?.bytes ?? 0) +
     (report.sky?.bytes ?? 0) +
     (report.dict?.bytes ?? 0) +
-    (report.pdfjs?.bytes ?? 0);
+    (report.pdfjs?.bytes ?? 0) +
+    (report.brand?.bytes ?? 0);
   return report;
 }
 

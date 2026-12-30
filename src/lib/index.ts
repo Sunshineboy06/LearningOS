@@ -364,6 +364,9 @@ export { MAX_IMPORT_BYTES, MAX_IMPORT_LABEL } from './import/limits';
 // Garbled-text detection/repair shared by imports, outline review and Markdown display.
 export { repairGarbledText } from './text-garble';
 export type { GarbleCheck } from './text-garble';
+// Pure-TS QR Code encoder used by desktop pairing QR display (no external dependency).
+export { encodeQrMatrix, qrMatrixPath } from './qr';
+export type { QrMatrix } from './qr';
 
 // Safe Markdown + LaTeX→MathML AST parser (zero {@html}).
 export {

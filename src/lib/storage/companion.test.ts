@@ -656,4 +656,60 @@ describe('Companion approval pairing & endpoint refresh (P5/P6)', () => {
       clearCompanionConfig();
     }
   });
+
+  it('P7: refresh prunes stale automatic endpoints while keeping the active endpoint and manual backups', async () => {
+    clearCompanionConfig();
+    saveCompanionConfig({
+      serverId: 's-pc',
+      serverName: 'PC',
+      deviceId: 'and_prune',
+      deviceName: 'Tablet',
+      platform: 'android-tablet',
+      deviceToken: 'lo_dev_prune',
+      endpoints: [
+        { kind: 'lan', url: 'http://10.4.66.225:5202' },
+        { kind: 'lan', url: 'http://192.168.43.9:5202' },
+        { kind: 'vpn', url: 'http://100.76.140.56:5202' },
+        { kind: 'lan', url: 'http://127.0.0.1:5202', source: 'manual' }
+      ],
+      activeEndpoint: { kind: 'lan', url: 'http://192.168.43.9:5202' },
+      wifiOnlyLargeFiles: true,
+      clockOffsetMs: 0,
+      autoRealtimeSync: true
+    });
+    const pingBody = {
+      ok: true,
+      serverId: 's-pc',
+      serverName: 'PC',
+      serverNow: Date.now(),
+      gatewayOnline: false,
+      endpoints: [{ kind: 'vpn', url: 'http://100.76.129.64:5202' }]
+    };
+    const fakeFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (!url.startsWith('http://192.168.43.9:5202/')) {
+        throw new TypeError('unreachable');
+      }
+      if (url.endsWith('/api/v1/companion/ping')) {
+        return new Response(JSON.stringify(pingBody), { status: 200 });
+      }
+      return new Response('{}', { status: 404 });
+    };
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(fakeFetch);
+    try {
+      const refreshed = await refreshCompanionConnection({ force: true, allowRestart: false });
+      expect(refreshed).not.toBeNull();
+      const saved = getCompanionConfig();
+      expect(saved?.endpoints.map((e) => e.url)).toEqual([
+        'http://192.168.43.9:5202',
+        'http://127.0.0.1:5202',
+        'http://100.76.129.64:5202'
+      ]);
+      expect(saved?.endpoints.find((e) => e.url === 'http://127.0.0.1:5202')?.source).toBe('manual');
+      expect(saved?.activeEndpoint?.url).toBe('http://192.168.43.9:5202');
+    } finally {
+      spy.mockRestore();
+      clearCompanionConfig();
+    }
+  });
 });

@@ -1043,6 +1043,59 @@ describe('MobileIceDrawerContent 接入移动端 Ice 运行时', () => {
     expect(document.body.textContent).not.toContain('上次的提问');
   });
 
+  it('打开零消息历史会话时给出明确提示，发送消息后提示消失', async () => {
+    libApi.aiConfigured.mockReturnValue(true);
+    libApi.getAiSettings.mockReturnValue(SETTINGS);
+    const now = Date.now();
+    const emptySession = {
+      id: 's-empty',
+      title: '空会话',
+      client: 'desktop',
+      createdAt: now - 1000,
+      updatedAt: now
+    };
+    libApi.listChatSessions.mockResolvedValue([emptySession]);
+    libApi.getChatSession.mockResolvedValue(emptySession);
+    libApi.listChatMessages.mockResolvedValue([]);
+    libApi.streamComplete.mockImplementation(async (_s: any, _m: any, opts: any) => {
+      opts.onDelta('收到', '收到');
+      return '收到';
+    });
+
+    app = mount(MobileIceDrawerContent as never, { target: document.body, props: {} });
+    flushSync();
+    await settle();
+    expect(document.querySelector('[data-empty-history-session="true"]')).toBeNull();
+
+    document.querySelector<HTMLButtonElement>('[data-action="ice-history"]')!.click();
+    await settle();
+    await vi.waitFor(() => {
+      flushSync();
+      expect(document.body.textContent).toContain('空会话');
+    });
+    document.querySelector<HTMLButtonElement>('[data-history-session="s-empty"]')!.click();
+    await vi.waitFor(() => {
+      flushSync();
+      const hint = document.querySelector('[data-empty-history-session="true"]');
+      expect(hint).toBeTruthy();
+      expect(hint!.textContent).toContain('这个会话还没有消息');
+    });
+
+    const textarea = document.querySelector<HTMLTextAreaElement>('textarea')!;
+    textarea.value = '继续这段会话';
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    document.querySelector<HTMLButtonElement>('.composer-send')!.click();
+    flushSync();
+    await settle();
+    await vi.waitFor(() => {
+      flushSync();
+      expect(document.body.textContent).toContain('收到');
+    });
+    expect(document.body.textContent).not.toContain('这个会话还没有消息');
+    expect(document.querySelector('[data-empty-history-session="true"]')).toBeNull();
+  });
+
   it('新对话清空当前会话并记住新建的会话', async () => {
     libApi.aiConfigured.mockReturnValue(true);
     libApi.getAiSettings.mockReturnValue(SETTINGS);

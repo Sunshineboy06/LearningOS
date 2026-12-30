@@ -144,6 +144,9 @@
   });
 
   const showThinking = $derived((usesRuntime ? runtimeThinking : thinking) && !lastStreaming);
+  const isEmptyHistorySession = $derived(
+    usesRuntime && Boolean(runtimeSessionId) && displayedMessages.length === 0 && !showThinking
+  );
   const canSend = $derived(draft.trim().length > 0 && !effectiveBusy);
 
   const controller = createStreamHapticController((mood) => {
@@ -685,7 +688,7 @@
 
   <div class="ice-chat-list" bind:this={listEl} onscroll={handleChatListScroll}>
     {#if displayedMessages.length === 0 && !showThinking}
-      <div class="ice-empty">
+      <div class="ice-empty" data-empty-history-session={isEmptyHistorySession ? 'true' : 'false'}>
         <div class="ice-empty-portrait" aria-hidden="true">
           {#if !avatarFailed}
             <img src={avatarSrc} alt="" draggable="false" onerror={() => (avatarFailed = true)} />
@@ -693,8 +696,13 @@
             <Icon name="sparkles" size={22} />
           {/if}
         </div>
-        <div class="ice-empty-title">在书房里随时问 Ice</div>
-        <div class="ice-empty-sub">卡住的推导、英语长难句或今天的复习节奏，直接说就行。</div>
+        {#if isEmptyHistorySession}
+          <div class="ice-empty-title">这个会话还没有消息</div>
+          <div class="ice-empty-sub">可能是在电脑端创建后还没开始对话。直接发送消息即可继续，或点上方「新对话」开始新的对话。</div>
+        {:else}
+          <div class="ice-empty-title">在书房里随时问 Ice</div>
+          <div class="ice-empty-sub">卡住的推导、英语长难句或今天的复习节奏，直接说就行。</div>
+        {/if}
       </div>
     {/if}
 

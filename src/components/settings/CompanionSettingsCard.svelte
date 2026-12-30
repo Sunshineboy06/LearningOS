@@ -7,6 +7,7 @@
     addCompanionEndpoint,
     approveCompanionPairRequest,
     clearCompanionConfig,
+    encodeQrMatrix,
     evictAllLocalArticleCaches,
     evictLocalArticleCache,
     fetchCompanionCatalog,
@@ -22,6 +23,7 @@
     onAndroidRealtimeSyncState,
     onCompanionChanged,
     pairWithCompanion,
+    qrMatrixPath,
     refreshCompanionConnection,
     rejectCompanionPairRequest,
     removeCompanionEndpoint,
@@ -106,6 +108,16 @@
   const activeDevices = $derived(
     (serverStatus?.devices ?? []).filter((device) => !device.revokedAt)
   );
+
+  const pairQr = $derived.by(() => {
+    if (!pairPayload) return null;
+    try {
+      const matrix = encodeQrMatrix(JSON.stringify(pairPayload));
+      return { size: matrix.size + 8, path: qrMatrixPath(matrix) };
+    } catch {
+      return null;
+    }
+  });
 
   function isDeviceOnline(lastSeenAt?: number | null): boolean {
     return typeof lastSeenAt === 'number' && Date.now() - lastSeenAt <= 120_000;
@@ -1423,20 +1435,35 @@
         {/if}
 
         {#if pairPayload}
-          <div class="cmp-pair-card">
-            <div class="cmp-pin-row">
-              <div>
-                <span class="cmp-pin-label">一次性配对码（{pairSecondsLeft}s 内有效）</span>
-                <div class="cmp-pin-code">{pairPayload.pin}</div>
+          <div class="cmp-pair-card cmp-pair-qr-card">
+            {#if pairQr}
+              <div class="cmp-qr-box" data-pair-qr="true">
+                <svg
+                  viewBox="0 0 {pairQr.size} {pairQr.size}"
+                  role="img"
+                  aria-label="手机扫码配对二维码"
+                  shape-rendering="crispEdges"
+                >
+                  <rect width="100%" height="100%" fill="#ffffff"></rect>
+                  <path d={pairQr.path} fill="#0b1220"></path>
+                </svg>
               </div>
-              <button type="button" class="btn btn-sm lo-pressable" onclick={copyPairString}>
-                <Icon name={copiedPair ? 'check' : 'copy'} size={15} />
-                <span>{copiedPair ? '已复制配对串' : '复制配对串'}</span>
-              </button>
+            {/if}
+            <div class="cmp-qr-side">
+              <div class="cmp-pin-row">
+                <div>
+                  <span class="cmp-pin-label">一次性配对码（{pairSecondsLeft}s 内有效）</span>
+                  <div class="cmp-pin-code">{pairPayload.pin}</div>
+                </div>
+                <button type="button" class="btn btn-sm lo-pressable" onclick={copyPairString}>
+                  <Icon name={copiedPair ? 'check' : 'copy'} size={15} />
+                  <span>{copiedPair ? '已复制配对串' : '复制配对串'}</span>
+                </button>
+              </div>
+              <p class="cmp-meta">
+                手机打开「同步传文件」点「扫码配对」扫描二维码即可自动完成配对，无需输入地址和配对码。也可以手动输入上方 6 位配对码，或粘贴配对串。轻量数据会自动实时同步，大文件需在手机手动勾选下载。
+              </p>
             </div>
-            <p class="cmp-meta">
-              在平板「同步传文件」中输入上方地址和 6 位配对码，或直接粘贴配对串。轻量数据会自动实时同步，大文件需在平板手动勾选下载。
-            </p>
           </div>
         {/if}
 
@@ -1947,6 +1974,47 @@
     justify-content: space-between;
     gap: 12px;
     flex-wrap: wrap;
+  }
+
+  .cmp-pair-qr-card {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 14px;
+  }
+
+  .cmp-qr-box {
+    width: 172px;
+    height: 172px;
+    padding: 8px;
+    border-radius: 12px;
+    background: #ffffff;
+    border: 1px solid var(--rule);
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+  }
+
+  .cmp-qr-box svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .cmp-qr-side {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  @media (max-width: 620px) {
+    .cmp-pair-qr-card {
+      grid-template-columns: 1fr;
+      justify-items: center;
+    }
+
+    .cmp-qr-side {
+      width: 100%;
+    }
   }
 
   .cmp-pin-label {

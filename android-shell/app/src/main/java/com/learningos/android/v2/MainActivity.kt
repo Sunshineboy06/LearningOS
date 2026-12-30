@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity() {
     }
     internal val camera = BoardCameraHelper(this)
     internal val permission = RecordingPermission(this)
+    internal val webCamera = WebCameraPermission(this)
     internal val notifier = PushNotifier(this)
     internal val imports = SharedImports(this)
     internal val files = FileChooserHelper(this)
@@ -222,6 +223,7 @@ class MainActivity : ComponentActivity() {
     private fun detach() {
         main.removeCallbacks(watchdog)
         permission.cancel()
+        webCamera.cancel()
         imports.page(false)
         bridge = null
         pageReady = false
@@ -270,6 +272,7 @@ class MainActivity : ComponentActivity() {
             setSupportZoom(false)
             builtInZoomControls = false
             displayZoomControls = false
+            mediaPlaybackRequiresUserGesture = false
         }
         view.addJavascriptInterface(api, "__LO_ANDROID__")
         view.addJavascriptInterface(requests, "__LO_LAN__")
@@ -306,6 +309,10 @@ class MainActivity : ComponentActivity() {
             }
         }
         view.webChromeClient = object : WebChromeClient() {
+            override fun onPermissionRequest(request: PermissionRequest?) {
+                webCamera.handle(request)
+            }
+
             override fun onShowFileChooser(
                 v: WebView?,
                 callback: ValueCallback<Array<Uri>>?,

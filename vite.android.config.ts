@@ -108,7 +108,7 @@ function localGatewayProxy(): Record<string, ProxyOptions> {
   };
 }
 
-const DEV_ASSET_PREFIXES = ['/sky/', '/ice/', '/dict-pack/', '/pdfjs/'];
+const DEV_ASSET_PREFIXES = ['/sky/', '/ice/', '/dict-pack/', '/pdfjs/', '/favicon.svg'];
 const DEV_ASSET_MIME: Record<string, string> = {
   '.webp': 'image/webp',
   '.png': 'image/png',

@@ -50,6 +50,24 @@ private fun closing(input: InputStream, cleanup: () -> Unit) = object : FilterIn
 
 internal class Reply(val code: Int, val headers: Map<String, String>, val body: InputStream)
 
+internal class UpdateBundleException(message: String) : IOException(message)
+
+internal fun updateHttpError(code: Int, body: String): String {
+    val err = runCatching { JSONObject(body).opt("error") }.getOrNull()
+    val errCode = when (err) {
+        is JSONObject -> err.optString("code")
+        is String -> err
+        else -> ""
+    }
+    val errMessage = (err as? JSONObject)?.optString("message")?.takeIf { it.isNotBlank() }
+    return when (errCode) {
+        "BUNDLE_UNSIGNED" -> "电脑端热更包尚未签名（本地开发构建），请改用公网通道或重新构建带签名的热更包（HTTP $code）"
+        "BUNDLE_NOT_READY" -> "电脑端尚未准备好热更包（HTTP $code）"
+        "NOT_FOUND" -> "电脑端缺少热更清单或签名文件（HTTP $code）"
+        else -> errMessage ?: "热更服务器返回 HTTP $code"
+    }
+}
+
 // XML cannot match CIDRs. Keep platform cleartext disabled and connect only to
 // validated literal LAN addresses. Android's legacy HTTP codec handles chunk framing.
 internal fun lan(uri: URI, method: String, headers: Map<String, String>, body: File? = null, readTimeoutMs: Int = 30000): Reply {
@@ -112,11 +130,27 @@ internal fun failure(code: String, message: String, status: Int = 502): Reply {
 internal class UpdateSource(url: String, json: String) {
     private val uri = endpoint(url).also { require(it.path.endsWith("/manifest.json")) }
     private val fields = headers(json)
+    private fun readLimited(input: InputStream, limit: Int): String {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(256)
+        var total = 0
+        while (total < limit) {
+            val n = input.read(buf, 0, minOf(buf.size, limit - total))
+            if (n < 0) break
+            out.write(buf, 0, n)
+            total += n
+        }
+        return out.toString("UTF-8")
+    }
     private fun open(target: URI): InputStream {
         require(target.scheme == uri.scheme && target.rawAuthority == uri.rawAuthority)
         if (uri.scheme == "http") {
             val res = lan(target, "GET", fields)
-            if (res.code != 200) { res.body.close(); error("HTTP ${res.code}") }
+            if (res.code != 200) {
+                val body = runCatching { res.body.use { readLimited(it, 512) } }.getOrDefault("")
+                res.body.close()
+                throw UpdateBundleException(updateHttpError(res.code, body))
+            }
             return res.body
         }
         val conn = target.toURL().openConnection() as HttpsURLConnection
@@ -126,7 +160,11 @@ internal class UpdateSource(url: String, json: String) {
         conn.useCaches = false
         fields.forEach { (k, v) -> conn.setRequestProperty(k, v) }
         try {
-            check(conn.responseCode == 200)
+            val code = conn.responseCode
+            if (code != 200) {
+                val body = runCatching { conn.errorStream?.use { readLimited(it, 512) } ?: "" }.getOrDefault("")
+                throw UpdateBundleException(updateHttpError(code, body))
+            }
             return closing(conn.inputStream) { conn.disconnect() }
         } catch (e: Exception) {
             conn.disconnect()

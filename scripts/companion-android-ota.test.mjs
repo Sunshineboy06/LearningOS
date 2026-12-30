@@ -288,6 +288,20 @@ describe('Android Companion OTA bundle & external packs (T19 companion half)', (
     expect(svc.companionPort).toBeGreaterThan(0);
   });
 
+  it('refuses to serve an unsigned manifest with BUNDLE_UNSIGNED', async () => {
+    const { dir, masterToken, masterBase, lanBase } = await createTestServer();
+    prepareFixtures(dir);
+    fs.rmSync(path.join(dir, 'android-bundle', 'manifest.sig'));
+    const token = await pairDevice({ masterBase, masterToken, lanBase });
+
+    const res = await fetch(`${lanBase()}/api/v1/companion/android-bundle/manifest.json`, {
+      headers: deviceHeaders(token, 'ota-phone')
+    });
+    expect(res.status).toBe(404);
+    expect(res.headers.get('content-type')).toContain('application/json');
+    expect(await res.json()).toEqual({ ok: false, error: 'BUNDLE_UNSIGNED' });
+  });
+
   it('returns JSON 404 BUNDLE_NOT_READY when the android bundle directory is absent', async () => {
     const { dir, masterToken, masterBase, lanBase } = await createTestServer();
     process.env.LO_ANDROID_BUNDLE_DIR = path.join(dir, 'missing-android-bundle');

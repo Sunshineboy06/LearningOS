@@ -84,8 +84,9 @@ internal class NativeBridge(private val activity: MainActivity, private val slot
     private fun async(id: String, task: () -> JSONObject) {
         io.execute {
             val result = runCatching(task)
-            val payload = result.getOrNull() ?: JSONObject().put("error", when (result.exceptionOrNull()) {
+            val payload = result.getOrNull() ?: JSONObject().put("error", when (val error = result.exceptionOrNull()) {
                 is IllegalArgumentException -> "参数、签名或文件校验失败，请检查公钥与更新包"
+                is UpdateBundleException -> error.message?.takeIf { it.isNotBlank() } ?: "更新包下载或校验失败"
                 is java.io.IOException -> "连接或文件读写失败"
                 else -> "原生请求失败，请检查伴侣连接与更新文件"
             })

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import CompanionSettingsCard from './CompanionSettingsCard.svelte';
+import { encodeQrMatrix, qrMatrixPath } from '../../lib/qr';
 
 const pending = (overrides: Record<string, unknown> = {}) => ({
   id: 'a'.repeat(24),
@@ -58,6 +59,7 @@ const api = vi.hoisted(() => ({
   updateCompanionPrefs: vi.fn()
 }));
 vi.mock('../../lib', () => api);
+Object.assign(api, { encodeQrMatrix, qrMatrixPath });
 
 let app: ReturnType<typeof mount> | null = null;
 const body = () => document.body.textContent ?? '';
@@ -105,6 +107,34 @@ describe('CompanionSettingsCard pending pair requests', () => {
     await vi.waitFor(() => expect(api.rejectCompanionPairRequest).toHaveBeenCalledWith('a'.repeat(24)));
     await vi.waitFor(() => expect(body()).toContain('已拒绝「Pixel 9」的配对请求'));
     expect(api.approveCompanionPairRequest).not.toHaveBeenCalled();
+  });
+
+  it('shows a scannable pairing QR code alongside the PIN when generating a pairing code', async () => {
+    const payload = {
+      v: 1,
+      serverId: 'lo_pc_qr',
+      serverName: '宿舍电脑',
+      endpoints: [
+        { kind: 'lan', url: 'http://192.168.1.5:5202' },
+        { kind: 'lan', url: 'http://127.0.0.1:5202' }
+      ],
+      pin: '654321',
+      nonce: '0123456789abcdef0123456789abcdef',
+      expiresAt: Date.now() + 120_000
+    };
+    api.startCompanionPairing.mockResolvedValue(payload);
+    app = mount(CompanionSettingsCard, { target: document.body });
+    await vi.waitFor(() => expect(button('生成配对码')).toBeTruthy());
+    button('生成配对码').click();
+    await vi.waitFor(() => expect(document.querySelector('[data-pair-qr="true"] svg')).toBeTruthy());
+    const svg = document.querySelector('[data-pair-qr="true"] svg')!;
+    expect(svg.getAttribute('aria-label')).toBe('手机扫码配对二维码');
+    const pathD = svg.querySelector('path')?.getAttribute('d') ?? '';
+    expect(pathD).toBe(qrMatrixPath(encodeQrMatrix(JSON.stringify(payload))));
+    expect(pathD.length).toBeGreaterThan(200);
+    expect(body()).toContain('654321');
+    expect(body()).toContain('扫码配对');
+    expect(body()).toContain('复制配对串');
   });
 
   it('hides pending requests when companion is disabled', async () => {

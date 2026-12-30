@@ -3375,6 +3375,8 @@ export interface IceTaskRevalidationResult {
 export interface CompanionEndpoint {
   kind: 'lan' | 'vpn' | 'p2p';
   url: string;
+  /** 用户在通道面板手动追加的备用地址；缺省表示配对/电脑端广播得到的自动地址。 */
+  source?: 'manual';
 }
 
 export interface CompanionP2pConfig {
@@ -3519,7 +3521,7 @@ export interface CompanionPingResult {
   clockOffsetMs: number;
   gatewayOnline: boolean;
   p2p?: CompanionP2pConfig;
-  /** Current LAN endpoints reported by the PC, used to refresh stale addresses. */
+  /** Current LAN endpoints reported by the PC, used to refresh and prune stale automatic addresses. */
   endpoints?: CompanionEndpoint[];
   /** Dataset generation id; changing it means the PC database was recreated/restored. */
   dataEpoch?: string;

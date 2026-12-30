@@ -273,11 +273,7 @@
       {:else}
         <span class="m-brand m-glass-pill">
           <span class="m-brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
-              <rect width="24" height="24" rx="6" fill="#13396a" />
-              <path d="M7.4 7.2v9.6h5.6" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
-              <circle cx="16.4" cy="9.2" r="2.2" fill="#7dd3fc" />
-            </svg>
+            <img src="./favicon.svg" width="18" height="18" alt="" draggable="false" />
           </span>
           <span>Learning OS</span>
         </span>
@@ -562,7 +558,16 @@
 
   .m-brand-mark {
     display: inline-flex;
+    width: 18px;
+    height: 18px;
     border-radius: 6px;
+    overflow: hidden;
+  }
+
+  .m-brand-mark img {
+    display: block;
+    width: 100%;
+    height: 100%;
   }
 
   .m-back-pill {

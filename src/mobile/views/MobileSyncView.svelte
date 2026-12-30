@@ -19,12 +19,14 @@
     inspectCompanionPairingInput,
     type CompanionPairFailureDiagnostics
   } from '../bridge/companionTransport';
+  import { parseScannedPairingQr } from '../bridge/qrScan';
   import {
     fetchCompanionCapabilities,
     type CompanionCapabilities
   } from '../bridge/companionCapabilities';
   import { mobileToast } from '../theme/toast.svelte';
   import MobileSwitch from '../components/MobileSwitch.svelte';
+  import MobileQrScanSheet from '../components/MobileQrScanSheet.svelte';
   import {
     addCompanionEndpoint,
     clearCompanionConfig,
@@ -132,6 +134,7 @@
   let pairDiagnostics = $state<CompanionPairFailureDiagnostics | null>(null);
   let quickPairWaiting = $state<{ label: string; url: string; expiresAt: number } | null>(null);
   let quickPairAbort: AbortController | null = null;
+  let scanOpen = $state(false);
   let discovered = $state<CompanionDiscoveryItem[]>([]);
   let discovering = $state(false);
   let discoveryMessage = $state('');
@@ -487,6 +490,10 @@
 
   async function handlePairSubmit(e: SubmitEvent) {
     e.preventDefault();
+    await submitPairing(pairAddress, pairPin);
+  }
+
+  async function submitPairing(rawInput: string, pinInput: string) {
     if (busy) return;
     androidBridge.haptic('tap');
     busyAction = 'pair';
@@ -494,37 +501,70 @@
     statusMessage = '';
     pairDiagnostics = null;
     try {
-      const inspection = inspectCompanionPairingInput(pairAddress, {
-        pin: pairPin,
+      const inspection = inspectCompanionPairingInput(rawInput, {
+        pin: pinInput,
         requirePin: true,
         now: Date.now()
       });
       if (inspection.error) {
         errorMessage = inspection.error;
         pairDiagnostics = diagnoseCompanionPairFailure(new Error(inspection.error), {
-          input: pairAddress,
-          pin: pairPin,
+          input: rawInput,
+          pin: pinInput,
           attemptedUrls: inspection.attemptedUrls
         });
         mobileToast.error('配对失败', errorMessage);
         return;
       }
       const cfg = await pairWithCompanion({
-        rawOrUrl: inspection.normalizedInput || pairAddress,
-        pin: inspection.pin || pairPin,
+        rawOrUrl: inspection.normalizedInput || rawInput,
+        pin: inspection.pin || pinInput,
         deviceName
       });
       await applyPairedConfig(cfg);
     } catch (err) {
       errorMessage = errText(err, '配对失败，请核对地址与配对码');
       pairDiagnostics = diagnoseCompanionPairFailure(err, {
-        input: pairAddress,
-        pin: pairPin
+        input: rawInput,
+        pin: pinInput
       });
       mobileToast.error('配对失败', errorMessage);
     } finally {
       busyAction = '';
     }
+  }
+
+  function handleOpenScan() {
+    if (busy) return;
+    androidBridge.haptic('tap');
+    errorMessage = '';
+    scanOpen = true;
+  }
+
+  function handleCloseScan() {
+    scanOpen = false;
+  }
+
+  async function handleScanResult(raw: string) {
+    scanOpen = false;
+    if (busy) return;
+    const parsed = parseScannedPairingQr(raw, Date.now());
+    if (parsed.kind === 'invalid') {
+      errorMessage = parsed.error;
+      pairDiagnostics = null;
+      mobileToast.error('无法识别二维码', parsed.error);
+      return;
+    }
+    if (parsed.kind === 'address') {
+      handlePairAddressInput(parsed.normalizedInput);
+      statusMessage = '已识别电脑地址，请输入电脑端显示的 6 位配对码后点击「配对并连接电脑」';
+      mobileToast.info('已识别电脑地址', '请输入 6 位配对码完成配对');
+      return;
+    }
+    pairAddress = parsed.normalizedInput;
+    pairPin = parsed.pin;
+    statusMessage = '';
+    await submitPairing(parsed.normalizedInput, parsed.pin);
   }
 
   function handlePairAddressEvent(event: Event) {
@@ -932,6 +972,14 @@
               type="button"
               class="m-sync-primary m-btn-primary m-pressable"
               disabled={busy}
+              onclick={handleOpenScan}
+            >
+              扫码配对
+            </button>
+            <button
+              type="button"
+              class="m-chip-btn m-pressable"
+              disabled={busy}
               onclick={handleUsbPair}
             >
               USB 一键配对
@@ -946,7 +994,7 @@
             </button>
           </div>
           <p class="m-sync-meta">
-            无需输入地址和验证码：手机发出请求后，在电脑端「设置 → 局域网伴侣」点击允许即可。USB 一键配对需已建立 adb reverse。
+            扫描电脑端「设置 → 局域网伴侣」显示的二维码即可自动配对。也可以点「USB 一键配对」（需已建立 adb reverse），或搜索附近的电脑后在电脑端点击允许。
           </p>
 
           {#if discovered.length > 0}
@@ -983,7 +1031,7 @@
 
           <form class="m-pair-form" onsubmit={handlePairSubmit}>
             <label class="m-field">
-              <span>电脑地址或配对串（扫码后粘贴）</span>
+              <span>电脑地址或配对串（也可用系统相机扫码后粘贴）</span>
               <input
                 type="text"
                 placeholder="粘贴配对串，或填写 Wi-Fi 地址 192.168.1.8:5202 / USB 127.0.0.1:5202"
@@ -1019,7 +1067,7 @@
               >
                 填入 USB 直连地址
               </button>
-              <span class="m-sync-meta">也支持扫描电脑端二维码后复制配对串粘贴</span>
+              <span class="m-sync-meta">无法使用相机扫码时，可用系统相机扫描电脑端二维码后复制配对串粘贴</span>
             </div>
             <button
               type="submit"
@@ -1560,6 +1608,9 @@
       </section>
     </div>
   </div>
+  {#if scanOpen}
+    <MobileQrScanSheet onclose={handleCloseScan} onresult={handleScanResult} />
+  {/if}
 </section>
 
 <style>

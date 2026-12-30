@@ -403,11 +403,19 @@ export class CompanionManager {
     const nonce = randomBytes(16).toString('hex');
     const expiresAt = Date.now() + PAIR_TTL_MS;
     this.activePair = { pin, nonce, expiresAt, attempts: 0 };
+    const discovered = discoverEndpoints(port);
+    // 回环地址排在局域网地址之后、VPN 之前：手机扫码后既能在同一 Wi-Fi 直连，
+    // 也能在仅插 USB（adb reverse）时立即连通，而不会先等不可达的 VPN 地址超时。
+    const endpoints = [
+      ...discovered.filter((ep) => ep.kind === 'lan'),
+      { kind: 'lan', url: `http://127.0.0.1:${port}` },
+      ...discovered.filter((ep) => ep.kind === 'vpn')
+    ];
     return {
       v: 1,
       serverId: this.ensureServerId(),
       serverName: this.serverName(),
-      endpoints: discoverEndpoints(port),
+      endpoints,
       pin,
       nonce,
       expiresAt

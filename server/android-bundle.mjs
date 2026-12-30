@@ -298,10 +298,13 @@ export function createAndroidBundle({ dataRoot, appRoot, baseDir } = {}) {
       const root = readyBundleRoot();
       if (!root) return sendError(res, 404, 'BUNDLE_NOT_READY');
       const resolved = resolveContainedFile(root, ['manifest.json']);
-      if (resolved.file) {
-        return sendFile(req, res, resolved.file, { cacheControl: 'private, no-cache' });
+      if (!resolved.file) {
+        return sendError(res, 404, resolved.forbidden ? 'FORBIDDEN' : 'BUNDLE_NOT_READY');
       }
-      return sendError(res, 404, resolved.forbidden ? 'FORBIDDEN' : 'BUNDLE_NOT_READY');
+      // 没有签名文件的清单无法通过安卓端验签，不下发半成品更新（例如本地未签名重建）。
+      const signature = resolveContainedFile(root, ['manifest.sig']);
+      if (!signature.file) return sendError(res, 404, 'BUNDLE_UNSIGNED');
+      return sendFile(req, res, resolved.file, { cacheControl: 'private, no-cache' });
     }
     if (rest === 'manifest.sig') {
       const root = readyBundleRoot();

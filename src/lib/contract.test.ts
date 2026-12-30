@@ -145,7 +145,9 @@ const FUNCTIONS = [
   // Reading shelf folders
   'courseFolderId', 'courseSpaceIdFromFolder', 'sanitizeFolderName', 'readShelfFolderState',
   'writeShelfFolderState', 'createCustomFolder', 'renameCustomFolder', 'deleteCustomFolder',
-  'assignArticleToCustomFolder', 'classifyShelfArticle', 'customFolderForArticle', 'onReadingFoldersChanged', 'createShelfCourse', 'moveShelfArticle', 'convertShelfFolder'
+  'assignArticleToCustomFolder', 'classifyShelfArticle', 'customFolderForArticle', 'onReadingFoldersChanged', 'createShelfCourse', 'moveShelfArticle', 'convertShelfFolder',
+  // Companion pairing QR code
+  'encodeQrMatrix', 'qrMatrixPath'
 ] as const;
 
 describe('public contract', () => {

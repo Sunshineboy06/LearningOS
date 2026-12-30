@@ -311,11 +311,84 @@ beforeEach(() => {
   bridge = installBridge();
 });
 
+let scannerCleanup: (() => void) | null = null;
+
+function installScanner(rawValues: Array<string | null>) {
+  const origMedia = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
+  const origBarcode = Object.getOwnPropertyDescriptor(window, 'BarcodeDetector');
+  const origReady = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'readyState');
+  const origPlay = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'play');
+  const origPause = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'pause');
+  const origSrcObject = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'srcObject');
+  const sources = new WeakMap<object, unknown>();
+  let index = 0;
+  const stopTrack = vi.fn();
+  const getUserMedia = vi.fn().mockResolvedValue({
+    getTracks: () => [{ stop: stopTrack }]
+  });
+  Object.defineProperty(navigator, 'mediaDevices', {
+    configurable: true,
+    value: { getUserMedia }
+  });
+  Object.defineProperty(window, 'BarcodeDetector', {
+    configurable: true,
+    writable: true,
+    value: class {
+      detect = vi.fn().mockImplementation(async () => {
+        const value = rawValues[Math.min(index, rawValues.length - 1)];
+        index += 1;
+        return value == null ? [] : [{ rawValue: value }];
+      });
+    }
+  });
+  Object.defineProperty(HTMLMediaElement.prototype, 'readyState', {
+    configurable: true,
+    get: () => 4
+  });
+  Object.defineProperty(HTMLMediaElement.prototype, 'play', {
+    configurable: true,
+    writable: true,
+    value: vi.fn().mockResolvedValue(undefined)
+  });
+  Object.defineProperty(HTMLMediaElement.prototype, 'pause', {
+    configurable: true,
+    writable: true,
+    value: vi.fn()
+  });
+  Object.defineProperty(HTMLMediaElement.prototype, 'srcObject', {
+    configurable: true,
+    get() {
+      return sources.get(this) ?? null;
+    },
+    set(value: unknown) {
+      sources.set(this, value);
+    }
+  });
+  scannerCleanup = () => {
+    if (origBarcode) Object.defineProperty(window, 'BarcodeDetector', origBarcode);
+    else delete (window as unknown as Record<string, unknown>).BarcodeDetector;
+    if (origMedia) Object.defineProperty(navigator, 'mediaDevices', origMedia);
+    else delete (navigator as unknown as Record<string, unknown>).mediaDevices;
+    for (const [proto, key, desc] of [
+      [HTMLMediaElement.prototype, 'readyState', origReady],
+      [HTMLMediaElement.prototype, 'play', origPlay],
+      [HTMLMediaElement.prototype, 'pause', origPause],
+      [HTMLMediaElement.prototype, 'srcObject', origSrcObject]
+    ] as const) {
+      if (desc) Object.defineProperty(proto, key, desc);
+      else delete (proto as unknown as Record<string, unknown>)[key];
+    }
+  };
+  return { getUserMedia, stopTrack };
+}
+
 afterEach(async () => {
   if (app) {
     await unmount(app);
     app = null;
   }
+  scannerCleanup?.();
+  scannerCleanup = null;
   delete window.__LO_ANDROID__;
   delete document.documentElement.dataset.theme;
 });
@@ -488,6 +561,69 @@ describe('MobileSyncView', () => {
     );
     await vi.waitFor(() => expect(text()).toContain('局域网 Wi-Fi'));
     expect(text()).not.toContain('尚未配对');
+  });
+
+  it('pairs by scanning the desktop pairing QR with the in-app camera scanner', async () => {
+    let paired = false;
+    api.getCompanionConfig.mockImplementation(() => (paired ? pairedConfig : null));
+    const payload = JSON.stringify({
+      v: 1,
+      serverId: 'pc-1',
+      serverName: '宿舍电脑',
+      endpoints: [
+        { kind: 'lan', url: 'http://192.168.1.8:5202' },
+        { kind: 'lan', url: 'http://127.0.0.1:5202' },
+        { kind: 'vpn', url: 'http://100.76.129.64:5202' }
+      ],
+      pin: '123456',
+      nonce: '0123456789abcdef0123456789abcdef',
+      expiresAt: Date.now() + 60_000
+    });
+    api.pairWithCompanion.mockImplementation(async () => {
+      paired = true;
+      return pairedConfig;
+    });
+    const scanner = installScanner([null, payload]);
+
+    app = mount(MobileSyncView, { target: document.body });
+    await vi.waitFor(() => expect(buttonByText('扫码配对')).toBeTruthy());
+    buttonByText('扫码配对').click();
+    await vi.waitFor(() =>
+      expect(document.querySelector('[role="dialog"][aria-label="扫描电脑端配对二维码"]')).toBeTruthy()
+    );
+    expect(scanner.getUserMedia).toHaveBeenCalledWith(
+      expect.objectContaining({
+        audio: false,
+        video: expect.objectContaining({ facingMode: { ideal: 'environment' } })
+      })
+    );
+    await vi.waitFor(() => expect(api.pairWithCompanion).toHaveBeenCalledTimes(1), { timeout: 3000 });
+    const arg = api.pairWithCompanion.mock.calls[0][0] as { rawOrUrl: string; pin?: string };
+    expect(arg.pin).toBe('123456');
+    const normalized = JSON.parse(arg.rawOrUrl) as { endpoints: Array<{ url: string }>; nonce: string };
+    expect(normalized.endpoints.map((ep) => ep.url)).toEqual([
+      'http://192.168.1.8:5202',
+      'http://127.0.0.1:5202',
+      'http://100.76.129.64:5202'
+    ]);
+    expect(normalized.nonce).toBe('0123456789abcdef0123456789abcdef');
+    await vi.waitFor(() => expect(text()).toContain('局域网 Wi-Fi'));
+    expect(document.querySelector('[role="dialog"][aria-label="扫描电脑端配对二维码"]')).toBeNull();
+    expect(scanner.stopTrack).toHaveBeenCalled();
+    expect(text()).not.toContain('尚未配对');
+  });
+
+  it('rejects a non-pairing QR code and keeps the manual form available', async () => {
+    installScanner(['https://example.com/not-a-pair-code']);
+    app = mount(MobileSyncView, { target: document.body });
+    await vi.waitFor(() => expect(buttonByText('扫码配对')).toBeTruthy());
+    buttonByText('扫码配对').click();
+    await vi.waitFor(() => expect(text()).toContain('这不是 Learning OS 电脑端配对二维码'), {
+      timeout: 3000
+    });
+    expect(api.pairWithCompanion).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"][aria-label="扫描电脑端配对二维码"]')).toBeNull();
+    expect(buttonByText('配对并连接电脑')).toBeTruthy();
   });
 
   it('renders paired companion status, catalog and downloads selected courseware', async () => {
