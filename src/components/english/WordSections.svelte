@@ -34,5 +34,5 @@
   />
 </div>
 <style>
-  .word-sections-wrap { margin-bottom: 18px; }
+  .word-sections-wrap { margin-bottom: 18px; --motion-seg-gap: 8px; }
 </style>

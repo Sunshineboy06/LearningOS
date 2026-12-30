@@ -70,7 +70,6 @@
   });
 
   const thumbIndex = $derived(reduced ? Math.max(0, activeIndex) : thumbSpring.current);
-  const thumbTransform = $derived(`translateX(${hasActive ? thumbIndex * 100 : 0}%)`);
   const rootTag = $derived(role === 'navigation' ? 'nav' : 'div');
 
   function attrsFor(item: SegmentedTabItem, index: number): Record<string, string | undefined> {
@@ -124,8 +123,8 @@
     class="motion-seg-thumb"
     class:is-hidden={!hasActive}
     aria-hidden="true"
-    style:width={`calc((100% - 8px) / ${tabCount})`}
-    style:transform={thumbTransform}
+    style:width={`calc((100% - 2 * var(--motion-seg-pad, 4px) - (${tabCount} - 1) * var(--motion-seg-gap, 0px)) / ${tabCount})`}
+    style:transform={`translateX(calc(${hasActive ? thumbIndex : 0} * (100% + var(--motion-seg-gap, 0px))))`}
   ></span>
   {#each items as item, index (item.key)}
     {@const active = item.key === value}
@@ -171,7 +170,8 @@
     align-items: stretch;
     width: fit-content;
     max-width: 100%;
-    padding: 4px;
+    padding: var(--motion-seg-pad, 4px);
+    gap: var(--motion-seg-gap, 0px);
     border-radius: var(--motion-seg-radius, 999px);
     background: color-mix(in srgb, var(--glass-fill) 78%, var(--paper));
     border: var(--hairline, 1px) solid var(--glass-edge);
@@ -183,9 +183,9 @@
 
   .motion-seg-thumb {
     position: absolute;
-    top: 4px;
-    bottom: 4px;
-    left: 4px;
+    top: var(--motion-seg-pad, 4px);
+    bottom: var(--motion-seg-pad, 4px);
+    left: var(--motion-seg-pad, 4px);
     border-radius: var(--motion-seg-radius, 999px);
     background: var(
       --motion-seg-thumb-bg,
@@ -235,7 +235,7 @@
     cursor: pointer;
     transition:
       color 180ms ease,
-      transform var(--lo-dur-spring-bouncy, 400ms) var(--lo-spring-bouncy, ease),
+      transform var(--lo-dur-spring-bouncy, 280ms) var(--lo-spring-bouncy, ease),
       opacity 160ms ease;
   }
 
@@ -272,7 +272,7 @@
     opacity: 0.58;
     transition:
       opacity 180ms ease,
-      transform var(--lo-dur-spring-smooth, 320ms) var(--lo-spring-smooth, ease),
+      transform var(--lo-dur-spring-smooth, 220ms) var(--lo-spring-smooth, ease),
       color 180ms ease;
   }
 

@@ -924,7 +924,7 @@
 
     .space-header { gap: 6px; }
     .back-link span { display: none; }
-    .tab-nav { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 4px; }
+    .tab-nav { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 4px; --motion-seg-gap: 4px; }
     .tab-btn { padding: 8px 2px; gap: 4px; justify-content: center; font-size: 12px; }
     .tab-btn :global(svg) { display: none; }
     .tab-badge { padding-inline: 3px; }

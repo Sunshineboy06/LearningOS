@@ -95,9 +95,9 @@
     border-radius: 999px;
     --lg-tint: color-mix(in srgb, #ffffff 16%, transparent);
     transition:
-      transform var(--lo-dur-spring-smooth, 320ms) var(--lo-spring-smooth, cubic-bezier(0.2, 1.3, 0.35, 1)),
-      width var(--lo-dur-spring-smooth, 320ms) var(--lo-spring-smooth, cubic-bezier(0.2, 1.3, 0.35, 1)),
-      scale var(--lo-dur-spring-snappy, 180ms) ease;
+      transform var(--lo-dur-spring-smooth, 220ms) var(--lo-spring-smooth, cubic-bezier(0.2, 1.3, 0.35, 1)),
+      width var(--lo-dur-spring-smooth, 220ms) var(--lo-spring-smooth, cubic-bezier(0.2, 1.3, 0.35, 1)),
+      scale var(--lo-dur-spring-snappy, 160ms) ease;
     z-index: 0;
   }
   .lens.moving { scale: 1.08 0.9; }

@@ -43,7 +43,10 @@ describe('SegmentedTabs', () => {
     expect(buttons[2].querySelector('.motion-seg-count')?.classList.contains('is-zero')).toBe(true);
 
     const thumb = host.querySelector<HTMLElement>('.motion-seg-thumb')!;
-    expect(thumb.getAttribute('style')).toContain('translateX(100%)');
+    // 滑块宽度需扣除两侧内边距与列间距，位移按「自身宽度 + 列间距」步进，才能与激活按钮像素对齐。
+    expect(thumb.getAttribute('style')).toContain('--motion-seg-gap');
+    expect(thumb.getAttribute('style')).toContain('2 * var(--motion-seg-pad, 4px) - (3 - 1) * var(--motion-seg-gap, 0px)');
+    expect(thumb.getAttribute('style')).toContain('translateX(calc(1 * (100% + var(--motion-seg-gap, 0px))))');
     expect(thumb.getAttribute('aria-hidden')).toBe('true');
     expect(root?.getAttribute('data-reduced')).toBe('false');
 
@@ -71,7 +74,7 @@ describe('SegmentedTabs', () => {
     expect(onSelect).toHaveBeenLastCalledWith('discover');
 
     const thumb = host.querySelector<HTMLElement>('.motion-seg-thumb')!;
-    expect(thumb.getAttribute('style')).toContain('translateX(0%)');
+    expect(thumb.getAttribute('style')).toContain('translateX(calc(0 * (100% + var(--motion-seg-gap, 0px))))');
   });
 
   it('renders link tabs for navigation groups and hides the thumb when nothing is active', () => {

@@ -191,7 +191,7 @@
     transition:
       color 140ms ease,
       background-color 180ms ease,
-      transform var(--lo-dur-spring-bouncy, 400ms) var(--lo-spring-bouncy, ease),
+      transform var(--lo-dur-spring-bouncy, 280ms) var(--lo-spring-bouncy, ease),
       opacity 160ms ease;
   }
 
@@ -206,7 +206,7 @@
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    transition: transform var(--lo-dur-spring-bouncy, 400ms) var(--lo-spring-bouncy, ease);
+    transition: transform var(--lo-dur-spring-bouncy, 280ms) var(--lo-spring-bouncy, ease);
   }
 
   .motion-nav-item.is-active .motion-nav-icon {

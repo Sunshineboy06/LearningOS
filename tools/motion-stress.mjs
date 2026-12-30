@@ -49,6 +49,8 @@ const SELECTORS = {
   notifFilters: '[data-motion="segmented-tabs"][aria-label="提醒状态筛选"]',
   footprintsTabs: '[data-motion="segmented-tabs"][aria-label="足迹空间"]',
   englishTabs: '[data-motion="segmented-tabs"][aria-label="英语空间"]',
+  vocabTabs: '[data-motion="segmented-tabs"][data-tour="vocab-tabs"]',
+  detailTabs: '[data-motion="segmented-tabs"][data-tour="space-detail-tabs"]',
   nav: '.side-nav [data-motion="animated-background"]'
 };
 
@@ -400,7 +402,32 @@ async function sampleRouteMotion(page, { targetSelector, toHash, clickSelector =
   }), { targetSelector, toHash, clickSelector, duration });
 }
 
+async function waitForRest(page, rootSelector, timeout = 1600) {
+  return page.eval((rootSelector, timeout) => new Promise((resolve) => {
+    const root = document.querySelector(rootSelector);
+    if (!root) return resolve(null);
+    const isSeg = !!root.querySelector('.motion-seg-thumb');
+    const thumb = root.querySelector(isSeg ? '.motion-seg-thumb' : '.motion-nav-indicator');
+    const active = root.querySelector(isSeg ? '.motion-seg-btn.is-active' : '.motion-nav-item.is-active');
+    if (!thumb || !active) return resolve(null);
+    const t0 = performance.now();
+    let lastKey = '';
+    let stable = 0;
+    const tick = () => {
+      const tr = thumb.getBoundingClientRect();
+      const key = [tr.x, tr.y, tr.width, tr.height].map((v) => v.toFixed(2)).join(',');
+      if (key === lastKey) stable++;
+      else { stable = 0; lastKey = key; }
+      if (stable >= 3 || performance.now() - t0 > timeout) {
+        resolve({ waitedMs: Math.round(performance.now() - t0), settled: stable >= 3 });
+      } else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }), rootSelector, timeout);
+}
+
 async function measureAtRest(page, rootSelector) {
+  await waitForRest(page, rootSelector);
   return page.eval((rootSelector) => {
     const root = document.querySelector(rootSelector);
     if (!root) return null;
@@ -421,6 +448,7 @@ async function measureAtRest(page, rootSelector) {
 }
 
 async function measureNavAtRest(page) {
+  await waitForRest(page, SELECTORS.nav);
   return page.eval((rootSelector) => {
     const root = document.querySelector(rootSelector);
     if (!root) return null;
@@ -595,14 +623,32 @@ async function runSkin({ executable, baseUrl, skin, cycles, cpuRate, seedData, v
     });
     await page.send('Network.setCacheDisabled', { cacheDisabled: true });
     const slowLoadRaw = await probeRouteLoad(page, ROUTES.notifications.hash, ROUTES.notifications.wait, 16000);
-    await sleep(500);
+    // 等切页转场落稳后再量内容列，避免 transform/scale 污染对齐基准。
+    await sleep(750);
+    const slowContentRect = await page.eval(() => {
+      const candidates = ['.main-area .page', '.main-area .v-page', '.main-area .reading-home']
+        .map((sel) => document.querySelector(sel))
+        .filter(Boolean);
+      let best = null;
+      for (const content of candidates) {
+        const r = content.getBoundingClientRect();
+        const cs = getComputedStyle(content);
+        const rect = {
+          left: +(r.left + parseFloat(cs.paddingLeft || '0')).toFixed(1),
+          right: +(r.right - parseFloat(cs.paddingRight || '0')).toFixed(1),
+          top: +r.top.toFixed(1)
+        };
+        if (!best || (r.width > 300)) best = rect;
+      }
+      return best;
+    });
     await page.send('Network.emulateNetworkConditions', {
       offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1, connectionType: 'none'
     });
     await page.send('Network.setCacheDisabled', { cacheDisabled: false });
-    const barAlign = slowLoadRaw.barRect && slowLoadRaw.contentRect ? {
-      leftDelta: round(slowLoadRaw.barRect.left - slowLoadRaw.contentRect.left, 1),
-      rightDelta: round(slowLoadRaw.barRect.right - slowLoadRaw.contentRect.right, 1)
+    const barAlign = slowLoadRaw.barRect && slowContentRect ? {
+      leftDelta: round(slowLoadRaw.barRect.left - slowContentRect.left, 1),
+      rightDelta: round(slowLoadRaw.barRect.right - slowContentRect.right, 1)
     } : null;
     const slowLoad = {
       contentMs: slowLoadRaw.contentAt,
@@ -610,7 +656,7 @@ async function runSkin({ executable, baseUrl, skin, cycles, cpuRate, seedData, v
       barSeenMs: slowLoadRaw.barSeenAt,
       barGoneMs: slowLoadRaw.barGoneAt,
       barRect: slowLoadRaw.barRect,
-      contentRect: slowLoadRaw.contentRect,
+      contentRect: slowContentRect,
       barAlign,
       barAnimationName: slowLoadRaw.barAnimationName,
       barAnimationAfter: slowLoadRaw.barAnimationAfter,
@@ -681,6 +727,37 @@ async function runSkin({ executable, baseUrl, skin, cycles, cpuRate, seedData, v
         0,
         ...[footprintsTab1, footprintsTab2, englishTabsRest].filter(Boolean).flatMap((x) => [Math.abs(x.dx), Math.abs(x.dy), Math.abs(x.dw), Math.abs(x.dh)])
       ), 2)
+    };
+
+    // 词本分区（WordSections）与课程详情四个模块页签：确认沿用同一胶囊公式后仍像素对齐。
+    await setHashAndWait(page, '#/review', '.vocab');
+    const vocabInitial = await measureAtRest(page, SELECTORS.vocabTabs);
+    await page.eval((sel) => document.querySelectorAll(sel + ' .motion-seg-btn')[2]?.click(), SELECTORS.vocabTabs);
+    await sleep(140);
+    const vocabAfter = await measureAtRest(page, SELECTORS.vocabTabs);
+    let detailInitial = null;
+    let detailAfter = null;
+    await setHashAndWait(page, ROUTES.spaces.hash, ROUTES.spaces.wait);
+    const openedDetail = await page.eval(() => {
+      const button = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('进入课程'));
+      button?.click();
+      return !!button;
+    });
+    if (openedDetail) {
+      await until(() => page.js(`!!document.querySelector(${JSON.stringify(SELECTORS.detailTabs)})`), '课程详情页签', 12000);
+      await sleep(220);
+      detailInitial = await measureAtRest(page, SELECTORS.detailTabs);
+      await page.eval((sel) => document.querySelectorAll(sel + ' .motion-seg-btn')[1]?.click(), SELECTORS.detailTabs);
+      await sleep(140);
+      detailAfter = await measureAtRest(page, SELECTORS.detailTabs);
+    }
+    const extraTabs = [vocabInitial, vocabAfter, detailInitial, detailAfter].filter(Boolean);
+    align.tabRests.extra = {
+      vocabInitial,
+      vocabAfter,
+      detailInitial,
+      detailAfter,
+      restErrorPx: extraTabs.length ? round(Math.max(0, ...extraTabs.flatMap((x) => [Math.abs(x.dx), Math.abs(x.dy), Math.abs(x.dw), Math.abs(x.dh)])), 2) : null
     };
 
     // 侧栏导航：连续切换 3 次并采样指示器。
@@ -929,7 +1006,8 @@ function evaluateCriteria(report) {
       s.align.tabRests.reading?.restErrorPx ?? 0,
       s.align.tabRests.spaces?.restErrorPx ?? 0,
       s.align.tabRests.notifications?.restErrorPx ?? 0,
-      s.align.tabRests.pageBand?.restErrorPx ?? 0
+      s.align.tabRests.pageBand?.restErrorPx ?? 0,
+      s.align.tabRests.extra?.restErrorPx ?? 0
     ])
   );
   const maxNav = Math.max(0, ...Object.values(report.skins).map((s) => s.align.nav?.restErrorPx ?? 0));
@@ -991,7 +1069,8 @@ function buildMarkdown(report) {
       s.align.tabRests.reading?.restErrorPx ?? 0,
       s.align.tabRests.spaces?.restErrorPx ?? 0,
       s.align.tabRests.notifications?.restErrorPx ?? 0,
-      s.align.tabRests.pageBand?.restErrorPx ?? 0
+      s.align.tabRests.pageBand?.restErrorPx ?? 0,
+      s.align.tabRests.extra?.restErrorPx ?? 0
     );
     const f = s.routeMotion.forward;
     lines.push([
@@ -1045,6 +1124,11 @@ function buildMarkdown(report) {
     if (s.align.tabRests.notifications?.run) addRuns('通知分区页签', [{ index: 1, ...s.align.tabRests.notifications.run }]);
     addRuns('侧栏导航', s.align.nav?.runs);
     if (s.align.tabRests.pageBand) lines.push(`| App 顶部页签（静止） | footprints ${s.align.tabRests.pageBand.footprintsQuestions?.dx ?? '-'}/${s.align.tabRests.pageBand.footprintsQuestions?.dw ?? '-'}，notes ${s.align.tabRests.pageBand.footprintsNotes?.dx ?? '-'}/${s.align.tabRests.pageBand.footprintsNotes?.dw ?? '-'}，english ${s.align.tabRests.pageBand.english?.dx ?? '-'}/${s.align.tabRests.pageBand.english?.dw ?? '-'} | - | - | - | - | - |`);
+    if (s.align.tabRests.extra) {
+      const e = s.align.tabRests.extra;
+      const fmt = (x) => x ? `${x.dx}/${x.dw}` : '未测到';
+      lines.push(`| 词本 / 课程详情页签（静止） | 词本初态 ${fmt(e.vocabInitial)}，切后 ${fmt(e.vocabAfter)}；课程详情 ${fmt(e.detailInitial)} → ${fmt(e.detailAfter)} | - | - | - | - | - |`);
+    }
     if (s.align.bottomTabs) lines.push(`| 窄窗底部导航 | 中心偏差 ${s.align.bottomTabs.finalCenterDelta} / 格差 ${s.align.bottomTabs.finalCellDelta} | ${s.align.bottomTabs.settleMs ?? '>采样'} | ${s.align.bottomTabs.maxLagPx} | - | - | ${summarizeLongTasks(s.align.bottomTabs.longtasks).count} 次 |`);
     lines.push('');
     lines.push('### 2.4 切页转场与 reduced-motion');

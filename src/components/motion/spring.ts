@@ -8,14 +8,15 @@ export interface MotionSpringPreset {
 }
 
 /**
- * Mirrors src/mobile/theme/motion.ts so desktop tab/nav indicators use the exact same
- * physical spring presets as the Android shell.
+ * Desktop pointer-calibrated springs. They follow the same naming and physical model as the
+ * Android presets, but converge in ~150–220ms at both 60Hz and 144Hz so pointer-driven
+ * indicators do not lag behind the clicked tab for half a second.
  */
 export const MOTION_SPRING_PRESETS: Record<MotionSpringTier, MotionSpringPreset> = {
-  snappy: { stiffness: 0.19, damping: 0.76 },
-  smooth: { stiffness: 0.12, damping: 0.8 },
-  gentle: { stiffness: 0.1, damping: 0.84 },
-  bouncy: { stiffness: 0.2, damping: 0.56 }
+  snappy: { stiffness: 0.36, damping: 0.84 },
+  smooth: { stiffness: 0.3, damping: 0.84 },
+  gentle: { stiffness: 0.24, damping: 0.86 },
+  bouncy: { stiffness: 0.33, damping: 0.7 }
 };
 
 export function prefersReducedMotion(): boolean {

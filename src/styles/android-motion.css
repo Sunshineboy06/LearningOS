@@ -29,10 +29,12 @@
     0, 0.004, 0.016, 0.035, 0.063 9.1%, 0.141, 0.25 18.8%, 0.568, 0.74 32.6%,
     0.866, 0.942, 0.982, 1.005, 1.018, 1.022, 1.019, 1.011, 1.003, 0.998, 1
   );
-  --lo-dur-spring-snappy: 180ms;
-  --lo-dur-spring-smooth: 320ms;
-  --lo-dur-spring-bouncy: 400ms;
-  --lo-dur-spring-gentle: 280ms;
+  /* Desktop pointer-paced spring durations; the curves keep their shape but land within ~120–280ms
+   * instead of the phone's 320–400ms tail. */
+  --lo-dur-spring-snappy: 160ms;
+  --lo-dur-spring-smooth: 220ms;
+  --lo-dur-spring-bouncy: 280ms;
+  --lo-dur-spring-gentle: 240ms;
 
   --lo-press-scale: 0.97;
   --lo-touch-min: 44px;

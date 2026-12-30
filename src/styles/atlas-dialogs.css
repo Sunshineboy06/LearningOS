@@ -153,6 +153,7 @@
       & .material-tabs {
         position: sticky; top: 0; z-index: 2; background: var(--dialog-paper);
         padding: 4px; display: grid; grid-template-columns: repeat(3,1fr); gap: 0;
+        --motion-seg-gap: 0px;
         --motion-seg-thumb-bg: var(--dialog-accent);
         --motion-seg-active-fg: var(--dialog-paper);
         --motion-seg-thumb-border: transparent;

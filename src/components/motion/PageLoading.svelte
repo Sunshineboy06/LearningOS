@@ -23,12 +23,13 @@
 
 <style>
   .motion-page-loading {
+    box-sizing: border-box;
     width: 100%;
     max-width: var(--content-max, 1120px);
     margin: 0 auto;
-    padding: 48px var(--page-gutter, 24px);
+    padding: var(--page-top-pad, 24px) var(--page-gutter, 24px) 80px;
     text-align: left;
-    animation: pl-enter var(--lo-dur-spring-gentle, 280ms) var(--lo-ease-gentle, ease) both;
+    animation: pl-enter var(--lo-dur-spring-gentle, 240ms) var(--lo-ease-gentle, ease) both;
   }
 
   .pl-head {
@@ -95,19 +96,19 @@
     inset: 0;
     background: linear-gradient(
       100deg,
-      transparent 20%,
-      color-mix(in srgb, var(--glass-highlight, #fff) 56%, transparent) 50%,
-      transparent 80%
+      transparent 24%,
+      color-mix(in srgb, var(--glass-highlight, #fff) 42%, transparent) 50%,
+      transparent 76%
     );
     transform: translateX(-100%);
-    animation: pl-sweep 1.35s ease-in-out infinite;
+    animation: pl-sweep 1.6s ease-in-out infinite;
     pointer-events: none;
   }
 
   @keyframes pl-enter {
     from {
       opacity: 0;
-      transform: translate3d(0, 8px, 0);
+      transform: translate3d(0, 4px, 0);
     }
     to {
       opacity: 1;

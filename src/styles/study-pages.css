@@ -256,6 +256,7 @@
       border: 1px solid #1a477b14;
       box-shadow: var(--study-shadow);
       gap: 4px;
+      --motion-seg-gap: 4px;
       --motion-seg-thumb-bg: #17457a;
       --motion-seg-active-fg: #ffffff;
       --motion-seg-thumb-shadow: 0 2px 6px #17457a2e;
@@ -278,6 +279,7 @@
       border: 1px solid #35306814;
       box-shadow: var(--study-shadow);
       gap: 4px;
+      --motion-seg-gap: 4px;
       --motion-seg-thumb-bg: #464372;
       --motion-seg-active-fg: #ffffff;
       --motion-seg-thumb-shadow: 0 2px 6px #2d295738;
@@ -309,6 +311,7 @@
     }
     & :is(.detail-page .tab-nav,.workspace .tabbar .v-tabs,.quick-anchors) {
       padding: 4px; gap: 0;
+      --motion-seg-gap: 0px;
       background: #ffffffc9; border: 1px solid var(--study-line); border-radius: 14px;
       max-width: 100%; flex-wrap: wrap;
       --motion-seg-thumb-bg: var(--study-accent);
@@ -1073,6 +1076,7 @@
       border: 1px solid #7dd3fc20;
       box-shadow: var(--study-shadow);
       gap: 4px;
+      --motion-seg-gap: 4px;
       --motion-seg-thumb-bg: #2b6cb0;
       --motion-seg-active-fg: #f8fbff;
       --motion-seg-radius: 10px;
@@ -1093,6 +1097,7 @@
       border: 1px solid #b4a9f820;
       box-shadow: var(--study-shadow);
       gap: 4px;
+      --motion-seg-gap: 4px;
       --motion-seg-thumb-bg: #5a5296;
       --motion-seg-active-fg: #ffffff;
       --motion-seg-radius: 10px;
@@ -1118,6 +1123,7 @@
     }
     & :is(.detail-page .tab-nav, .workspace .tabbar .v-tabs, .quick-anchors) {
       padding: 4px; gap: 0;
+      --motion-seg-gap: 0px;
       background: #161f2be6; border: 1px solid var(--study-line); border-radius: 14px;
       --motion-seg-thumb-bg: var(--study-accent);
       --motion-seg-active-fg: #f8fbff;

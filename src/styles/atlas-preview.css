@@ -620,6 +620,7 @@
         border: 1px solid #1a477b14;
         box-shadow: var(--paper-shadow);
         gap: 4px;
+        --motion-seg-gap: 4px;
         --motion-seg-thumb-bg: #17457a;
         --motion-seg-active-fg: #ffffff;
         --motion-seg-thumb-shadow: 0 2px 6px #17457a2e;
@@ -699,6 +700,7 @@
       & :is(.vocab, .words-page) .chapter-nav[data-tour="vocab-tabs"] {
         display: grid;
         gap: 0;
+        --motion-seg-gap: 0px;
         padding: 4px;
         margin-bottom: 20px;
         background: #fffffff2;
@@ -870,6 +872,7 @@
         border-radius: 14px;
         box-shadow: var(--paper-shadow);
         gap: 4px;
+        --motion-seg-gap: 4px;
         --motion-seg-thumb-bg: #464372;
         --motion-seg-active-fg: #ffffff;
         --motion-seg-thumb-shadow: 0 2px 6px #2d295738;
@@ -1609,6 +1612,7 @@
       & .page-band.is-english .tabs-primary {
         background: #162230f2; padding: 4px; border-radius: 14px;
         border: 1px solid #7dd3fc20; box-shadow: var(--paper-shadow); gap: 4px;
+        --motion-seg-gap: 4px;
         --motion-seg-thumb-bg: #2b6cb0;
         --motion-seg-active-fg: #f8fbff;
         --motion-seg-radius: 10px;
@@ -1654,6 +1658,7 @@
       }
       & :is(.vocab, .words-page) .chapter-nav[data-tour="vocab-tabs"] {
         display: grid; gap: 0; padding: 4px; margin-bottom: 20px;
+        --motion-seg-gap: 0px;
         background: #162230f2; border: 1px solid #ffffff12; border-radius: 14px;
         --motion-seg-thumb-bg: #2b6cb0;
         --motion-seg-active-fg: #f8fbff;
@@ -1708,6 +1713,7 @@
       & .page-band .tabs-primary {
         background: #1b1a2ef2; padding: 4px; border-radius: 14px;
         border: 1px solid #b4a9f820; box-shadow: var(--paper-shadow); gap: 4px;
+        --motion-seg-gap: 4px;
         --motion-seg-thumb-bg: #5a5296;
         --motion-seg-active-fg: #ffffff;
         --motion-seg-radius: 10px;

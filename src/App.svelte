@@ -2158,7 +2158,7 @@
     </header>
   {/if}
 
-  <main class="main-area" use:pageEnter={routeCommitSeq}>
+  <main class="main-area" use:pageEnter={routeCommitSeq} aria-busy={routeLoading}>
     <div class="route-loading-bar" class:is-active={routeLoading} aria-hidden="true"><i></i></div>
     {#if !isReader}<HydrationBanner />{/if}
     {#if showPageBand}
@@ -2825,10 +2825,11 @@
   .route-loading-bar {
     position: absolute;
     top: 0;
-    left: 0;
-    right: 0;
-    height: 3px;
+    left: calc(max(0px, (100% - var(--content-max, 1120px)) / 2) + var(--page-gutter, 24px));
+    right: calc(max(0px, (100% - var(--content-max, 1120px)) / 2) + var(--page-gutter, 24px));
+    height: 2px;
     overflow: hidden;
+    border-radius: 999px;
     opacity: 0;
     pointer-events: none;
     transition: opacity 140ms ease;
@@ -2839,16 +2840,19 @@
   }
   .route-loading-bar i {
     display: block;
-    width: 38%;
+    width: 34%;
     height: 100%;
-    border-radius: 999px;
+    border-radius: inherit;
     background: linear-gradient(90deg, transparent, var(--accent), transparent);
     transform: translateX(-120%);
-    animation: route-loading-sweep 1.05s ease-in-out infinite;
+    animation: none;
+  }
+  .route-loading-bar.is-active i {
+    animation: route-loading-sweep 1.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
   }
   @keyframes route-loading-sweep {
     to {
-      transform: translateX(360%);
+      transform: translateX(320%);
     }
   }
 
@@ -3369,7 +3373,7 @@
       font-weight: 500;
       transition:
         color 160ms ease,
-        transform var(--lo-dur-spring-bouncy, 400ms) var(--lo-spring-bouncy, ease);
+        transform var(--lo-dur-spring-bouncy, 280ms) var(--lo-spring-bouncy, ease);
     }
 
     .tab-item:active {
@@ -3391,7 +3395,7 @@
       position: relative;
       display: inline-flex;
       isolation: isolate;
-      transition: transform var(--lo-dur-spring-bouncy, 400ms) var(--lo-spring-bouncy, ease);
+      transition: transform var(--lo-dur-spring-bouncy, 280ms) var(--lo-spring-bouncy, ease);
     }
 
     .tab-item.is-active .tab-icon-wrap {
@@ -3447,7 +3451,7 @@
     .route-loading-bar {
       transition: none;
     }
-    .route-loading-bar i {
+    .route-loading-bar.is-active i {
       animation: none;
       transform: none;
       width: 100%;

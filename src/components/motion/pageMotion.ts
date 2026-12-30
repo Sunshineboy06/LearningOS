@@ -1,7 +1,8 @@
 /**
- * Desktop route transition math mirrored from the Android PageStack kinetic page-in:
- * fluidSilkEase + 48px directional slide (42px for secondary pages) + 0.976 → 1 scale,
- * over a 400/420ms tail with an 18ms start delay.
+ * Desktop route transition: the Android PageStack kinetic page-in was designed for a full-width
+ * phone swipe. On a desktop content pane it read as a 48px jolt with a blurry 0.976 scale, so the
+ * desktop variant keeps only a restrained directional cue + fade: 14px / 260ms for main spaces,
+ * 10px / 220ms for same-space tabs, no scale and no start delay.
  */
 
 export interface KineticPageParams {
@@ -33,10 +34,9 @@ export function fluidSilkEase(t: number): number {
 
 export function kineticPageConfig(params: KineticPageParams): KineticPageConfig | null {
   if (params.reduced) return null;
-  const dx = params.secondary ? 42 : params.direction !== 0 ? params.direction * 48 : 0;
-  const dy = params.secondary || params.direction !== 0 ? 0 : 16;
-  const duration = params.secondary ? 420 : 400;
-  return { dx, dy, duration, delay: 18 };
+  if (params.secondary) return { dx: 10, dy: 0, duration: 220, delay: 0 };
+  if (params.direction !== 0) return { dx: params.direction * 14, dy: 0, duration: 260, delay: 0 };
+  return { dx: 0, dy: 6, duration: 220, delay: 0 };
 }
 
 export function kineticPageFrame(progress: number, config: KineticPageConfig): KineticPageFrame {
@@ -44,12 +44,11 @@ export function kineticPageFrame(progress: number, config: KineticPageConfig): K
   const t = fluidSilkEase(p);
   const u = 1 - t;
   const opacity = Number(Math.min(1, Math.pow(t, 0.72) * 1.15).toFixed(3));
-  const scale = Number((0.976 + 0.024 * t).toFixed(4));
   const tx = Number((config.dx * u).toFixed(2));
   const ty = Number((config.dy * u).toFixed(2));
   return {
     opacity,
-    transform: `translate3d(${tx}px, ${ty}px, 0) scale(${scale})`
+    transform: `translate3d(${tx}px, ${ty}px, 0)`
   };
 }
 
@@ -73,11 +72,9 @@ export function playKineticPageIn(
   const previous = {
     transform: node.style.transform,
     opacity: node.style.opacity,
-    willChange: node.style.willChange,
-    transformOrigin: node.style.transformOrigin
+    willChange: node.style.willChange
   };
   node.style.willChange = 'transform, opacity';
-  node.style.transformOrigin = 'center top';
 
   let raf = 0;
   let start = 0;
@@ -87,7 +84,6 @@ export function playKineticPageIn(
     node.style.transform = previous.transform;
     node.style.opacity = previous.opacity;
     node.style.willChange = previous.willChange;
-    node.style.transformOrigin = previous.transformOrigin;
   };
 
   const cancel = () => {
