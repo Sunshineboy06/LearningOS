@@ -632,32 +632,36 @@
       {/if}
     </div>
   {:else}
-  {#if activity?.label}
-    <div class="context-card m-card" data-ice-activity="true">
-      <span class="context-mark" aria-hidden="true"><Icon name="library" size={14} /></span>
-      <div class="context-body">
-        <div class="context-label">{activity.label}</div>
-      </div>
-    </div>
-  {/if}
+  {#if activity?.label || contextRef}
+    <div class="ice-context-bar">
+      {#if activity?.label}
+        <div class="context-card" data-ice-activity="true">
+          <span class="context-mark" aria-hidden="true"><Icon name="library" size={14} /></span>
+          <div class="context-body">
+            <div class="context-label">{activity.label}</div>
+          </div>
+        </div>
+      {/if}
 
-  {#if contextRef}
-    <div class="context-card m-card">
-      <span class="context-mark" aria-hidden="true"><Icon name="sparkles" size={14} /></span>
-      <div class="context-body">
-        <div class="context-label">{contextRef.label}</div>
-        {#if contextRef.detail && !autoSendContext}
-          <div class="context-detail">{contextRef.detail}</div>
-        {/if}
-      </div>
-      <button
-        type="button"
-        class="context-dismiss m-pressable"
-        aria-label="移除当前上下文引用"
-        onclick={handleDismissContext}
-      >
-        <Icon name="close" size={14} />
-      </button>
+      {#if contextRef}
+        <div class="context-card">
+          <span class="context-mark" aria-hidden="true"><Icon name="sparkles" size={14} /></span>
+          <div class="context-body">
+            <div class="context-label">{contextRef.label}</div>
+            {#if contextRef.detail && !autoSendContext}
+              <div class="context-detail">{contextRef.detail}</div>
+            {/if}
+          </div>
+          <button
+            type="button"
+            class="context-dismiss m-pressable"
+            aria-label="移除当前上下文引用"
+            onclick={handleDismissContext}
+          >
+            <Icon name="close" size={14} />
+          </button>
+        </div>
+      {/if}
     </div>
   {/if}
 
@@ -737,7 +741,7 @@
     {/if}
   </div>
 
-  {#if effectiveQuickPrompts.length > 0}
+  {#if effectiveQuickPrompts.length > 0 && displayedMessages.length === 0 && !showThinking}
     <div class="quick-prompts" role="group" aria-label="快捷提问">
       {#each effectiveQuickPrompts as prompt}
         <button
@@ -790,6 +794,8 @@
   }
 
   .ice-drawer.is-fill .ice-chat-list {
+    flex: 1;
+    min-height: 0;
     max-height: none;
   }
 
@@ -798,6 +804,14 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .ice-context-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex-shrink: 0;
   }
 
   .ice-toolbar-title {
@@ -1014,12 +1028,12 @@
   .context-card {
     display: flex;
     align-items: center;
-    gap: var(--card-gap);
-    padding: var(--card-inset);
-    border-radius: var(--m-radius-md);
+    gap: 8px;
+    min-height: 36px;
+    padding: 8px;
+    border-radius: var(--m-radius-sm);
     background: var(--m-surface-soft);
-    border-color: var(--m-rule);
-    box-shadow: none;
+    border: var(--m-hairline) solid var(--m-rule);
   }
 
   .context-mark {
@@ -1071,7 +1085,7 @@
     gap: 8px;
     flex: 1;
     min-height: 130px;
-    max-height: 46dvh;
+    max-height: 56dvh;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     padding: 8px 0;
@@ -1251,11 +1265,16 @@
 
   .quick-prompts {
     display: flex;
-    flex-wrap: wrap;
     gap: 8px;
+    flex-shrink: 0;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 0 0 8px;
   }
 
   .quick-pill {
+    flex-shrink: 0;
+    white-space: nowrap;
     border: var(--m-hairline) solid var(--m-rule);
     background: var(--m-surface-soft);
     color: var(--m-ink-2);
@@ -1277,6 +1296,7 @@
   .ice-composer {
     position: sticky;
     bottom: 0;
+    flex-shrink: 0;
     display: flex;
     align-items: flex-end;
     gap: 8px;

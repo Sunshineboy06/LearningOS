@@ -161,12 +161,38 @@ export interface ExternalPackStatus {
   localBaseUrl?: string;
 }
 
+export interface ClassRecordingSegment {
+  id: string;
+  fileName: string;
+  url: string;
+  startMs: number;
+  durationMs: number;
+  bytes: number;
+  complete: boolean;
+}
+
 export interface ClassRecordingStatus {
   recording: boolean;
   paused: boolean;
   elapsedSec: number;
+  key?: string;
   audioPath?: string;
   audioBytes?: number;
+  segments?: ClassRecordingSegment[];
+}
+
+export interface ClassAssetFile {
+  fileName: string;
+  url: string;
+  bytes: number;
+  modifiedAt: number;
+  durationMs?: number;
+}
+
+export interface ClassAssetSession {
+  sessionId: string;
+  recordings: ClassAssetFile[];
+  photos: ClassAssetFile[];
 }
 
 export interface CapturedPhotoResult {
@@ -221,10 +247,18 @@ export interface AndroidBridgeApi {
   speakEnglish(text: string, opts?: { voiceId?: 'ljspeech' | 'joe'; rate?: number; prefetch?: string }): Promise<{ ok: boolean; error?: string }>;
   stopSpeaking(): void;
   warmEnglishTts(): void;
+  localAsrAvailable(): boolean;
+  transcribeLocalRecording(
+    sessionKey: string,
+    fileName: string,
+    language?: string
+  ): Promise<{ text: string }>;
   startClassRecording(sessionId: string, opts?: { bitrateKbps?: 16 | 24 }): Promise<ClassRecordingStatus>;
   pauseClassRecording(): Promise<ClassRecordingStatus>;
   resumeClassRecording(): Promise<ClassRecordingStatus>;
   stopClassRecording(): Promise<ClassRecordingStatus>;
+  getClassRecordingState(): Promise<ClassRecordingStatus>;
+  listClassAssets(): Promise<ClassAssetSession[]>;
   captureBoardPhoto(sessionId: string): Promise<CapturedPhotoResult>;
 
   // System notifications (today's daily push)

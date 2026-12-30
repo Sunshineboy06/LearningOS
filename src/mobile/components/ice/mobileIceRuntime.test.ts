@@ -444,6 +444,53 @@ describe('createMobileIceRuntime', () => {
     expect(moods[moods.length - 1]).toBe('jump');
   });
 
+  it('旧版电脑伴侣拒绝 activity 字段时去掉上下文自动重试', async () => {
+    const sse = ['data: {"choices":[{"delta":{"content":"你好"}}]}', '', 'data: [DONE]', ''].join(
+      '\n'
+    );
+    const fetchImpl = vi.fn(async (input: unknown, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/api/v1/companion/capabilities')) {
+        return new Response(JSON.stringify({ ok: true, aiChat: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+      const body = JSON.parse(String(init?.body ?? '{}'));
+      if (body.activity) {
+        return new Response(
+          JSON.stringify({ error: { code: 'INPUT', message: '对话仅支持消息、模型及生成参数' } }),
+          { status: 400, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(sse, {
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' }
+      });
+    });
+    const rt = createMobileIceRuntime({
+      deps: baseDeps({
+        isConfigured: () => false,
+        getSettings: () => null,
+        streamComplete: vi.fn(),
+        getCompanionConfig: () => COMPANION,
+        fetchImpl: fetchImpl as unknown as typeof fetch
+      })
+    });
+
+    await rt.send('解释这一段', {
+      activity: { kind: 'reading', label: '正在阅读《A》', articleTitle: 'A' }
+    });
+
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    const bodies = fetchImpl.mock.calls.slice(1).map(([, init]) => JSON.parse(String((init as RequestInit).body)));
+    expect(bodies[0].activity).toBeTruthy();
+    expect(bodies[1].activity).toBeUndefined();
+    const state = rt.getState();
+    expect(state.messages[1].content).toBe('你好');
+    expect(state.messages[1].needsSetup).toBeFalsy();
+  });
+
   it('本机未填 Key 且电脑端未配 AI：不发起对话请求，给出连接伴侣/前往设置双引导', async () => {
     const fetchImpl = vi.fn(
       async () =>

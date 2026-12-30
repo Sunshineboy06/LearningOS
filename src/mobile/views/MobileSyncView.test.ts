@@ -749,6 +749,22 @@ describe('MobileSettingsView', () => {
     expect(bridge.calls.statusBars.some(([style]) => style === 'dark')).toBe(true);
   });
 
+  it('collapses advanced settings by default and keeps daily controls outside it', async () => {
+    app = mount(MobileSettingsView, { target: document.body });
+    await vi.waitFor(() => expect(text()).toContain('转子马达'));
+
+    const advanced = document.querySelector<HTMLDetailsElement>('[data-settings-advanced]');
+    expect(advanced).toBeTruthy();
+    expect(advanced?.open).toBe(false);
+    expect(advanced?.querySelector('.m-advanced-summary')?.textContent).toContain('高级设置');
+    expect(advanced?.querySelector('[data-settings-ai]')).toBeTruthy();
+    expect(advanced?.querySelector('.m-settings-packs')).toBeTruthy();
+    expect(advanced?.querySelector('.m-settings-shell')).toBeTruthy();
+    for (const selector of ['.m-settings-theme', '[data-settings-reading]', '.m-settings-haptic']) {
+      expect(document.querySelector(selector)?.closest('[data-settings-advanced]')).toBeNull();
+    }
+  });
+
   it('shows shell info expanded and arranges cards in two panes on tablet', async () => {
     app = mount(MobileSettingsView, {
       target: document.body,

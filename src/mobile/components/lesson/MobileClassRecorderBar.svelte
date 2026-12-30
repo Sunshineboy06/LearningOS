@@ -1,5 +1,5 @@
 <script module lang="ts">
-  export type LessonTranscriptChannel = 'free-api' | 'companion' | 'recorder-only';
+  export type LessonTranscriptChannel = 'companion' | 'local' | 'recorder-only';
 
   export interface LessonTranscriptChannelDef {
     id: LessonTranscriptChannel;
@@ -8,8 +8,8 @@
   }
 
   export const LESSON_TRANSCRIPT_CHANNELS: readonly LessonTranscriptChannelDef[] = [
-    { id: 'free-api', label: '本地引擎', hint: '本机实时转写（免费 SenseVoiceSmall 接口），中英混说带标点' },
-    { id: 'companion', label: '电脑远端', hint: '由电脑伴侣远程代转，0 外部账号' },
+    { id: 'companion', label: '电脑远端', hint: '由电脑伴侣本地 SenseVoice 代转，0 外部账号' },
+    { id: 'local', label: '本地引擎', hint: '用手机里的离线转写包实时转写，不联网也能出字' },
     { id: 'recorder-only', label: '仅存录音', hint: '不转写，只录 Opus 轻音频，回宿舍连电脑再补转文字' }
   ];
 
@@ -24,7 +24,7 @@
   /**
    * 课堂录音控制栏：
    * - 折叠/单栏：暂停/继续录音 + 计时器 + 一键拍照 + 3 枚速记锚点；
-   * - 平板右栏面板：只保留录音主键、三态处理方式（本地引擎/电脑远端/仅存录音）、拍照快捷键与下课。
+   * - 平板右栏面板：只保留录音主键、三态处理方式（电脑远端/本地引擎/仅存录音）、拍照快捷键与下课。
    */
   import { androidBridge } from '../../bridge';
   import Icon, { type IconName } from '../../../components/Icon.svelte';
@@ -41,6 +41,7 @@
     channel?: LessonTranscriptChannel;
     anchorCounts?: Partial<Record<LessonMarkTag, number>>;
     busy?: boolean;
+    ending?: boolean;
     onTogglePause?: () => void;
     onCapturePhoto?: () => void;
     onAnchor?: (tag: LessonMarkTag) => void;
@@ -52,9 +53,10 @@
     variant = 'dock',
     status = 'recording',
     elapsedMs = 0,
-    channel = $bindable('free-api' as LessonTranscriptChannel),
+    channel = $bindable('companion' as LessonTranscriptChannel),
     anchorCounts = {},
     busy = false,
+    ending = false,
     onTogglePause,
     onCapturePhoto,
     onAnchor,
@@ -125,7 +127,7 @@
   }
 
   function tapEnd() {
-    if (status === 'ended' || busy) return;
+    if (status === 'ended' || busy || ending) return;
     if (!confirmEnd) {
       if (confirmTimer) clearTimeout(confirmTimer);
       confirmEnd = true;
@@ -152,7 +154,7 @@
     <div class="mcr-live" data-status={status}>
       <span class="mcr-pulse-dot" aria-hidden="true"></span>
       <span class="mcr-timer">{formatLessonTime(elapsedMs)}</span>
-      <span class="mcr-state-label">{isRecording ? '录音中' : isPaused ? '已暂停' : '已下课'}</span>
+      <span class="mcr-state-label">{ending ? '整理中…' : isRecording ? '录音中' : isPaused ? '已暂停' : '已下课'}</span>
     </div>
 
     <button

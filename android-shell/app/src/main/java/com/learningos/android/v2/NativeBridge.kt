@@ -129,6 +129,10 @@ internal class NativeBridge(private val activity: MainActivity, private val slot
         activity.permission.cancel()
         AudioRecordService.command("stop", recording(id))
     }
+    @JavascriptInterface fun getClassRecordingStateAsync(id: String) = ui {
+        resolve(id, AudioRecordService.state())
+    }
+    @JavascriptInterface fun listClassAssetsJson(): String = scanClassAssets(activity.filesDir).toString()
     @JavascriptInterface fun captureBoardPhotoAsync(id: String, session: String) = ui {
         activity.camera.capture(session) { resolve(id, it) }
     }
@@ -145,6 +149,18 @@ internal class NativeBridge(private val activity: MainActivity, private val slot
     }
     @JavascriptInterface fun stopSpeaking() = ui { NativeTtsEngine.stop() }
     @JavascriptInterface fun warmEnglishTts() = ui { NativeTtsEngine.warm(activity) }
+    @JavascriptInterface fun localAsrAvailable(): Boolean = LocalAsr.available(activity.filesDir)
+    @JavascriptInterface fun transcribeLocalRecordingAsync(
+        id: String,
+        key: String,
+        fileName: String,
+        language: String
+    ) {
+        LocalAsr.transcribeAsync(activity.filesDir, key, fileName, language) { text, error ->
+            if (text != null) resolve(id, JSONObject().put("text", text))
+            else resolve(id, JSONObject().put("error", error ?: "本地引擎转写失败"), false)
+        }
+    }
     @JavascriptInterface fun requestNotificationPermissionAsync(id: String) = ui {
         activity.notifier.requestPermission { granted -> resolve(id, JSONObject().put("granted", granted)) }
     }

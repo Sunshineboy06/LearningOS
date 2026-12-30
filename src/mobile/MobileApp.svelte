@@ -649,6 +649,7 @@
     title={iceContext?.label ? `Ice · ${iceContext.label}` : 'Ice · 个人管家'}
     initialSnap="half"
     openHaptic="snap"
+    fillBody
     sideAnchor={iceSide}
     anchor={iceAnchor}
     onClose={() => {
@@ -657,6 +658,7 @@
   >
     {#if IceDrawerComp}
       <IceDrawerComp
+        fill
         scene={iceScene}
         contextRef={iceContext?.label ? { label: iceContext.label, detail: iceContext.prompt } : null}
         activity={iceActivity}

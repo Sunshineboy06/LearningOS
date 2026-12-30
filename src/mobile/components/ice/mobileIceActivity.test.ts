@@ -281,6 +281,8 @@ describe('移动端活动上下文随 Ice 请求同步', () => {
     document.querySelector<HTMLButtonElement>('.composer-send')!.click();
     flushSync();
     await vi.waitFor(() => expect(requests.length).toBeGreaterThan(0));
+    flushSync();
+    expect(document.querySelector('.quick-prompts')).toBeNull();
 
     expect(requests[0]?.[0]?.content).toContain('当前用户状态：正在阅读《高等数学》');
     expect(requests[0]?.[0]?.content).toContain('资料节选：极限描述变量趋近某一确定值的过程。');

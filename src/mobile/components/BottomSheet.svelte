@@ -23,6 +23,8 @@
     sideAnchor?: 'right' | 'left';
     /** 打开它的 Ice 圆球中心（视口坐标）；聊天卡从该点展开并收回。 */
     anchor?: SheetAnchorPoint | null;
+    /** 内容自行管理滚动时（如 Ice 对话抽屉）关闭外层滚动并让内容撑满卡片。 */
+    fillBody?: boolean;
     onClose?: () => void;
     headerExtra?: Snippet;
     children: Snippet;
@@ -36,6 +38,7 @@
     openHaptic = 'snap',
     sideAnchor = 'right',
     anchor = null,
+    fillBody = false,
     onClose,
     headerExtra,
     children
@@ -284,7 +287,7 @@
       </div>
     </header>
 
-    <div class="m-sheet-body">
+    <div class="m-sheet-body" class:is-fill={fillBody}>
       {@render children()}
     </div>
   </div>
@@ -307,7 +310,7 @@
     max-width: 540px;
     margin-inline: auto;
     z-index: 170;
-    height: min(64dvh, 560px);
+    height: min(80dvh, 720px);
     max-height: calc(100dvh - var(--m-safe-top) - 36px);
     display: flex;
     flex-direction: column;
@@ -363,7 +366,7 @@
     margin-inline: 0;
     width: min(420px, 44vw);
     max-width: none;
-    height: min(70dvh, 620px);
+    height: min(80dvh, 720px);
     max-height: calc(100dvh - var(--m-safe-top) - 116px);
     border-radius: 28px;
     transform-origin: right bottom;
@@ -442,4 +445,15 @@
     padding: 16px;
   }
 
+  .m-sheet-body.is-fill {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 8px 16px 12px;
+  }
+
+  .m-sheet-body.is-fill > :global(*) {
+    flex: 1;
+    min-height: 0;
+  }
 </style>

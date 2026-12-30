@@ -64,6 +64,7 @@
     materials?: LessonMaterial[];
     channel?: LessonTranscriptChannel;
     sessionId?: string;
+    transcriptHint?: string;
     initialElapsedMs?: number;
     autoTick?: boolean;
     initialOverview?: LessonOverview | null;
@@ -105,8 +106,9 @@
     photos = $bindable([] as LessonBoardPhoto[]),
     anchors = $bindable([] as LessonAnchor[]),
     materials = [],
-    channel = $bindable('free-api' as LessonTranscriptChannel),
+    channel = $bindable('companion' as LessonTranscriptChannel),
     sessionId,
+    transcriptHint = '',
     initialElapsedMs,
     autoTick = true,
     initialOverview = null,
@@ -174,6 +176,7 @@
   let selectedMaterialId = $state<string | null>(null);
   let portraitTranscriptExpanded = $state(false);
   let captureBusy = $state(false);
+  let ending = $state(false);
   let endedTab = $state<'overview' | 'transcript'>('overview');
   let focusSegmentId = $state<string | null>(null);
 
@@ -547,37 +550,42 @@
   }
 
   async function handleEndClass() {
-    if (status === 'ended') return;
-    if (sessionId) {
-      try {
-        await androidBridge.stopClassRecording();
-      } catch {
-        // 下课流程不因原生停止失败而中断
+    if (status === 'ended' || ending) return;
+    ending = true;
+    try {
+      if (sessionId) {
+        try {
+          await androidBridge.stopClassRecording();
+        } catch {
+          // 下课流程不因原生停止失败而中断
+        }
       }
-    }
-    const payload: LessonEndPayload = {
-      title,
-      segments: [...segments],
-      photos: [...photos],
-      anchors: [...anchors],
-      durationMs: currentTimeMs()
-    };
-    let result: LessonOverview | null = null;
-    if (onEndClass) {
-      try {
-        result = (await onEndClass(payload)) ?? null;
-      } catch {
-        androidBridge.haptic('error');
-        mobileToast.warning('概览生成失败，已先展示本机整理结果');
+      const payload: LessonEndPayload = {
+        title,
+        segments: [...segments],
+        photos: [...photos],
+        anchors: [...anchors],
+        durationMs: currentTimeMs()
+      };
+      let result: LessonOverview | null = null;
+      if (onEndClass) {
+        try {
+          result = (await onEndClass(payload)) ?? null;
+        } catch {
+          androidBridge.haptic('error');
+          mobileToast.warning('概览生成失败，已先展示本机整理结果');
+        }
       }
+      const finalOverview = result ?? buildLocalLessonOverview(payload);
+      overview = finalOverview;
+      endedTab = 'overview';
+      focusSegmentId = null;
+      status = 'ended';
+      androidBridge.haptic('streamDone');
+      onEnded?.(finalOverview);
+    } finally {
+      ending = false;
     }
-    const finalOverview = result ?? buildLocalLessonOverview(payload);
-    overview = finalOverview;
-    endedTab = 'overview';
-    focusSegmentId = null;
-    status = 'ended';
-    androidBridge.haptic('streamDone');
-    onEnded?.(finalOverview);
   }
 
   async function handleRefreshOverview() {
@@ -677,6 +685,7 @@
         anchors={viewStream === 'photos' ? [] : anchors}
         {compact}
         recording={status === 'recording' && viewStream === 'all'}
+        emptyHint={status === 'recording' && viewStream === 'all' && transcriptHint ? transcriptHint : undefined}
         {focusSegmentId}
         onTagSegment={handleTagSegment}
         onAnchorRemove={handleRemoveAnchor}
@@ -704,6 +713,7 @@
     bind:channel
     {anchorCounts}
     busy={captureBusy}
+    ending={ending}
     onTogglePause={togglePause}
     onCapturePhoto={handleCapturePhoto}
     onAnchor={handleRecorderAnchor}
@@ -1018,6 +1028,7 @@
           bind:channel
           {anchorCounts}
           busy={captureBusy}
+          ending={ending}
           onTogglePause={togglePause}
           onCapturePhoto={handleCapturePhoto}
           onAnchor={handleRecorderAnchor}

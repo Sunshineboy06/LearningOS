@@ -1295,6 +1295,19 @@ describe('T24 导航显隐与系统返回的直觉交互', () => {
     await new Promise((resolve) => setTimeout(resolve, 380));
   });
 
+  it('fillBody 让 Ice 抽屉在卡片内自行滚动并撑满剩余高度', () => {
+    const children = createRawSnippet(() => ({ render: () => '<span>Ice</span>' }));
+    mountView(BottomSheet, {
+      open: true,
+      formFactor: 'phone',
+      title: 'Ice',
+      fillBody: true,
+      children
+    });
+    flushSync();
+    expect(q('.m-sheet-body')?.classList.contains('is-fill')).toBe(true);
+  });
+
   it('阅读沉浸时左侧右滑不会唤出侧栏', () => {
     mountView(
       MobileNav,

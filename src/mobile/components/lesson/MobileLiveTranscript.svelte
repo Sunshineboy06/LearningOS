@@ -23,6 +23,8 @@
     id: string;
     timeMs: number;
     text: string;
+    durationMs?: number;
+    tier?: string;
   }
 
   export interface LessonBoardPhoto {

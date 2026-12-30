@@ -85,7 +85,7 @@
       name: '可选离线实时转写包',
       file: 'sensevoice-small-int8',
       sizeHint: '约 220 MB',
-      short: '无网环境本地转写，日常可走免费接口'
+      short: '装好后可离线本地转写，电脑不在线也能出字'
     }
   ];
 
@@ -246,7 +246,7 @@
 
   function showPackHint(name: string) {
     androidBridge.haptic('tap');
-    mobileToast.info(`${name} 获取方式`, '请连接电脑伴侣后从「同步」页按需获取，当前展示本机安装状态');
+    mobileToast.info(`${name} 获取方式`, '连接电脑后可从「同步」页获取，这里显示本机是否已安装');
   }
 
   async function loadAiConfig(): Promise<void> {
@@ -310,7 +310,7 @@
       aiApiKey = apiKey;
       aiModel = model;
       aiConfigured = true;
-      aiMessage = '已保存。已配对电脑且电脑端 AI 就绪时优先走电脑 AI，电脑不在线时自动改用这里的 API 直连。';
+      aiMessage = '已保存。电脑在线时优先用电脑 AI，离线时自动改用这里的接口。';
       mobileToast.success('AI 接口已保存');
     } catch (err) {
       const message = err instanceof Error ? err.message : '保存失败，请稍后重试';
@@ -519,88 +519,6 @@
         </div>
       </section>
 
-      <section
-        class="m-card m-settings-card m-settings-ai"
-        aria-labelledby="m-ai-title"
-        data-settings-ai
-      >
-        <div class="m-card-head">
-          <div>
-            <h3 id="m-ai-title" class="m-card-title">AI 接口（电脑伴侣优先）</h3>
-            <p class="m-card-sub">
-              已配对电脑且电脑端 AI 就绪时优先走电脑 AI（局域网 / USB / P2P 跨网）；电脑不在线或未配 AI 时自动改用下方 API 直连。
-            </p>
-          </div>
-          <span class="m-card-chip" class:is-warn={!aiConfigured} data-ai-status>
-            {aiConfigured ? '已配置' : '未配置'}
-          </span>
-        </div>
-        <form class="m-ai-form" onsubmit={saveAiConfig}>
-          <label class="m-field">
-            <span>接口地址</span>
-            <input
-              type="url"
-              data-ai-base-url
-              autocomplete="off"
-              spellcheck="false"
-              placeholder="例如 https://api.deepseek.com/v1"
-              bind:value={aiBaseUrl}
-            />
-          </label>
-          <div class="m-ai-row">
-            <label class="m-field">
-              <span>API Key</span>
-              <input
-                type="password"
-                data-ai-api-key
-                autocomplete="off"
-                spellcheck="false"
-                placeholder="sk-…"
-                bind:value={aiApiKey}
-              />
-            </label>
-            <label class="m-field">
-              <span>模型</span>
-              <input
-                type="text"
-                data-ai-model
-                autocomplete="off"
-                spellcheck="false"
-                placeholder="例如 deepseek-chat"
-                bind:value={aiModel}
-              />
-            </label>
-          </div>
-          <div class="m-ai-actions">
-            <button
-              type="submit"
-              class="m-mini-btn m-pressable"
-              data-ai-save
-              disabled={aiBusy}
-            >
-              {aiBusy ? '保存中…' : '保存 API 配置'}
-            </button>
-            {#if aiConfigured}
-              <button
-                type="button"
-                class="m-quiet-action m-pressable"
-                data-ai-clear
-                disabled={aiBusy}
-                onclick={() => void clearAiConfig()}
-              >
-                清除配置
-              </button>
-            {/if}
-          </div>
-          {#if aiMessage}
-            <p class="m-card-note" role="status" data-ai-message>{aiMessage}</p>
-          {/if}
-        </form>
-        <p class="m-card-note">
-          提示：接口地址请使用 HTTPS（本机回环地址除外）；电脑端未配 AI 时也可在电脑伴侣页查看能力状态。
-        </p>
-      </section>
-
       <section class="m-card m-settings-card m-settings-haptic" aria-labelledby="m-haptic-title">
         <div class="m-card-head">
           <div>
@@ -624,53 +542,11 @@
         </p>
       </section>
 
-      <section class="m-card m-settings-card m-settings-packs" aria-labelledby="m-packs-title">
-        <div class="m-card-head">
-          <h3 id="m-packs-title" class="m-card-title">外置资源包</h3>
-          <button
-            type="button"
-            class="m-mini-btn m-pressable"
-            disabled={packsBusy}
-            onclick={() => {
-              androidBridge.haptic('selection');
-              void refreshPacks(true);
-            }}
-          >
-            {packsBusy ? '扫描中…' : '刷新状态'}
-          </button>
-        </div>
-        <ul class="m-pack-list">
-          {#each PACK_DEFS as def (def.id)}
-            {@const status = packOf(def.id)}
-            <li class="m-pack-row" data-pack-id={def.id} data-installed={status?.installed ? 'true' : 'false'}>
-              <div class="m-pack-main">
-                <div class="m-pack-title-line">
-                  <strong class="m-pack-name">{def.name}</strong>
-                  <span class="m-pack-status" class:is-installed={status?.installed}>
-                    {status?.installed ? `已安装 · ${formatBytes(status.bytes)}` : '未安装'}
-                  </span>
-                </div>
-                <span class="m-pack-meta">
-                  {def.file} · {def.sizeHint}{status?.version ? ` · v${status.version}` : ''} · {def.short}
-                </span>
-              </div>
-              <button
-                type="button"
-                class="m-mini-btn m-pressable"
-                onclick={() => showPackHint(def.name)}
-              >
-                获取方式
-              </button>
-            </li>
-          {/each}
-        </ul>
-      </section>
-
-      <section class="m-card m-settings-card is-quiet" aria-labelledby="m-guide-title">
+      <section class="m-card m-settings-card is-quiet m-settings-guide" aria-labelledby="m-guide-title">
         <div class="m-card-head">
           <div>
             <h3 id="m-guide-title" class="m-card-title">新手引导</h3>
-            <p class="m-card-sub">重新查看最新版安卓功能、更新提醒与今日推送说明，不影响任何数据</p>
+            <p class="m-card-sub">重新查看新版安卓功能与使用说明，不影响任何数据</p>
           </div>
           <button
             type="button"
@@ -690,31 +566,176 @@
         <UpdateBanner {formFactor} autoCheck />
       </div>
 
-      <section
-        class="m-card m-settings-card is-quiet m-settings-shell"
-        aria-labelledby="m-shell-title"
-        data-active-slot={slotCode(shellInfo?.activeSlot)}
+      <details
+        class="m-card m-settings-card is-quiet m-settings-advanced"
+        data-settings-advanced
       >
-        {#if isWide}
-          <div class="m-card-head">
-            <h3 id="m-shell-title" class="m-card-title">本机壳与槽位</h3>
-            <span class="m-card-chip is-quiet">
-              {shellInfo?.isNativeAndroid ? '安卓原生壳' : '浏览器预览态'}
-            </span>
-          </div>
-          {@render shellBody()}
-        {:else}
-          <details class="m-shell-details">
-            <summary class="m-shell-summary">
-              <span id="m-shell-title" class="m-card-title">本机壳与槽位</span>
-              <span class="m-card-chip is-quiet">
-                {shellInfo?.isNativeAndroid ? '安卓原生壳' : '浏览器预览态'}
+        <summary class="m-advanced-summary">
+          <span class="m-advanced-copy">
+            <span class="m-advanced-title">高级设置</span>
+            <span class="m-card-sub">AI 接口、离线资源包与版本信息，一般不用改</span>
+          </span>
+          <span class="m-advanced-state" aria-hidden="true"></span>
+        </summary>
+        <div class="m-advanced-body">
+          <section
+            class="m-settings-subcard m-settings-ai"
+            aria-labelledby="m-ai-title"
+            data-settings-ai
+          >
+            <div class="m-card-head">
+              <div>
+                <h3 id="m-ai-title" class="m-card-title">AI 接口（电脑伴侣优先）</h3>
+                <p class="m-card-sub">
+                  已连接电脑伴侣时自动用电脑 AI，不用填这里；电脑不在线时才用下面的接口。
+                </p>
+              </div>
+              <span class="m-card-chip" class:is-warn={!aiConfigured} data-ai-status>
+                {aiConfigured ? '已配置' : '未配置'}
               </span>
-            </summary>
-            {@render shellBody()}
-          </details>
-        {/if}
-      </section>
+            </div>
+            <form class="m-ai-form" onsubmit={saveAiConfig}>
+              <label class="m-field">
+                <span>接口地址</span>
+                <input
+                  type="url"
+                  data-ai-base-url
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="例如 https://api.deepseek.com/v1"
+                  bind:value={aiBaseUrl}
+                />
+              </label>
+              <div class="m-ai-row">
+                <label class="m-field">
+                  <span>API Key</span>
+                  <input
+                    type="password"
+                    data-ai-api-key
+                    autocomplete="off"
+                    spellcheck="false"
+                    placeholder="sk-…"
+                    bind:value={aiApiKey}
+                  />
+                </label>
+                <label class="m-field">
+                  <span>模型</span>
+                  <input
+                    type="text"
+                    data-ai-model
+                    autocomplete="off"
+                    spellcheck="false"
+                    placeholder="例如 deepseek-chat"
+                    bind:value={aiModel}
+                  />
+                </label>
+              </div>
+              <div class="m-ai-actions">
+                <button
+                  type="submit"
+                  class="m-mini-btn m-pressable"
+                  data-ai-save
+                  disabled={aiBusy}
+                >
+                  {aiBusy ? '保存中…' : '保存 API 配置'}
+                </button>
+                {#if aiConfigured}
+                  <button
+                    type="button"
+                    class="m-quiet-action m-pressable"
+                    data-ai-clear
+                    disabled={aiBusy}
+                    onclick={() => void clearAiConfig()}
+                  >
+                    清除配置
+                  </button>
+                {/if}
+              </div>
+              {#if aiMessage}
+                <p class="m-card-note" role="status" data-ai-message>{aiMessage}</p>
+              {/if}
+            </form>
+            <p class="m-card-note">
+              接口地址需以 https:// 或 http:// 开头，API Key 只保存在本机。
+            </p>
+          </section>
+
+          <section class="m-settings-subcard m-settings-packs" aria-labelledby="m-packs-title">
+            <div class="m-card-head">
+              <div>
+                <h3 id="m-packs-title" class="m-card-title">外置资源包</h3>
+                <p class="m-card-sub">离线听说与口语评分用，连接电脑后可从「同步」页获取</p>
+              </div>
+              <button
+                type="button"
+                class="m-mini-btn m-pressable"
+                disabled={packsBusy}
+                onclick={() => {
+                  androidBridge.haptic('selection');
+                  void refreshPacks(true);
+                }}
+              >
+                {packsBusy ? '扫描中…' : '刷新状态'}
+              </button>
+            </div>
+            <ul class="m-pack-list">
+              {#each PACK_DEFS as def (def.id)}
+                {@const status = packOf(def.id)}
+                <li
+                  class="m-pack-row"
+                  data-pack-id={def.id}
+                  data-installed={status?.installed ? 'true' : 'false'}
+                >
+                  <div class="m-pack-main">
+                    <div class="m-pack-title-line">
+                      <strong class="m-pack-name">{def.name}</strong>
+                      <span class="m-pack-status" class:is-installed={status?.installed}>
+                        {status?.installed ? `已安装 · ${formatBytes(status.bytes)}` : '未安装'}
+                      </span>
+                    </div>
+                    <span class="m-pack-meta">
+                      {def.file} · {def.sizeHint}{status?.version ? ` · v${status.version}` : ''} · {def.short}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    class="m-mini-btn m-pressable"
+                    onclick={() => showPackHint(def.name)}
+                  >
+                    获取方式
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          </section>
+
+          <section
+            class="m-settings-subcard m-settings-shell"
+            aria-labelledby="m-shell-title"
+            data-active-slot={slotCode(shellInfo?.activeSlot)}
+          >
+            {#if isWide}
+              <div class="m-card-head">
+                <h3 id="m-shell-title" class="m-card-title">本机壳与槽位</h3>
+                <span class="m-card-chip is-quiet">
+                  {shellInfo?.isNativeAndroid ? '安卓原生壳' : '浏览器预览态'}
+                </span>
+              </div>
+              {@render shellBody()}
+            {:else}
+              <details class="m-shell-details">
+                <summary class="m-shell-summary">
+                  <span id="m-shell-title" class="m-card-title">本机壳与槽位</span>
+                  <span class="m-card-chip is-quiet">
+                    {shellInfo?.isNativeAndroid ? '安卓原生壳' : '浏览器预览态'}
+                  </span>
+                </summary>
+                {@render shellBody()}
+              </details>
+            {/if}
+          </section>
+        </div>
+      </details>
     </div>
   </div>
 </section>
@@ -804,6 +825,77 @@
   .m-settings-card.is-quiet .m-card-title {
     color: var(--m-ink-2);
     font-weight: 500;
+  }
+
+  .m-settings-advanced {
+    min-width: 0;
+  }
+
+  .m-advanced-summary {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 48px;
+    cursor: pointer;
+  }
+
+  .m-advanced-summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .m-advanced-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .m-advanced-title {
+    font-size: var(--m-type-body);
+    font-weight: 500;
+    color: var(--m-ink-2);
+  }
+
+  .m-advanced-state {
+    flex-shrink: 0;
+    padding: 8px;
+    border-radius: var(--m-radius-pill);
+    background: var(--m-surface-muted);
+    color: var(--m-ink-3);
+    font-size: var(--m-type-meta);
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  .m-advanced-state::after {
+    content: '展开';
+  }
+
+  .m-settings-advanced[open] .m-advanced-state::after {
+    content: '收起';
+  }
+
+  .m-advanced-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--m-space-4);
+    min-width: 0;
+  }
+
+  .m-settings-subcard {
+    display: flex;
+    flex-direction: column;
+    gap: var(--card-gap);
+    min-width: 0;
+    padding-top: var(--m-space-4);
+    border-top: var(--m-hairline) solid var(--m-divider);
+  }
+
+  .m-settings-subcard .m-card-title {
+    color: var(--m-ink);
+    font-weight: 600;
   }
 
   .m-card-head {
@@ -1140,11 +1232,10 @@
       grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
       column-gap: var(--m-pane-gap);
       grid-template-areas:
-        'theme update'
-        'reading update'
-        'ai packs'
-        'haptic packs'
-        'shell packs';
+        'theme reading'
+        'haptic guide'
+        'update update'
+        'advanced advanced';
     }
 
     .m-settings-theme {
@@ -1155,21 +1246,36 @@
       grid-area: reading;
     }
 
-    .m-settings-ai {
-      grid-area: ai;
-    }
-
     .m-settings-haptic {
       grid-area: haptic;
     }
 
-    .m-settings-packs {
-      grid-area: packs;
+    .m-settings-guide {
+      grid-area: guide;
     }
 
     .m-update-slot {
       grid-area: update;
       align-items: start;
+    }
+
+    .m-settings-advanced {
+      grid-area: advanced;
+    }
+
+    .m-advanced-body {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-areas:
+        'ai packs'
+        'shell shell';
+    }
+
+    .m-settings-ai {
+      grid-area: ai;
+    }
+
+    .m-settings-packs {
+      grid-area: packs;
     }
 
     .m-settings-shell {

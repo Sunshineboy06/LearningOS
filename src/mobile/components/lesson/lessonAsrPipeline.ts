@@ -1,8 +1,9 @@
 /**
- * 零费用课堂实时转写三级调度 + 下课 AI 知识概览生成（纯逻辑模块，无 UI 依赖）：
- * 1. 免费标准 `/v1/audio/transcriptions` 接口（如硅基流动 FunAudioLLM/SenseVoiceSmall）；
- * 2. 电脑伴侣在线代算 `POST /api/v1/companion/asr/transcribe`；
- * 3. 纯断网自动切换超省电纯录音（16kHz Opus 落盘排队，连回电脑后一键补转）。
+ * 课堂实时转写三级调度 + 下课 AI 知识概览生成（纯逻辑模块，无 UI 依赖）：
+ * 1. 电脑伴侣在线代算 `POST /api/v1/companion/asr/transcribe`（SenseVoiceSmall）；
+ * 2. 本机离线转写引擎（SenseVoiceSmall 外置包，不联网也能转写）；
+ * 3. 纯断网且无本地引擎时自动切换超省电纯录音（16kHz Opus 落盘排队，连回电脑或装好本地引擎后补转）。
+ * 默认通道按「电脑远端 > 本地引擎 > 仅存录音」自动检测，也可手动切换。
  * 下课后聚合转写段、3 锚点与板书图片，调用 AI 生成结构化概览并写入本地课程记录。
  */
 import type { LessonTranscriptChannel } from './MobileClassRecorderBar.svelte';
@@ -18,9 +19,6 @@ import type {
   LessonBoardPhoto,
   LessonTranscriptSegment
 } from './MobileLiveTranscript.svelte';
-
-export const FREE_ASR_CONFIG_STORAGE_KEY = 'lo.mobile.asr.freeApi.v1';
-export const DEFAULT_FREE_ASR_MODEL = 'FunAudioLLM/SenseVoiceSmall';
 
 const COMPANION_ASR_PATH = '/api/v1/companion/asr/transcribe';
 const COMPANION_AI_CHAT_PATH = '/api/v1/companion/ai/chat';
@@ -39,15 +37,7 @@ const LESSON_MARK_LABELS: Record<LessonAnchor['tag'], string> = {
   revisit: '回头看'
 };
 
-export type LessonAsrTier = 'free-api' | 'companion' | 'recorder-only';
-
-export interface LessonFreeAsrConfig {
-  /** 形如 https://api.siliconflow.cn/v1，也接受完整 /v1/audio/transcriptions 地址 */
-  baseUrl: string;
-  apiKey?: string;
-  model?: string;
-  language?: string;
-}
+export type LessonAsrTier = 'companion' | 'local' | 'recorder-only';
 
 export interface LessonCompanionConfig {
   baseUrl: string;
@@ -72,6 +62,8 @@ export interface LessonAsrChunk {
   blob: Blob;
   mime?: string;
   fileName?: string;
+  /** 本机录音所在课堂目录（用于本地引擎直接读取分段文件）。 */
+  sessionKey?: string;
 }
 
 export interface LessonAsrSegment {
@@ -80,6 +72,7 @@ export interface LessonAsrSegment {
   durationMs?: number;
   text: string;
   tier: LessonAsrTier;
+  sessionId?: string;
 }
 
 export interface PendingLessonRecording {
@@ -102,12 +95,13 @@ export interface PendingLessonRecording {
 export interface LessonAsrState {
   tier: LessonAsrTier;
   preferredChannel: LessonTranscriptChannel;
-  freeApiConfigured: boolean;
   companionConfigured: boolean;
   online: boolean;
   pendingCount: number;
   /** 电脑伴侣在线且 SenseVoice 代转能力就绪（自动默认启用）。 */
   companionAsr: boolean;
+  /** 本机已安装离线转写引擎（SenseVoiceSmall 外置包）。 */
+  localEngineAvailable: boolean;
   /** 电脑伴侣在线且已配 AI / 本地网关，可用于免 Key 生成概览。 */
   companionAiChat: boolean;
   lastError?: string;
@@ -155,7 +149,6 @@ export interface LessonAsrPipelineOptions {
   fetch?: typeof fetch;
   now?: () => number;
   isOnline?: () => boolean;
-  getFreeApiConfig?: () => LessonFreeAsrConfig | null | Promise<LessonFreeAsrConfig | null>;
   getCompanionConfig?: () =>
     | LessonCompanionConfig
     | null
@@ -171,6 +164,13 @@ export interface LessonAsrPipelineOptions {
     | LessonCompanionCapabilities
     | null
     | Promise<LessonCompanionCapabilities | null>;
+  /** 检测本机离线转写引擎是否可用（默认读安卓原生桥）。 */
+  localAsrAvailable?: () => boolean | Promise<boolean>;
+  /** 用本机离线转写引擎识别录音分段（默认调用安卓原生 SenseVoice）。 */
+  transcribeLocal?: (
+    chunk: LessonAsrChunk,
+    opts: { signal?: AbortSignal }
+  ) => Promise<string>;
   savePendingRecording?: (recording: PendingLessonRecording) => Promise<void> | void;
   listPendingRecordings?: () => Promise<PendingLessonRecording[]> | PendingLessonRecording[];
   removePendingRecording?: (id: string) => Promise<void> | void;
@@ -191,10 +191,10 @@ export interface LessonAsrPipelineOptions {
 
 interface RemoteContext {
   online: boolean;
-  freeApi: LessonFreeAsrConfig | null;
   companion: LessonCompanionConfig | null;
   companionOnline: boolean;
   capabilities: LessonCompanionCapabilities | null;
+  localEngine: boolean;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -267,34 +267,6 @@ function mergeSignals(
   return controller.signal;
 }
 
-export function transcriptionEndpoint(baseUrl: string): string {
-  const clean = baseUrl.trim().replace(/\/+$/, '');
-  if (/\/audio\/transcriptions$/i.test(clean)) return clean;
-  try {
-    const parsed = new URL(clean);
-    const path = parsed.pathname.replace(/\/+$/, '');
-    return path ? `${clean}/audio/transcriptions` : `${clean}/v1/audio/transcriptions`;
-  } catch {
-    return `${clean}/audio/transcriptions`;
-  }
-}
-
-function normalizeFreeConfig(value: unknown): LessonFreeAsrConfig | null {
-  const record = asRecord(value);
-  if (!record) return null;
-  const baseUrl = readString(record.baseUrl ?? record.base_url ?? record.url);
-  if (!baseUrl) return null;
-  const apiKey = readString(record.apiKey ?? record.api_key ?? record.key);
-  const model = readString(record.model);
-  const language = readString(record.language);
-  return {
-    baseUrl,
-    ...(apiKey ? { apiKey } : {}),
-    ...(model ? { model } : {}),
-    ...(language ? { language } : {})
-  };
-}
-
 function normalizeCompanionConfig(value: unknown): LessonCompanionConfig | null {
   const record = asRecord(value);
   if (!record) return null;
@@ -345,38 +317,27 @@ function companionAllowsAsr(ctx: RemoteContext): boolean {
   return true;
 }
 
-function companionAutoPrefersAsr(ctx: RemoteContext): boolean {
-  return ctx.companionOnline && ctx.capabilities?.asr === true;
-}
-
-export function readStoredFreeAsrConfig(): LessonFreeAsrConfig | null {
-  try {
-    if (typeof localStorage === 'undefined') return null;
-    const raw = localStorage.getItem(FREE_ASR_CONFIG_STORAGE_KEY);
-    if (!raw) return null;
-    return normalizeFreeConfig(JSON.parse(raw) as unknown);
-  } catch {
-    return null;
-  }
-}
-
-export function writeStoredFreeAsrConfig(config: LessonFreeAsrConfig | null): void {
-  try {
-    if (typeof localStorage === 'undefined') return;
-    const normalized = config ? normalizeFreeConfig(config) : null;
-    if (!normalized) {
-      localStorage.removeItem(FREE_ASR_CONFIG_STORAGE_KEY);
-      return;
-    }
-    localStorage.setItem(FREE_ASR_CONFIG_STORAGE_KEY, JSON.stringify(normalized));
-  } catch {
-    // ignore storage restrictions
-  }
-}
-
 function defaultOnline(): boolean {
   if (typeof navigator === 'undefined') return true;
   return navigator.onLine !== false;
+}
+
+async function defaultLocalAsrAvailable(): Promise<boolean> {
+  try {
+    const mod = await import('../../bridge');
+    return Boolean(mod.androidBridge.localAsrAvailable?.());
+  } catch {
+    return false;
+  }
+}
+
+async function defaultTranscribeLocal(chunk: LessonAsrChunk): Promise<string> {
+  const sessionKey = chunk.sessionKey?.trim() ?? '';
+  const fileName = chunk.fileName?.trim() ?? '';
+  if (!sessionKey || !fileName) throw new Error('缺少本机录音分段定位信息');
+  const mod = await import('../../bridge');
+  const result = await mod.androidBridge.transcribeLocalRecording(sessionKey, fileName, 'auto');
+  return (result?.text ?? '').trim();
 }
 
 async function defaultCompanionConfig(): Promise<LessonCompanionConfig | null> {
@@ -498,6 +459,15 @@ async function defaultRemovePendingRecording(id: string): Promise<void> {
       resolve();
     }
   });
+}
+
+/** 统计离线排队的纯录音切片数量（用于课程页显示「补转离线录音」入口）。 */
+export async function countPendingLessonRecordings(): Promise<number> {
+  try {
+    return (await defaultListPendingRecordings()).length;
+  } catch {
+    return 0;
+  }
 }
 
 function guessAudioExtension(mime: string): string {
@@ -1062,6 +1032,7 @@ export class LessonAsrPipeline {
   private spaceId: string | undefined;
   private lessonId: string | undefined;
   private preferredChannel: LessonTranscriptChannel;
+  private autoChannel: boolean;
   private activeAbort = new AbortController();
   private seq = 0;
   private state: LessonAsrState;
@@ -1074,18 +1045,14 @@ export class LessonAsrPipeline {
     this.sessionId = options.sessionId;
     this.spaceId = options.spaceId;
     this.lessonId = options.lessonId;
-    this.preferredChannel = options.preferredChannel ?? 'free-api';
+    this.autoChannel = options.preferredChannel === undefined;
+    this.preferredChannel = options.preferredChannel ?? 'companion';
     this.state = {
-      tier:
-        this.preferredChannel === 'recorder-only'
-          ? 'recorder-only'
-          : this.preferredChannel === 'companion'
-            ? 'companion'
-            : 'free-api',
+      tier: this.preferredChannel === 'recorder-only' ? 'recorder-only' : 'companion',
       preferredChannel: this.preferredChannel,
-      freeApiConfigured: false,
       companionConfigured: false,
       companionAsr: false,
+      localEngineAvailable: false,
       companionAiChat: false,
       online: true,
       pendingCount: 0
@@ -1096,7 +1063,13 @@ export class LessonAsrPipeline {
     return { ...this.state };
   }
 
+  /** 下课后可能自动新建了课次记录，返回当前绑定的课次编号。 */
+  getLessonId(): string | undefined {
+    return this.lessonId;
+  }
+
   setPreferredChannel(channel: LessonTranscriptChannel): void {
+    this.autoChannel = false;
     this.preferredChannel = channel;
     if (channel === 'recorder-only') this.updateState({ tier: 'recorder-only' });
     else this.updateState({});
@@ -1114,6 +1087,9 @@ export class LessonAsrPipeline {
   async refreshState(): Promise<LessonAsrState> {
     const ctx = await this.resolveRemoteContext();
     const pending = await this.loadPending();
+    if (this.autoChannel) {
+      this.preferredChannel = this.detectDefaultChannel(ctx);
+    }
     const tier = this.effectiveTier(ctx, this.preferredChannel);
     this.updateState({
       tier,
@@ -1143,33 +1119,37 @@ export class LessonAsrPipeline {
     throwIfAborted(signal);
     const channel = opts.channel ?? this.preferredChannel;
     const online = this.checkOnline();
-    const freeApi = await this.resolveFreeConfig();
-    let companionCtx: RemoteContext | undefined;
-    const ensureCompanionContext = async (): Promise<RemoteContext> => {
-      if (companionCtx) return companionCtx;
+    let resolvedCtx: RemoteContext | undefined;
+    const ensureContext = async (needCompanion: boolean): Promise<RemoteContext> => {
+      if (resolvedCtx) return resolvedCtx;
+      const localEngine = await this.checkLocalAsrAvailable();
+      if (!needCompanion) {
+        resolvedCtx = {
+          online,
+          companion: null,
+          companionOnline: false,
+          capabilities: null,
+          localEngine
+        };
+        return resolvedCtx;
+      }
       const resolvedCompanion = await this.resolveCompanionConfig();
       const resolvedCompanionOnline = await this.checkCompanionOnline(resolvedCompanion, online);
       const capabilities = resolvedCompanionOnline
         ? await this.resolveCompanionCapabilities(resolvedCompanion)
         : null;
-      companionCtx = {
+      resolvedCtx = {
         online,
-        freeApi,
         companion: resolvedCompanion,
         companionOnline: resolvedCompanionOnline,
-        capabilities
+        capabilities,
+        localEngine
       };
-      return companionCtx;
-    };
-    const baseCtx: RemoteContext = {
-      online,
-      freeApi,
-      companion: null,
-      companionOnline: false,
-      capabilities: null
+      return resolvedCtx;
     };
     throwIfAborted(signal);
-    const planCtx = channel === 'recorder-only' ? baseCtx : await ensureCompanionContext();
+    const planCtx =
+      channel === 'recorder-only' ? await ensureContext(false) : await ensureContext(true);
     throwIfAborted(signal);
 
     const reasons: string[] = [];
@@ -1177,12 +1157,13 @@ export class LessonAsrPipeline {
       throwIfAborted(signal);
       const ctx = planCtx;
       if (tier === 'recorder-only') {
+        const manualRecorderOnly = channel === 'recorder-only' && !this.autoChannel;
         const reason =
           reasons.length > 0
             ? reasons.join('；')
-            : channel === 'recorder-only'
+            : manualRecorderOnly
               ? '已选择超省电纯录音模式'
-              : '无可用的远程转写通道';
+              : '未检测到可用的电脑远端或本地引擎';
         const queued = await this.enqueueRecorderOnly(chunk, reason);
         this.updateState({
           tier: 'recorder-only',
@@ -1194,7 +1175,7 @@ export class LessonAsrPipeline {
           segment: null,
           tier: 'recorder-only',
           queued,
-          degraded: channel !== 'recorder-only' && reasons.length > 0,
+          degraded: !manualRecorderOnly,
           reason
         };
       }
@@ -1212,7 +1193,7 @@ export class LessonAsrPipeline {
       reasons.push(attempt.reason);
     }
 
-    const fallbackReason = reasons.join('；') || '无可用的远程转写通道';
+    const fallbackReason = reasons.join('；') || '未检测到可用的电脑远端或本地引擎';
     const queued = await this.enqueueRecorderOnly(chunk, fallbackReason);
     this.updateState({
       tier: 'recorder-only',
@@ -1255,13 +1236,8 @@ export class LessonAsrPipeline {
       });
       return result;
     }
-    const order = this.remoteBackfillOrder(opts.channel, ctx);
-    const hasRemote =
-      ctx.online &&
-      order.some((tier) =>
-        tier === 'free-api' ? Boolean(ctx.freeApi) : companionAllowsAsr(ctx)
-      );
-    if (!hasRemote) {
+    const order = this.backfillOrder(opts.channel, ctx);
+    if (order.length === 0) {
       result.tier = 'recorder-only';
       this.updateState({
         tier: 'recorder-only',
@@ -1286,30 +1262,33 @@ export class LessonAsrPipeline {
           : {}),
         blob: recording.blob,
         mime: recording.mime,
-        ...(recording.fileName ? { fileName: recording.fileName } : {})
+        ...(recording.fileName ? { fileName: recording.fileName } : {}),
+        ...(recording.sessionId ? { sessionKey: recording.sessionId } : {})
       };
       const reasons: string[] = [];
       let succeeded = false;
       for (const tier of order) {
         throwIfAborted(signal, '已取消补转');
-        if (!ctx.online) {
-          reasons.push('当前处于离线状态');
-          continue;
+        if (tier === 'companion') {
+          if (!ctx.online) {
+            reasons.push('当前处于离线状态');
+            continue;
+          }
+          if (!ctx.companion) {
+            reasons.push('电脑伴侣未配对');
+            continue;
+          }
+          if (!ctx.companionOnline) {
+            reasons.push('电脑伴侣不在线');
+            continue;
+          }
+          if (ctx.capabilities && ctx.capabilities.asr !== true) {
+            reasons.push('电脑端未开启 SenseVoice 转写');
+            continue;
+          }
         }
-        if (tier === 'companion' && !ctx.companion) {
-          reasons.push('电脑伴侣未配对');
-          continue;
-        }
-        if (tier === 'companion' && !ctx.companionOnline) {
-          reasons.push('电脑伴侣不在线');
-          continue;
-        }
-        if (tier === 'companion' && ctx.capabilities && ctx.capabilities.asr !== true) {
-          reasons.push('电脑端未开启 SenseVoice 转写');
-          continue;
-        }
-        if (tier === 'free-api' && !ctx.freeApi) {
-          reasons.push('未配置免费转写接口');
+        if (tier === 'local' && !ctx.localEngine) {
+          reasons.push('未安装本地转写引擎');
           continue;
         }
         const attempt = await this.transcribeWithTier(tier, chunk, signal, ctx);
@@ -1321,7 +1300,8 @@ export class LessonAsrPipeline {
               ? { durationMs: recording.durationMs }
               : {}),
             text: attempt.text,
-            tier
+            tier,
+            ...(recording.sessionId ? { sessionId: recording.sessionId } : {})
           });
           result.tier = tier;
           result.remaining = pending.length - result.transcribed.length;
@@ -1438,7 +1418,8 @@ export class LessonAsrPipeline {
     const markdown = renderLessonOverviewMarkdown(overview);
     const save = this.options.saveLessonOverview ?? defaultSaveLessonOverview;
     try {
-      await save({ input, overview, markdown, source });
+      const saved = await save({ input, overview, markdown, source });
+      if (typeof saved === 'string' && saved.trim()) this.lessonId = saved.trim();
     } catch {
       // 概览仍返回给界面；下次联网补成时会再次写入本地课程记录
     }
@@ -1447,13 +1428,28 @@ export class LessonAsrPipeline {
 
   private async resolveRemoteContext(): Promise<RemoteContext> {
     const online = this.checkOnline();
-    const freeApi = await this.resolveFreeConfig();
     const companion = await this.resolveCompanionConfig();
     const companionOnline = await this.checkCompanionOnline(companion, online);
     const capabilities = companionOnline
       ? await this.resolveCompanionCapabilities(companion)
       : null;
-    return { online, freeApi, companion, companionOnline, capabilities };
+    const localEngine = await this.checkLocalAsrAvailable();
+    return { online, companion, companionOnline, capabilities, localEngine };
+  }
+
+  private async checkLocalAsrAvailable(): Promise<boolean> {
+    try {
+      const checker = this.options.localAsrAvailable ?? defaultLocalAsrAvailable;
+      return Boolean(await checker());
+    } catch {
+      return false;
+    }
+  }
+
+  private detectDefaultChannel(ctx: RemoteContext): LessonTranscriptChannel {
+    if (ctx.online && companionAllowsAsr(ctx)) return 'companion';
+    if (ctx.localEngine) return 'local';
+    return 'recorder-only';
   }
 
   private async resolveCompanionAiContext(): Promise<{
@@ -1582,13 +1578,13 @@ export class LessonAsrPipeline {
     ctx: RemoteContext
   ): Pick<
     LessonAsrState,
-    'online' | 'freeApiConfigured' | 'companionConfigured' | 'companionAsr' | 'companionAiChat'
+    'online' | 'companionConfigured' | 'companionAsr' | 'localEngineAvailable' | 'companionAiChat'
   > {
     return {
       online: ctx.online,
-      freeApiConfigured: Boolean(ctx.freeApi),
       companionConfigured: Boolean(ctx.companion),
       companionAsr: companionAllowsAsr(ctx),
+      localEngineAvailable: ctx.localEngine,
       companionAiChat: Boolean(ctx.companionOnline && ctx.capabilities?.aiChat === true)
     };
   }
@@ -1614,15 +1610,6 @@ export class LessonAsrPipeline {
     }
   }
 
-  private async resolveFreeConfig(): Promise<LessonFreeAsrConfig | null> {
-    try {
-      const getter = this.options.getFreeApiConfig ?? readStoredFreeAsrConfig;
-      return normalizeFreeConfig(await getter());
-    } catch {
-      return null;
-    }
-  }
-
   private async resolveCompanionConfig(): Promise<LessonCompanionConfig | null> {
     try {
       const getter = this.options.getCompanionConfig ?? defaultCompanionConfig;
@@ -1633,64 +1620,70 @@ export class LessonAsrPipeline {
   }
 
   private effectiveTier(ctx: RemoteContext, channel: LessonTranscriptChannel): LessonAsrTier {
-    if (channel === 'recorder-only' || !ctx.online) return 'recorder-only';
-    if (channel === 'companion') {
-      if (companionAllowsAsr(ctx)) return 'companion';
-      if (ctx.freeApi) return 'free-api';
-      return 'recorder-only';
+    if (channel === 'recorder-only') return 'recorder-only';
+    const companionReady = ctx.online && companionAllowsAsr(ctx);
+    if (channel === 'local') {
+      if (ctx.localEngine) return 'local';
+      return companionReady ? 'companion' : 'recorder-only';
     }
-    if (companionAutoPrefersAsr(ctx)) return 'companion';
-    if (ctx.freeApi) return 'free-api';
-    if (companionAllowsAsr(ctx)) return 'companion';
+    if (companionReady) return 'companion';
+    if (ctx.localEngine) return 'local';
     return 'recorder-only';
   }
 
   private tierOrder(channel: LessonTranscriptChannel, ctx: RemoteContext): LessonAsrTier[] {
     if (channel === 'recorder-only') return ['recorder-only'];
-    if (channel === 'companion') {
-      if (ctx.capabilities && ctx.capabilities.asr !== true) {
-        return ['free-api', 'recorder-only'];
-      }
-      return ['companion', 'free-api', 'recorder-only'];
+    const companionReady = ctx.online && companionAllowsAsr(ctx);
+    const order: LessonAsrTier[] = [];
+    if (channel === 'local') {
+      if (ctx.localEngine) order.push('local');
+      if (companionReady) order.push('companion');
+    } else {
+      if (companionReady) order.push('companion');
+      if (ctx.localEngine) order.push('local');
     }
-    if (companionAutoPrefersAsr(ctx)) return ['companion', 'free-api', 'recorder-only'];
-    if (ctx.capabilities && ctx.capabilities.asr !== true) {
-      return ['free-api', 'recorder-only'];
-    }
-    return ['free-api', 'companion', 'recorder-only'];
+    order.push('recorder-only');
+    return order;
   }
 
-  private remoteBackfillOrder(
+  private backfillOrder(
     channel: LessonTranscriptChannel | undefined,
     ctx: RemoteContext
-  ): Array<'free-api' | 'companion'> {
+  ): Array<'companion' | 'local'> {
     const requested =
-      channel === 'recorder-only'
-        ? 'companion'
-        : channel ?? this.preferredChannel;
-    return this.tierOrder(requested === 'recorder-only' ? 'companion' : requested, ctx).filter(
-      (tier): tier is 'free-api' | 'companion' => tier !== 'recorder-only'
-    );
+      channel === 'recorder-only' ? 'companion' : channel ?? this.preferredChannel;
+    const companionReady = ctx.online && companionAllowsAsr(ctx);
+    const order: Array<'companion' | 'local'> = [];
+    if (requested === 'local') {
+      if (ctx.localEngine) order.push('local');
+      if (companionReady) order.push('companion');
+    } else {
+      if (companionReady) order.push('companion');
+      if (ctx.localEngine) order.push('local');
+    }
+    return order;
   }
 
   private async transcribeWithTier(
-    tier: 'free-api' | 'companion',
+    tier: 'companion' | 'local',
     chunk: LessonAsrChunk,
     signal: AbortSignal | undefined,
     ctx: RemoteContext
   ): Promise<{ ok: true; text: string } | { ok: false; reason: string }> {
-    if (!ctx.online) return { ok: false, reason: '当前处于离线状态' };
-    if (tier === 'free-api') {
-      if (!ctx.freeApi) return { ok: false, reason: '未配置免费转写接口' };
+    if (tier === 'local') {
+      if (!ctx.localEngine) return { ok: false, reason: '未安装本地转写引擎' };
       try {
-        const text = await this.requestFreeApi(ctx.freeApi, chunk, signal);
+        const transcribe = this.options.transcribeLocal ?? defaultTranscribeLocal;
+        const text = await transcribe(chunk, { signal });
         throwIfAborted(signal);
         return { ok: true, text };
       } catch (error) {
         if (isAbortLike(error, signal)) throw createAbortError('已取消转写');
-        return { ok: false, reason: `免费转写接口失败：${errorMessage(error)}` };
+        return { ok: false, reason: `本地引擎转写失败：${errorMessage(error)}` };
       }
     }
+    if (!ctx.online) return { ok: false, reason: '当前处于离线状态' };
+    if (tier !== 'companion') return { ok: false, reason: '无可用的转写通道' };
     if (!ctx.companion) return { ok: false, reason: '电脑伴侣未配对' };
     if (!ctx.companionOnline) return { ok: false, reason: '电脑伴侣不在线' };
     if (ctx.capabilities && ctx.capabilities.asr !== true) {
@@ -1704,23 +1697,6 @@ export class LessonAsrPipeline {
       if (isAbortLike(error, signal)) throw createAbortError('已取消转写');
       return { ok: false, reason: `电脑伴侣代算失败：${errorMessage(error)}` };
     }
-  }
-
-  private async requestFreeApi(
-    config: LessonFreeAsrConfig,
-    chunk: LessonAsrChunk,
-    signal?: AbortSignal
-  ): Promise<string> {
-    const endpoint = transcriptionEndpoint(config.baseUrl);
-    const form = buildAudioFormData(chunk);
-    form.set('model', config.model?.trim() || DEFAULT_FREE_ASR_MODEL);
-    form.set('language', config.language?.trim() || 'zh');
-    form.set('response_format', 'json');
-    const headers: Record<string, string> = {};
-    if (config.apiKey?.trim()) headers.Authorization = `Bearer ${config.apiKey.trim()}`;
-    const res = await this.fetchImpl(endpoint, { method: 'POST', headers, body: form, signal });
-    if (!res.ok) throw new Error(await httpErrorMessage(res));
-    return parseTranscriptResponse(res);
   }
 
   private async requestCompanion(

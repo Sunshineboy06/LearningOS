@@ -329,7 +329,18 @@ export async function streamViaCompanionAiChat(
   }
   if (!response.ok) {
     const bodyText = await response.text().catch(() => '');
-    throw new Error(extractCompanionError(bodyText, response.status));
+    const error = new Error(extractCompanionError(bodyText, response.status)) as Error & {
+      status?: number;
+      code?: string;
+    };
+    error.status = response.status;
+    try {
+      const parsed = JSON.parse(bodyText) as { error?: { code?: unknown } };
+      if (typeof parsed?.error?.code === 'string') error.code = parsed.error.code;
+    } catch {
+      // plain text error body
+    }
+    throw error;
   }
   return consumeCompanionStream(response, opts);
 }
@@ -998,20 +1009,48 @@ export function createMobileIceRuntime(
           cancelActiveDelegate = null;
         }
       } else if (companionCanChat && companionConfig) {
-        const callCompanion = (config: CompanionClientConfig) =>
-          streamViaCompanionAiChat(
-            config,
-            requestMessages,
-            {
-              signal: abort.signal,
-              temperature: options.temperature,
-              maxTokens: options.maxTokens,
-              activity: sendOpts.activity,
-              onDelta,
-              onToolDelta
-            },
-            deps.fetchImpl
-          );
+        const callCompanion = async (
+          config: CompanionClientConfig,
+          includeActivity = true
+        ): Promise<string> => {
+          const activity = includeActivity ? sendOpts.activity : null;
+          try {
+            return await streamViaCompanionAiChat(
+              config,
+              requestMessages,
+              {
+                signal: abort.signal,
+                temperature: options.temperature,
+                maxTokens: options.maxTokens,
+                ...(activity ? { activity } : {}),
+                onDelta,
+                onToolDelta
+              },
+              deps.fetchImpl
+            );
+          } catch (error) {
+            // 旧版电脑伴侣不识别 activity 字段会返回 400 INPUT，去掉附加上下文再试一次。
+            const status =
+              error && typeof error === 'object'
+                ? (error as { status?: unknown }).status
+                : undefined;
+            if (activity && status === 400 && full === '') {
+              return await streamViaCompanionAiChat(
+                config,
+                requestMessages,
+                {
+                  signal: abort.signal,
+                  temperature: options.temperature,
+                  maxTokens: options.maxTokens,
+                  onDelta,
+                  onToolDelta
+                },
+                deps.fetchImpl
+              );
+            }
+            throw error;
+          }
+        };
         try {
           resultText = await callCompanion(companionConfig);
         } catch (error) {

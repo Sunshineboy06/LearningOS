@@ -54,12 +54,21 @@ interface RawNativeAndroidBridge {
   rollbackToBuiltinBundle?: () => void;
   listExternalPacksJson?: () => string;
   speakEnglishAsync?: (requestId: string, text: string, optsJson: string) => void;
+  localAsrAvailable?: () => boolean;
+  transcribeLocalRecordingAsync?: (
+    requestId: string,
+    sessionKey: string,
+    fileName: string,
+    language: string
+  ) => void;
   stopSpeaking?: () => void;
   warmEnglishTts?: () => void;
   startClassRecordingAsync?: (requestId: string, sessionId: string, optsJson: string) => void;
   pauseClassRecordingAsync?: (requestId: string) => void;
   resumeClassRecordingAsync?: (requestId: string) => void;
   stopClassRecordingAsync?: (requestId: string) => void;
+  getClassRecordingStateAsync?: (requestId: string) => void;
+  listClassAssetsJson?: () => string;
   captureBoardPhotoAsync?: (requestId: string, sessionId: string) => void;
   requestNotificationPermissionAsync?: (requestId: string) => void;
   notifyAsync?: (requestId: string, title: string, body: string, tag: string) => void;
@@ -457,6 +466,31 @@ export const androidBridge: AndroidBridgeApi = {
     getRawBridge()?.warmEnglishTts?.();
   },
 
+  localAsrAvailable(): boolean {
+    const raw = getRawBridge();
+    if (!raw?.localAsrAvailable) return false;
+    try {
+      return Boolean(raw.localAsrAvailable());
+    } catch {
+      return false;
+    }
+  },
+
+  async transcribeLocalRecording(
+    sessionKey: string,
+    fileName: string,
+    language = 'auto'
+  ): Promise<{ text: string }> {
+    const raw = getRawBridge();
+    if (!raw?.transcribeLocalRecordingAsync) {
+      throw new Error('当前环境不支持本地转写引擎');
+    }
+    const result = await invokeNativeAsync<{ text?: string }>((id) => {
+      raw.transcribeLocalRecordingAsync!(id, sessionKey, fileName, language);
+    }, 180000);
+    return { text: typeof result?.text === 'string' ? result.text : '' };
+  },
+
   async startClassRecording(sessionId: string, opts: { bitrateKbps?: 16 | 24 } = {}) {
     const raw = getRawBridge();
     if (!raw?.startClassRecordingAsync) {
@@ -489,6 +523,50 @@ export const androidBridge: AndroidBridgeApi = {
       return { recording: false, paused: false, elapsedSec: 0 };
     }
     return invokeNativeAsync((id) => raw.stopClassRecordingAsync!(id), 15000);
+  },
+
+  async getClassRecordingState() {
+    const raw = getRawBridge();
+    if (!raw?.getClassRecordingStateAsync) {
+      return { recording: false, paused: false, elapsedSec: 0, segments: [] };
+    }
+    return invokeNativeAsync((id) => raw.getClassRecordingStateAsync!(id), 8000);
+  },
+
+  async listClassAssets() {
+    const raw = getRawBridge();
+    if (!raw?.listClassAssetsJson) return [];
+    try {
+      const parsed = JSON.parse(raw.listClassAssetsJson()) as unknown;
+      if (!Array.isArray(parsed)) return [];
+      return parsed
+        .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+        .map((item) => ({
+          sessionId: typeof item.sessionId === 'string' ? item.sessionId : '',
+          recordings: Array.isArray(item.recordings)
+            ? item.recordings.filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object')).map((entry) => ({
+                fileName: typeof entry.fileName === 'string' ? entry.fileName : '',
+                url: typeof entry.url === 'string' ? entry.url : '',
+                bytes: typeof entry.bytes === 'number' ? entry.bytes : 0,
+                modifiedAt: typeof entry.modifiedAt === 'number' ? entry.modifiedAt : 0,
+                ...(typeof entry.durationMs === 'number' && Number.isFinite(entry.durationMs) && entry.durationMs > 0
+                  ? { durationMs: Math.round(entry.durationMs) }
+                  : {})
+              })).filter((entry) => entry.fileName && entry.url)
+            : [],
+          photos: Array.isArray(item.photos)
+            ? item.photos.filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object')).map((entry) => ({
+                fileName: typeof entry.fileName === 'string' ? entry.fileName : '',
+                url: typeof entry.url === 'string' ? entry.url : '',
+                bytes: typeof entry.bytes === 'number' ? entry.bytes : 0,
+                modifiedAt: typeof entry.modifiedAt === 'number' ? entry.modifiedAt : 0
+              })).filter((entry) => entry.fileName && entry.url)
+            : []
+        }))
+        .filter((item) => item.sessionId && (item.recordings.length > 0 || item.photos.length > 0));
+    } catch {
+      return [];
+    }
   },
 
   async captureBoardPhoto(sessionId: string) {

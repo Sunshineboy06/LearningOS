@@ -1,27 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  DEFAULT_FREE_ASR_MODEL,
   LessonAsrPipeline,
   parseLessonOverviewResponse,
-  readStoredFreeAsrConfig,
   renderLessonOverviewMarkdown,
-  transcriptionEndpoint,
-  writeStoredFreeAsrConfig,
   type AiPromptMessage,
   type LessonAsrChunk,
   type LessonCompanionConfig,
-  type LessonFreeAsrConfig,
   type LessonOverviewInput,
   type LessonOverviewSavePayload,
   type PendingLessonRecording
 } from './lessonAsrPipeline';
 import type { LessonOverview } from './MobileClassOverviewCard.svelte';
-
-const FREE_CONFIG: LessonFreeAsrConfig = {
-  baseUrl: 'https://api.siliconflow.cn/v1',
-  apiKey: 'sk-free-test',
-  model: DEFAULT_FREE_ASR_MODEL
-};
 
 const COMPANION_CONFIG: LessonCompanionConfig = {
   baseUrl: 'http://192.168.1.8:5202',
@@ -154,101 +143,37 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('LessonAsrPipeline 三级转写调度', () => {
-  it('统一整理免费接口地址并读写本机配置', () => {
-    expect(transcriptionEndpoint('https://api.siliconflow.cn/v1/')).toBe(
-      'https://api.siliconflow.cn/v1/audio/transcriptions'
-    );
-    expect(transcriptionEndpoint('https://api.siliconflow.cn')).toBe(
-      'https://api.siliconflow.cn/v1/audio/transcriptions'
-    );
-    expect(transcriptionEndpoint('https://proxy.example.test/v1/audio/transcriptions')).toBe(
-      'https://proxy.example.test/v1/audio/transcriptions'
-    );
-
-    writeStoredFreeAsrConfig(FREE_CONFIG);
-    expect(readStoredFreeAsrConfig()).toEqual(FREE_CONFIG);
-    writeStoredFreeAsrConfig(null);
-    expect(readStoredFreeAsrConfig()).toBeNull();
-  });
-
-  it('优先级①：用户已配置免费标准接口时直接转写，不触达电脑伴侣', async () => {
+describe('LessonAsrPipeline 两级转写调度', () => {
+  it('电脑伴侣在线时通过 companion ASR 代转并带上设备凭据', async () => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
       jsonResponse({ text: '今天讲极限的定义。' })
     );
     const pipeline = new LessonAsrPipeline({
       fetch: fetchMock as unknown as typeof fetch,
       now: () => NOW,
-      getFreeApiConfig: () => FREE_CONFIG,
       getCompanionConfig: () => COMPANION_CONFIG,
-      isCompanionOnline: () => true
+      isCompanionOnline: () => true,
+      getCompanionCapabilities: () => ({ ok: true, asr: true, aiChat: false })
     });
 
     const result = await pipeline.transcribeChunk(audioChunk());
-
-    expect(result.tier).toBe('free-api');
-    expect(result.segment?.text).toBe('今天讲极限的定义。');
-    expect(result.segment?.timeMs).toBe(5000);
-    expect(result.segment?.tier).toBe('free-api');
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(String(url)).toBe('https://api.siliconflow.cn/v1/audio/transcriptions');
-    expect((init?.headers as Record<string, string>).Authorization).toBe('Bearer sk-free-test');
-    const form = init?.body as FormData;
-    expect(form.get('model')).toBe(DEFAULT_FREE_ASR_MODEL);
-    expect(form.get('language')).toBe('zh');
-    expect(form.get('file')).toBeTruthy();
-  });
-
-  it('免费接口可从本机存储读取配置，无需额外注入', async () => {
-    writeStoredFreeAsrConfig(FREE_CONFIG);
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
-      jsonResponse({ text: '标准接口文本' })
-    );
-    const pipeline = new LessonAsrPipeline({
-      fetch: fetchMock as unknown as typeof fetch,
-      now: () => NOW
-    });
-
-    const result = await pipeline.transcribeChunk(audioChunk());
-
-    expect(result.tier).toBe('free-api');
-    expect(result.segment?.text).toBe('标准接口文本');
-    expect(String(fetchMock.mock.calls[0][0])).toBe(
-      'https://api.siliconflow.cn/v1/audio/transcriptions'
-    );
-  });
-
-  it('优先级②：免费接口失败时降级到电脑伴侣 SenseVoice 代算', async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
-      if (String(input).includes('/audio/transcriptions')) {
-        return jsonResponse({ error: { message: 'quota exhausted' } }, 429);
-      }
-      return jsonResponse({ text: '电脑伴侣本地转写结果' });
-    });
-    const pipeline = new LessonAsrPipeline({
-      fetch: fetchMock as unknown as typeof fetch,
-      now: () => NOW,
-      getFreeApiConfig: () => FREE_CONFIG,
-      getCompanionConfig: () => COMPANION_CONFIG,
-      isCompanionOnline: () => true
-    });
-
-    const result = await pipeline.transcribeChunk(audioChunk() as LessonAsrChunk);
 
     expect(result.tier).toBe('companion');
-    expect(result.segment?.text).toBe('电脑伴侣本地转写结果');
+    expect(result.segment?.text).toBe('今天讲极限的定义。');
+    expect(result.segment?.timeMs).toBe(5000);
     expect(result.segment?.tier).toBe('companion');
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    const [url, init] = fetchMock.mock.calls[1];
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
     expect(String(url)).toBe('http://192.168.1.8:5202/api/v1/companion/asr/transcribe');
     const headers = init?.headers as Record<string, string>;
     expect(headers.Authorization).toBe('Bearer lo_dev_test_token');
     expect(headers['X-LO-Device-Id']).toBe('android-dev-1');
-    expect((init?.body as FormData).get('timeMs')).toBe('5000');
+    const form = init?.body as FormData;
+    expect(form.get('timeMs')).toBe('5000');
+    expect(form.get('file')).toBeTruthy();
   });
 
-  it('优先级③：无免费接口且电脑伴侣离线时切纯录音 16kHz Opus 落盘，绝不偷跑重模型', async () => {
+  it('电脑伴侣离线时切纯录音 16kHz Opus 落盘，绝不偷跑重模型', async () => {
     const store = createPendingStore();
     const fetchMock = vi.fn(async () => {
       throw new Error('离线时不应发起任何网络请求');
@@ -258,7 +183,6 @@ describe('LessonAsrPipeline 三级转写调度', () => {
       fetch: fetchMock as unknown as typeof fetch,
       now: () => NOW,
       isOnline: () => true,
-      getFreeApiConfig: () => null,
       getCompanionConfig: () => null,
       savePendingRecording: store.save,
       listPendingRecordings: store.list,
@@ -296,16 +220,14 @@ describe('LessonAsrPipeline 三级转写调度', () => {
     );
   });
 
-  it('两路远程通道都失败时自动降级纯录音并保留失败原因', async () => {
+  it('电脑伴侣代算失败时自动降级纯录音并保留失败原因', async () => {
     const store = createPendingStore();
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      if (String(input).includes('/audio/transcriptions')) return jsonResponse({}, 500);
-      return jsonResponse({ error: '伴侣未安装 SenseVoiceSmall' }, 503);
-    });
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
+      jsonResponse({ error: '伴侣未安装 SenseVoiceSmall' }, 503)
+    );
     const pipeline = new LessonAsrPipeline({
       fetch: fetchMock as unknown as typeof fetch,
       now: () => NOW,
-      getFreeApiConfig: () => FREE_CONFIG,
       getCompanionConfig: () => COMPANION_CONFIG,
       isCompanionOnline: () => true,
       savePendingRecording: store.save,
@@ -315,13 +237,12 @@ describe('LessonAsrPipeline 三级转写调度', () => {
 
     const result = await pipeline.transcribeChunk(audioChunk());
 
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(result.tier).toBe('recorder-only');
     expect(result.degraded).toBe(true);
-    expect(result.reason).toContain('免费转写接口失败');
     expect(result.reason).toContain('电脑伴侣代算失败');
     expect(store.records.size).toBe(1);
-    expect(store.records.get('chunk-1')?.lastError).toContain('免费转写接口失败');
+    expect(store.records.get('chunk-1')?.lastError).toContain('电脑伴侣代算失败');
   });
 
   it('手动选择超省电纯录音时直接落盘，不发起任何远程请求', async () => {
@@ -331,7 +252,6 @@ describe('LessonAsrPipeline 三级转写调度', () => {
       preferredChannel: 'recorder-only',
       fetch: fetchMock as unknown as typeof fetch,
       now: () => NOW,
-      getFreeApiConfig: () => FREE_CONFIG,
       getCompanionConfig: () => COMPANION_CONFIG,
       isCompanionOnline: () => true,
       savePendingRecording: store.save,
@@ -360,7 +280,6 @@ describe('LessonAsrPipeline 三级转写调度', () => {
       fetch: fetchMock as unknown as typeof fetch,
       now: () => NOW,
       isOnline: () => online,
-      getFreeApiConfig: () => null,
       getCompanionConfig: () => COMPANION_CONFIG,
       isCompanionOnline: () => online,
       savePendingRecording: store.save,
@@ -407,32 +326,154 @@ describe('LessonAsrPipeline 三级转写调度', () => {
     expect(next.tier).toBe('companion');
     expect(next.segment?.text).toBe('联网后补转成功的课堂内容');
   });
+});
 
-  it('免费接口在断网状态下被跳过，恢复网络后优先回到免费接口', async () => {
-    let online = false;
-    const store = createPendingStore();
-    const fetchMock = vi.fn(async () => jsonResponse({ text: '恢复网络后的免费转写' }));
+describe('LessonAsrPipeline 本地引擎与默认通道自动检测', () => {
+  it('电脑远端与本地引擎都在时默认走电脑远端', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse({ text: '电脑远端优先结果' }));
+    const transcribeLocal = vi.fn(async () => '不应走本地引擎');
     const pipeline = new LessonAsrPipeline({
       fetch: fetchMock as unknown as typeof fetch,
       now: () => NOW,
-      isOnline: () => online,
-      getFreeApiConfig: () => FREE_CONFIG,
       getCompanionConfig: () => COMPANION_CONFIG,
       isCompanionOnline: () => true,
+      getCompanionCapabilities: () => ({ ok: true, asr: true, aiChat: false }),
+      localAsrAvailable: () => true,
+      transcribeLocal
+    });
+
+    const state = await pipeline.refreshState();
+    expect(state).toMatchObject({
+      preferredChannel: 'companion',
+      tier: 'companion',
+      localEngineAvailable: true
+    });
+
+    const result = await pipeline.transcribeChunk(audioChunk());
+    expect(result.tier).toBe('companion');
+    expect(result.segment?.text).toBe('电脑远端优先结果');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(transcribeLocal).not.toHaveBeenCalled();
+  });
+
+  it('没有电脑远端时自动切本地引擎，离线也能出字', async () => {
+    const fetchMock = vi.fn(async () => {
+      throw new Error('本地引擎模式不应请求网络');
+    });
+    const transcribeLocal = vi.fn(async () => '本地引擎实时转写');
+    const pipeline = new LessonAsrPipeline({
+      fetch: fetchMock as unknown as typeof fetch,
+      now: () => NOW,
+      isOnline: () => false,
+      getCompanionConfig: () => null,
+      localAsrAvailable: () => true,
+      transcribeLocal
+    });
+
+    const state = await pipeline.refreshState();
+    expect(state).toMatchObject({
+      preferredChannel: 'local',
+      tier: 'local',
+      localEngineAvailable: true
+    });
+
+    const result = await pipeline.transcribeChunk(
+      audioChunk({ id: 'local-1', timeMs: 4000, fileName: '0001.ogg' })
+    );
+    expect(result.tier).toBe('local');
+    expect(result.degraded).toBeUndefined();
+    expect(result.segment).toMatchObject({ text: '本地引擎实时转写', tier: 'local' });
+    expect(transcribeLocal).toHaveBeenCalledTimes(1);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('电脑远端和本地引擎都没有时默认仅存录音并标记降级', async () => {
+    const store = createPendingStore();
+    const pipeline = new LessonAsrPipeline({
+      fetch: vi.fn() as unknown as typeof fetch,
+      now: () => NOW,
+      isOnline: () => true,
+      getCompanionConfig: () => null,
+      localAsrAvailable: () => false,
       savePendingRecording: store.save,
       listPendingRecordings: store.list,
       removePendingRecording: store.remove
     });
 
-    const offline = await pipeline.transcribeChunk(audioChunk({ id: 'offline-free' }));
-    expect(offline.tier).toBe('recorder-only');
-    expect(fetchMock).not.toHaveBeenCalled();
+    const state = await pipeline.refreshState();
+    expect(state).toMatchObject({
+      preferredChannel: 'recorder-only',
+      tier: 'recorder-only',
+      localEngineAvailable: false
+    });
 
-    online = true;
+    const result = await pipeline.transcribeChunk(audioChunk({ id: 'none-1' }));
+    expect(result.tier).toBe('recorder-only');
+    expect(result.degraded).toBe(true);
+    expect(result.reason).toContain('本地引擎');
+    expect(store.records.size).toBe(1);
+  });
+
+  it('手动选本地引擎时优先本地，本地失败可回退电脑远端', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse({ text: '回退电脑远端成功' }));
+    const transcribeLocal = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('模型文件损坏'))
+      .mockResolvedValueOnce('本地引擎优先成功');
+    const pipeline = new LessonAsrPipeline({
+      preferredChannel: 'local',
+      fetch: fetchMock as unknown as typeof fetch,
+      now: () => NOW,
+      getCompanionConfig: () => COMPANION_CONFIG,
+      isCompanionOnline: () => true,
+      localAsrAvailable: () => true,
+      transcribeLocal
+    });
+
+    const first = await pipeline.transcribeChunk(audioChunk({ id: 'manual-local-1' }));
+    expect(first.tier).toBe('companion');
+    expect(first.segment?.text).toBe('回退电脑远端成功');
+
+    const second = await pipeline.transcribeChunk(audioChunk({ id: 'manual-local-2' }));
+    expect(second.tier).toBe('local');
+    expect(second.segment?.text).toBe('本地引擎优先成功');
+    expect(transcribeLocal).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('离线排队的录音在本地引擎可用时可以直接补转', async () => {
+    const store = createPendingStore();
+    const fetchMock = vi.fn(async () => jsonResponse({ text: '不应联网' }));
+    const transcribeLocal = vi.fn(async () => '离线补转成功的文字');
+    const pipeline = new LessonAsrPipeline({
+      preferredChannel: 'recorder-only',
+      fetch: fetchMock as unknown as typeof fetch,
+      now: () => NOW,
+      isOnline: () => false,
+      getCompanionConfig: () => null,
+      localAsrAvailable: () => true,
+      transcribeLocal,
+      savePendingRecording: store.save,
+      listPendingRecordings: store.list,
+      removePendingRecording: store.remove
+    });
+
+    const queued = await pipeline.transcribeChunk(
+      audioChunk({ id: 'pending-local', timeMs: 1000, durationMs: 7000, fileName: '0001.ogg' })
+    );
+    expect(queued.tier).toBe('recorder-only');
+    expect(store.records.size).toBe(1);
+    expect(transcribeLocal).not.toHaveBeenCalled();
+
     const flushed = await pipeline.flushPendingRecordings();
-    expect(flushed.tier).toBe('free-api');
-    expect(flushed.transcribed[0]?.text).toBe('恢复网络后的免费转写');
-    expect(store.records.size).toBe(0);
+    expect(flushed.tier).toBe('local');
+    expect(flushed.transcribed).toHaveLength(1);
+    expect(flushed.transcribed[0]).toMatchObject({
+      text: '离线补转成功的文字',
+      tier: 'local'
+    });
+    expect(flushed.remaining).toBe(0);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 
@@ -443,7 +484,6 @@ describe('LessonAsrPipeline 取消中止', () => {
     const pipeline = new LessonAsrPipeline({
       fetch: fetchMock as unknown as typeof fetch,
       now: () => NOW,
-      getFreeApiConfig: () => FREE_CONFIG,
       getCompanionConfig: () => COMPANION_CONFIG,
       isCompanionOnline: () => true,
       savePendingRecording: store.save,
@@ -466,7 +506,6 @@ describe('LessonAsrPipeline 取消中止', () => {
     const pipeline = new LessonAsrPipeline({
       fetch: fetchMock as unknown as typeof fetch,
       now: () => NOW,
-      getFreeApiConfig: () => FREE_CONFIG,
       getCompanionConfig: () => COMPANION_CONFIG,
       isCompanionOnline: () => true,
       savePendingRecording: store.save,
@@ -490,7 +529,6 @@ describe('LessonAsrPipeline 取消中止', () => {
     const pipeline = new LessonAsrPipeline({
       fetch: fetchMock as unknown as typeof fetch,
       now: () => NOW,
-      getFreeApiConfig: () => null,
       getCompanionConfig: () => COMPANION_CONFIG,
       isCompanionOnline: () => true,
       savePendingRecording: store.save,
@@ -527,7 +565,6 @@ describe('LessonAsrPipeline 取消中止', () => {
     const pipeline = new LessonAsrPipeline({
       fetch: fetchMock as unknown as typeof fetch,
       now: () => NOW,
-      getFreeApiConfig: () => null,
       getCompanionConfig: () => COMPANION_CONFIG,
       isCompanionOnline: () => true,
       savePendingRecording: store.save,
@@ -547,8 +584,8 @@ describe('LessonAsrPipeline 取消中止', () => {
   });
 });
 
-describe('LessonAsrPipeline 电脑伴侣能力握手与免费 SenseVoice 自动代转', () => {
-  it('伴侣在线且 capabilities.asr=true 时自动默认启用电脑端代转，即使本机也配了免费接口', async () => {
+describe('LessonAsrPipeline 电脑伴侣能力握手与 SenseVoice 自动代转', () => {
+  it('伴侣在线且 capabilities.asr=true 时自动启用电脑端代转', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       if (String(input).includes('/api/v1/companion/capabilities')) {
         return jsonResponse({ ok: true, asr: true, aiChat: true, gatewayOnline: true });
@@ -566,7 +603,6 @@ describe('LessonAsrPipeline 电脑伴侣能力握手与免费 SenseVoice 自动�
     const pipeline = new LessonAsrPipeline({
       fetch: fetchMock as unknown as typeof fetch,
       now: () => NOW,
-      getFreeApiConfig: () => FREE_CONFIG,
       getCompanionConfig: () => COMPANION_CONFIG,
       isCompanionOnline: () => true,
       getCompanionCapabilities
@@ -592,13 +628,12 @@ describe('LessonAsrPipeline 电脑伴侣能力握手与免费 SenseVoice 自动�
     expect(pipeline.getState()).toMatchObject({ tier: 'companion', companionAsr: true });
   });
 
-  it('伴侣 capabilities.asr=false 时不调用伴侣转写，无免费接口时直接纯录音排队', async () => {
+  it('伴侣 capabilities.asr=false 时不调用伴侣转写，直接纯录音排队', async () => {
     const store = createPendingStore();
     const fetchMock = vi.fn(async () => jsonResponse({ text: '不应调用' }));
     const pipeline = new LessonAsrPipeline({
       fetch: fetchMock as unknown as typeof fetch,
       now: () => NOW,
-      getFreeApiConfig: () => null,
       getCompanionConfig: () => COMPANION_CONFIG,
       isCompanionOnline: () => true,
       getCompanionCapabilities: () => ({
@@ -631,7 +666,6 @@ describe('LessonAsrPipeline 电脑伴侣能力握手与免费 SenseVoice 自动�
     const pipeline = new LessonAsrPipeline({
       fetch: vi.fn() as unknown as typeof fetch,
       now: () => now,
-      getFreeApiConfig: () => null,
       getCompanionConfig: () => COMPANION_CONFIG,
       isCompanionOnline: () => true,
       getCompanionCapabilities

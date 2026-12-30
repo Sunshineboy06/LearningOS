@@ -149,7 +149,7 @@ describe('MobileLessonWorkspace 双端分工', () => {
     expect(target.querySelector('.mlw-recorder-dock')).toBeNull();
 
     const recorder = target.querySelector('[data-region="lesson-recorder"]');
-    expect(recorder?.querySelector('[data-action="cycle-channel"]')?.textContent).toContain('本地引擎');
+    expect(recorder?.querySelector('[data-action="cycle-channel"]')?.textContent).toContain('电脑远端');
     expect(recorder?.querySelector('[data-action="toggle-pause"]')?.textContent).toContain('暂停录音');
     expect(recorder?.querySelector('[data-action="capture-photo"]')?.getAttribute('aria-label')).toBe('拍照');
     expect(recorder?.querySelector('[data-action="capture-photo"]')?.textContent?.trim()).toBe('');
@@ -338,15 +338,16 @@ describe('转写通道、滚动锁定与本地概览整理', () => {
     const onChannelChange = vi.fn();
     const { target } = mountWorkspace({ formFactor: 'phone', onChannelChange });
     const cycle = button(target, '[data-action="cycle-channel"]');
+    expect(cycle.textContent).toContain('电脑远端');
+    click(cycle);
     expect(cycle.textContent).toContain('本地引擎');
+    expect(onChannelChange).toHaveBeenLastCalledWith('local');
+    click(cycle);
+    expect(cycle.textContent).toContain('仅存录音');
+    expect(onChannelChange).toHaveBeenLastCalledWith('recorder-only');
     click(cycle);
     expect(cycle.textContent).toContain('电脑远端');
     expect(onChannelChange).toHaveBeenLastCalledWith('companion');
-    click(cycle);
-    expect(cycle.textContent).toContain('仅存录音');
-    click(cycle);
-    expect(cycle.textContent).toContain('本地引擎');
-    expect(onChannelChange).toHaveBeenLastCalledWith('free-api');
     expect(haptics.filter((item) => item === 'selection').length).toBe(3);
   });
 
@@ -370,8 +371,16 @@ describe('转写通道、滚动锁定与本地概览整理', () => {
     expect(haptics).toContain('tap');
   });
 
-  it('暂停与继续录音切换状态文案', () => {
-    const { target } = mountWorkspace({ formFactor: 'phone' });
+  it('空转写时可显示转写降级提示', () => {
+    const { target } = mountWorkspace({
+      formFactor: 'phone',
+      segments: [],
+      transcriptHint: '正在纯录音保存：仅存录音模式'
+    });
+    expect(target.querySelector('.mlt-empty')?.textContent).toContain('正在纯录音保存');
+  });
+
+  it('暂停与继续录音切换状态文案', () => {    const { target } = mountWorkspace({ formFactor: 'phone' });
     const pause = button(target, '[data-action="toggle-pause"]');
     click(pause);
     expect(target.querySelector('.mlw')?.getAttribute('data-status')).toBe('paused');

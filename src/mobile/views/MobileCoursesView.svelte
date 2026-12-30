@@ -6,7 +6,7 @@
    * - 平板竖屏（600–839）：2 列课程卡片 → 推入详情，解锁「展示资料」区。
    * - 平板横屏（>=840）：左 360px 固定课程列表 + 右弹性课次/资料详情，切课零跳页。
    */
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import * as libApi from '../../lib';
   import {
     listArticles,
@@ -19,7 +19,7 @@
     type SpaceCategory,
     type StudySpace
   } from '../../lib';
-  import { androidBridge, type MobileFormFactor } from '../bridge';
+  import { androidBridge, type MobileFormFactor, type ClassAssetSession, type ClassRecordingSegment, type ClassRecordingStatus } from '../bridge';
   import { mobileToast } from '../theme/toast.svelte';
   import Icon from '../../components/Icon.svelte';
   import MobileLessonWorkspace, {
@@ -30,8 +30,30 @@
     LessonEndPayload,
     LessonOverview
   } from '../components/lesson/MobileClassOverviewCard.svelte';
+  import type {
+    LessonAnchor,
+    LessonBoardPhoto,
+    LessonTranscriptSegment
+  } from '../components/lesson/MobileLiveTranscript.svelte';
   import type { ReaderLookupInfo } from '../components/reader/MobileReaderShell.svelte';
-  import { LessonAsrPipeline } from '../components/lesson/lessonAsrPipeline';
+  import {
+    LessonAsrPipeline,
+    countPendingLessonRecordings,
+    renderLessonOverviewMarkdown
+  } from '../components/lesson/lessonAsrPipeline';
+  import { lessonSessionStore } from '../components/lesson/lessonSessionStore.svelte';
+  import {
+    buildLessonSessionViews,
+    hasTranscriptContent,
+    mergeTranscriptSegments,
+    parseLessonSessionId
+  } from '../components/lesson/lessonSessionView';
+  import {
+    contentDurationMs,
+    guessAudioMime,
+    takeNewRecordingSegments
+  } from '../components/lesson/lessonRecording';
+  import MobileLessonSessionCard from '../components/lesson/MobileLessonSessionCard.svelte';
 
   interface Props {
     formFactor: MobileFormFactor;
@@ -48,6 +70,7 @@
     title: string;
     subtitle: string;
     lessonId?: string;
+    startedAt: number;
   }
 
   let { formFactor, active = true, openSpaceId, onNavigate, onOpenIce, onImmersiveChange }: Props = $props();
@@ -86,6 +109,23 @@
   let asrPipeline: LessonAsrPipeline | null = null;
   let lastEndPayload: LessonEndPayload | null = null;
   let overviewAbort: AbortController | null = null;
+  let workspaceSegments = $state<LessonTranscriptSegment[]>([]);
+  let workspacePhotos = $state<LessonBoardPhoto[]>([]);
+  let workspaceAnchors = $state<LessonAnchor[]>([]);
+  let workspaceChannel = $state<LessonTranscriptChannel>('companion');
+  let channelTouched = false;
+  let transcriptHint = $state('');
+  let classAssets = $state<ClassAssetSession[]>([]);
+  let expandedSessionId = $state<string | null>(null);
+  let pendingCount = $state(0);
+  let backfillBusy = $state(false);
+  let lastAutoBackfillAt = 0;
+  let endingSessionId: string | null = null;
+  let segmentPollTimer: ReturnType<typeof setInterval> | null = null;
+  let seenSegmentIds = new Set<string>();
+  let segmentQueue: ClassRecordingSegment[] = [];
+  let drainingSegments = false;
+  let lastTranscriptNoticeKey = '';
 
   let savedWords = $state<string[]>([]);
   const lookupCache = new Map<string, ReaderLookupInfo>();
@@ -105,6 +145,16 @@
   );
   const activeMaterials = $derived(materials.filter((item) => !item.deletedAt));
   const workspaceMaterials = $derived(activeMaterials.map(toLessonMaterial));
+  const sessionViews = $derived.by(() =>
+    buildLessonSessionViews({
+      spaceId: selectedId,
+      spaceName: selectedSpace?.name ?? '',
+      spaces: spaces.map((space) => ({ id: space.id, name: space.name })),
+      lessons: activeLessons.map((lesson) => ({ id: lesson.id, title: lesson.title })),
+      records: lessonSessionStore.list(),
+      assets: classAssets
+    })
+  );
 
   onMount(() => {
     void loadSpaces();
@@ -112,7 +162,31 @@
 
   onDestroy(() => {
     if (activeSession) onImmersiveChange?.(false);
+    stopRecordingPoll();
     resetAsrPipeline();
+  });
+
+  // 课堂进行中实时把转写、照片和标记写入本机记录，离开工作台或重开课次后仍可回看。
+  $effect(() => {
+    const session = activeSession;
+    if (!session) return;
+    const segments = workspaceSegments;
+    const photos = workspacePhotos;
+    const anchors = workspaceAnchors;
+    const durationMs = contentDurationMs({ segments, photos, anchors });
+    untrack(() => {
+      lessonSessionStore.upsert({
+        sessionId: session.sessionId,
+        spaceId: session.spaceId,
+        ...(session.lessonId ? { lessonId: session.lessonId } : {}),
+        title: session.title,
+        startedAt: session.startedAt,
+        durationMs,
+        segments: segments.map((item) => ({ ...item })),
+        photos: photos.map((item) => ({ ...item })),
+        anchors: anchors.map((item) => ({ ...item }))
+      });
+    });
   });
 
   // 缓存视图切走后退出沉浸并收尾课堂录音，避免隐藏页面继续抢返回键或录音。
@@ -170,6 +244,33 @@
     localArticleIds =
       localRes.status === 'fulfilled' && localRes.value ? localRes.value : new Set<string>();
     detailLoading = false;
+    void refreshSessionAssets();
+    void refreshPendingCount();
+  }
+
+  async function refreshSessionAssets() {
+    try {
+      classAssets = await androidBridge.listClassAssets();
+    } catch {
+      classAssets = [];
+    }
+  }
+
+  async function refreshPendingCount() {
+    try {
+      pendingCount = await countPendingLessonRecordings();
+    } catch {
+      pendingCount = 0;
+    }
+    if (
+      pendingCount > 0 &&
+      !activeSession &&
+      !backfillBusy &&
+      Date.now() - lastAutoBackfillAt > 60_000
+    ) {
+      lastAutoBackfillAt = Date.now();
+      void backfillPendingRecordings({ spaceId: selectedId ?? undefined, silent: true });
+    }
   }
 
   function toLessonMaterial(item: ArticleSummary): LessonMaterial {
@@ -241,7 +342,15 @@
     return asrPipeline;
   }
 
+  function stopRecordingPoll() {
+    if (segmentPollTimer) {
+      clearInterval(segmentPollTimer);
+      segmentPollTimer = null;
+    }
+  }
+
   function resetAsrPipeline() {
+    stopRecordingPoll();
     if (overviewAbort) {
       overviewAbort.abort();
       overviewAbort = null;
@@ -249,27 +358,228 @@
     asrPipeline?.cancel();
     asrPipeline = null;
     lastEndPayload = null;
+    endingSessionId = null;
+    segmentQueue = [];
+    drainingSegments = false;
+    seenSegmentIds = new Set();
   }
 
-  async function backfillPendingRecordings() {
-    const pipeline = asrPipeline;
-    if (!pipeline) return;
+  function startRecordingPoll() {
+    stopRecordingPoll();
+    segmentPollTimer = setInterval(() => {
+      void pollRecordingSegments();
+    }, 1500);
+    void pollRecordingSegments();
+  }
+
+  async function pollRecordingSegments() {
+    const session = activeSession;
+    if (!session || endingSessionId === session.sessionId) return;
     try {
+      const state = await androidBridge.getClassRecordingState();
+      if (activeSession?.sessionId !== session.sessionId || endingSessionId === session.sessionId) return;
+      if (!state?.key || state.key !== session.sessionId) return;
+      enqueueNativeSegments(state);
+    } catch {
+      // 轮询失败不打断录音，下一轮继续
+    }
+  }
+
+  function enqueueNativeSegments(state: ClassRecordingStatus | null | undefined) {
+    const fresh = takeNewRecordingSegments(state, seenSegmentIds);
+    if (fresh.length === 0) return;
+    segmentQueue.push(...fresh);
+    void drainSegmentQueue();
+  }
+
+  function notifyTranscriptOnce(
+    key: string,
+    kind: 'info' | 'warning' | 'error',
+    message: string,
+    detail?: string
+  ) {
+    if (lastTranscriptNoticeKey === key) return;
+    lastTranscriptNoticeKey = key;
+    if (kind === 'error') mobileToast.error(message, detail);
+    else if (kind === 'warning') mobileToast.warning(message, detail);
+    else mobileToast.info(message, detail);
+  }
+
+  async function drainSegmentQueue() {
+    if (drainingSegments) return;
+    drainingSegments = true;
+    try {
+      while (segmentQueue.length > 0) {
+        const segment = segmentQueue.shift()!;
+        const session = activeSession;
+        if (!session) break;
+        const channel = workspaceChannel;
+        const pipeline = ensureAsrPipeline(session);
+        try {
+          const response = await fetch(segment.url, { cache: 'no-store' });
+          if (!response.ok) throw new Error(`读取录音分段失败（HTTP ${response.status}）`);
+          const blob = await response.blob();
+          if (activeSession?.sessionId !== session.sessionId) break;
+          const result = await pipeline.transcribeChunk(
+            {
+              id: segment.id,
+              timeMs: segment.startMs,
+              durationMs: segment.durationMs,
+              blob,
+              mime: guessAudioMime(segment.fileName),
+              fileName: segment.fileName,
+              sessionKey: session.sessionId
+            },
+            { channel }
+          );
+          if (activeSession?.sessionId !== session.sessionId) break;
+          if (result.segment && result.segment.text.trim()) {
+            workspaceSegments = mergeTranscriptSegments(workspaceSegments, {
+              id: result.segment.id,
+              timeMs: result.segment.timeMs,
+              text: result.segment.text,
+              ...(typeof result.segment.durationMs === 'number'
+                ? { durationMs: result.segment.durationMs }
+                : {}),
+              tier: result.segment.tier
+            });
+            transcriptHint = '';
+            lastTranscriptNoticeKey = '';
+          } else if (result.tier === 'recorder-only') {
+            const reason =
+              channel === 'recorder-only'
+                ? '仅存录音模式：连回电脑后可补转文字'
+                : result.reason || '暂无可用的转写通道';
+            transcriptHint = `正在纯录音保存：${reason}`;
+            notifyTranscriptOnce(
+              `queued:${reason}`,
+              'warning',
+              '实时转写暂不可用，已自动存录音',
+              `${reason}；下课后可在「课堂记录」里补转`
+            );
+          }
+        } catch (error) {
+          if (activeSession?.sessionId !== session.sessionId) break;
+          const message = error instanceof Error ? error.message : '读取录音失败';
+          transcriptHint = `实时转写暂不可用：${message}`;
+          notifyTranscriptOnce(
+            `error:${message}`,
+            'warning',
+            '实时转写中断，录音仍在继续',
+            `${message}；录音已保存在本机`
+          );
+        }
+      }
+    } finally {
+      drainingSegments = false;
+    }
+  }
+
+  async function waitForTranscriptDrain(timeoutMs = 20_000) {
+    const deadline = Date.now() + timeoutMs;
+    while ((drainingSegments || segmentQueue.length > 0) && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 80));
+    }
+  }
+
+  function sessionAudioPaths(
+    state: ClassRecordingStatus | null | undefined,
+    sessionId: string
+  ): string[] | undefined {
+    if (!state || state.key !== sessionId) return undefined;
+    const urls = (state.segments ?? []).map((item) => item.url).filter(Boolean);
+    return urls.length > 0 ? urls : undefined;
+  }
+
+  function upsertBaseSession(
+    session: ActiveClassSession,
+    segments: LessonTranscriptSegment[],
+    photos: LessonBoardPhoto[],
+    anchors: LessonAnchor[],
+    durationMs: number,
+    state?: ClassRecordingStatus | null
+  ) {
+    const audioPaths = sessionAudioPaths(state, session.sessionId);
+    lessonSessionStore.upsert({
+      sessionId: session.sessionId,
+      spaceId: session.spaceId,
+      ...(session.lessonId ? { lessonId: session.lessonId } : {}),
+      title: session.title,
+      startedAt: session.startedAt,
+      endedAt: lessonSessionStore.get(session.sessionId)?.endedAt ?? Date.now(),
+      durationMs,
+      segments: segments.map((item) => ({ ...item })),
+      photos: photos.map((item) => ({ ...item })),
+      anchors: anchors.map((item) => ({ ...item })),
+      ...(audioPaths ? { audioPaths } : {})
+    });
+  }
+
+  async function backfillPendingRecordings(opts: { spaceId?: string; silent?: boolean } = {}) {
+    if (backfillBusy) return;
+    backfillBusy = true;
+    const spaceId = opts.spaceId ?? selectedId ?? undefined;
+    const space = spaces.find((item) => item.id === spaceId);
+    try {
+      const pipeline =
+        activeSession && asrPipeline ? asrPipeline : new LessonAsrPipeline({ spaceId });
       const flushed = await pipeline.flushPendingRecordings();
-      if (flushed.transcribed.length > 0) {
-        mobileToast.info(
-          `已补转 ${flushed.transcribed.length} 段离线课堂录音`,
-          '可打开对应课次查看补转文字'
+      const meaningful = flushed.transcribed.filter((segment) => hasTranscriptContent(segment.text));
+      if (meaningful.length > 0) {
+        for (const segment of meaningful) {
+          const sid =
+            segment.sessionId ||
+            `lesson-${spaceId ?? 'unknown'}-live-${Math.max(1, Math.round(segment.timeMs))}`;
+          const existing = lessonSessionStore.get(sid);
+          const parsed = parseLessonSessionId(
+            sid,
+            spaces.map((item) => ({ id: item.id, name: item.name }))
+          );
+          const owner = existing?.spaceId || parsed.spaceId || spaceId || '';
+          const lessonId = existing?.lessonId || parsed.lessonId;
+          const lessonTitle = lessonId
+            ? activeLessons.find((lesson) => lesson.id === lessonId)?.title
+            : undefined;
+          lessonSessionStore.upsert({
+            sessionId: sid,
+            spaceId: owner,
+            ...(lessonId ? { lessonId } : {}),
+            title: existing?.title || lessonTitle || `${space?.name ?? '课堂'} · 补转记录`,
+            startedAt: existing?.startedAt || parsed.startedAt || Date.now(),
+            durationMs: Math.max(
+              existing?.durationMs ?? 0,
+              segment.timeMs + (segment.durationMs ?? 0)
+            ),
+            segments: mergeTranscriptSegments(existing?.segments ?? [], segment),
+            photos: existing?.photos ?? [],
+            anchors: existing?.anchors ?? []
+          });
+        }
+        mobileToast.success(
+          `已补转 ${meaningful.length} 段离线录音`,
+          '已合并到对应课堂记录的转写文字'
         );
+        void refreshSessionAssets();
+      } else if (flushed.transcribed.length > 0) {
+        void refreshSessionAssets();
+      } else if (!opts.silent && flushed.remaining > 0) {
+        mobileToast.info('暂时无法补转', '请连接电脑伴侣或安装本地转写引擎后再试');
       }
     } catch {
-      // 断网或伴侣不在线时保留待补转队列，联网后再试
+      if (!opts.silent) mobileToast.error('补转失败，请稍后重试');
+    } finally {
+      backfillBusy = false;
+      await refreshPendingCount();
     }
   }
 
   function handleWorkspaceChannelChange(channel: LessonTranscriptChannel) {
+    workspaceChannel = channel;
+    channelTouched = true;
     const session = activeSession;
     if (!session) return;
+    transcriptHint = '';
+    lastTranscriptNoticeKey = '';
     const pipeline = ensureAsrPipeline(session);
     pipeline.setPreferredChannel(channel);
     void pipeline.refreshState().catch(() => {});
@@ -302,15 +612,67 @@
   async function handleWorkspaceEndClass(payload: LessonEndPayload): Promise<LessonOverview | null> {
     const session = activeSession;
     if (!session) return null;
-    lastEndPayload = payload;
+    endingSessionId = session.sessionId;
+    stopRecordingPoll();
+    let endState: ClassRecordingStatus | null = null;
+    try {
+      endState = await androidBridge.getClassRecordingState();
+      if (endState?.key === session.sessionId) enqueueNativeSegments(endState);
+    } catch {
+      endState = null;
+    }
+    await waitForTranscriptDrain(20_000);
+    const finalSegments =
+      workspaceSegments.length >= payload.segments.length ? [...workspaceSegments] : [...payload.segments];
+    const finalPhotos = workspacePhotos.length > 0 ? [...workspacePhotos] : [...payload.photos];
+    const finalAnchors = workspaceAnchors.length > 0 ? [...workspaceAnchors] : [...payload.anchors];
+    const mergedPayload: LessonEndPayload = {
+      title: payload.title,
+      segments: finalSegments,
+      photos: finalPhotos,
+      anchors: finalAnchors,
+      durationMs: Math.max(
+        payload.durationMs,
+        contentDurationMs({ segments: finalSegments, photos: finalPhotos, anchors: finalAnchors })
+      )
+    };
+    lastEndPayload = mergedPayload;
+    upsertBaseSession(session, finalSegments, finalPhotos, finalAnchors, mergedPayload.durationMs, endState);
+
     if (overviewAbort) overviewAbort.abort();
     const controller = new AbortController();
     overviewAbort = controller;
+    let overview: LessonOverview | null = null;
     try {
-      return await generateWorkspaceOverview(payload, session, controller.signal);
+      overview = await generateWorkspaceOverview(mergedPayload, session, controller.signal);
     } finally {
       if (overviewAbort === controller) overviewAbort = null;
     }
+    if (overview) {
+      const createdLessonId = asrPipeline?.getLessonId?.();
+      const lessonId = createdLessonId || session.lessonId;
+      if (lessonId && lessonId !== session.lessonId) {
+        activeSession = { ...session, lessonId };
+      }
+      lessonSessionStore.upsert({
+        sessionId: session.sessionId,
+        spaceId: session.spaceId,
+        ...(lessonId ? { lessonId } : {}),
+        title: session.title,
+        startedAt: session.startedAt,
+        endedAt: lessonSessionStore.get(session.sessionId)?.endedAt ?? Date.now(),
+        durationMs: mergedPayload.durationMs,
+        segments: finalSegments.map((item) => ({ ...item })),
+        photos: finalPhotos.map((item) => ({ ...item })),
+        anchors: finalAnchors.map((item) => ({ ...item })),
+        overview,
+        overviewMarkdown: renderLessonOverviewMarkdown(overview)
+      });
+      expandedSessionId = session.sessionId;
+      void loadDetail(session.spaceId);
+    }
+    void refreshPendingCount();
+    return overview;
   }
 
   async function handleWorkspaceRefreshOverview(): Promise<LessonOverview | null> {
@@ -320,28 +682,79 @@
     if (overviewAbort) overviewAbort.abort();
     const controller = new AbortController();
     overviewAbort = controller;
+    let overview: LessonOverview | null = null;
     try {
-      return await generateWorkspaceOverview(payload, session, controller.signal);
+      overview = await generateWorkspaceOverview(payload, session, controller.signal);
     } finally {
       if (overviewAbort === controller) overviewAbort = null;
     }
+    if (overview) {
+      const createdLessonId = asrPipeline?.getLessonId?.();
+      const lessonId = createdLessonId || session.lessonId;
+      if (lessonId && lessonId !== session.lessonId) {
+        activeSession = { ...session, lessonId };
+      }
+      lessonSessionStore.upsert({
+        sessionId: session.sessionId,
+        spaceId: session.spaceId,
+        ...(lessonId ? { lessonId } : {}),
+        title: session.title,
+        startedAt: session.startedAt,
+        endedAt: lessonSessionStore.get(session.sessionId)?.endedAt ?? Date.now(),
+        durationMs: payload.durationMs,
+        segments: payload.segments.map((item) => ({ ...item })),
+        photos: payload.photos.map((item) => ({ ...item })),
+        anchors: payload.anchors.map((item) => ({ ...item })),
+        overview,
+        overviewMarkdown: renderLessonOverviewMarkdown(overview)
+      });
+      void loadDetail(session.spaceId);
+    }
+    return overview;
   }
 
   function openWorkspace(space: StudySpace, lesson: Lesson | null) {
     resetAsrPipeline();
+    workspaceSegments = [];
+    workspacePhotos = [];
+    workspaceAnchors = [];
+    workspaceChannel = 'companion';
+    channelTouched = false;
+    transcriptHint = '';
+    lastTranscriptNoticeKey = '';
+    expandedSessionId = null;
     onImmersiveChange?.(true);
-    activeSession = {
+    const session: ActiveClassSession = {
       sessionId: createSessionId(space.id, lesson?.id),
       spaceId: space.id,
       title: lesson ? lesson.title : space.name,
       subtitle: lesson
         ? `${space.name} · 第 ${lesson.index} 讲`
         : `${space.name} · 实时课堂录音转写`,
-      lessonId: lesson?.id
+      ...(lesson?.id ? { lessonId: lesson.id } : {}),
+      startedAt: Date.now()
     };
-    const pipeline = ensureAsrPipeline(activeSession);
-    void pipeline.refreshState().catch(() => {});
-    void backfillPendingRecordings();
+    activeSession = session;
+    lessonSessionStore.upsert({
+      sessionId: session.sessionId,
+      spaceId: session.spaceId,
+      ...(session.lessonId ? { lessonId: session.lessonId } : {}),
+      title: session.title,
+      startedAt: session.startedAt,
+      segments: [],
+      photos: [],
+      anchors: []
+    });
+    const pipeline = ensureAsrPipeline(session);
+    void pipeline
+      .refreshState()
+      .then((state) => {
+        if (activeSession?.sessionId === session.sessionId && !channelTouched) {
+          workspaceChannel = state.preferredChannel;
+        }
+      })
+      .catch(() => {});
+    startRecordingPoll();
   }
 
   async function callLib(name: string, ...args: unknown[]): Promise<unknown> {
@@ -427,10 +840,78 @@
   }
 
   function closeWorkspace() {
+    const session = activeSession;
+    stopRecordingPoll();
+    if (session) {
+      upsertBaseSession(
+        session,
+        workspaceSegments,
+        workspacePhotos,
+        workspaceAnchors,
+        contentDurationMs({
+          segments: workspaceSegments,
+          photos: workspacePhotos,
+          anchors: workspaceAnchors
+        })
+      );
+      expandedSessionId = session.sessionId;
+      void refreshSessionAssets();
+      void androidBridge
+        .stopClassRecording()
+        .catch(() => null)
+        .then(() => androidBridge.getClassRecordingState().catch(() => null))
+        .then((state) => {
+          if (state?.key === session.sessionId && state.segments?.length) {
+            const record = lessonSessionStore.get(session.sessionId);
+            if (record) {
+              lessonSessionStore.upsert({
+                sessionId: session.sessionId,
+                spaceId: record.spaceId,
+                ...(record.lessonId ? { lessonId: record.lessonId } : {}),
+                title: record.title,
+                startedAt: record.startedAt,
+                endedAt: record.endedAt ?? Date.now(),
+                durationMs: Math.max(record.durationMs, state.elapsedSec * 1000),
+                segments: record.segments,
+                photos: record.photos,
+                anchors: record.anchors,
+                audioPaths: state.segments.map((item) => item.url)
+              });
+            }
+          }
+          void refreshSessionAssets();
+          void refreshPendingCount();
+        });
+    }
     resetAsrPipeline();
     activeSession = null;
+    workspaceSegments = [];
+    workspacePhotos = [];
+    workspaceAnchors = [];
+    workspaceChannel = 'companion';
+    transcriptHint = '';
     onImmersiveChange?.(false);
     detailOpen = false;
+  }
+
+  function toggleSession(id: string) {
+    androidBridge.haptic('selection');
+    expandedSessionId = expandedSessionId === id ? null : id;
+  }
+
+  function openSessionFromLesson(sessionId: string) {
+    androidBridge.haptic('selection');
+    expandedSessionId = sessionId;
+    requestAnimationFrame(() => {
+      const target = Array.from(document.querySelectorAll<HTMLElement>('[data-session-id]')).find(
+        (node) => node.dataset.sessionId === sessionId
+      );
+      target?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    });
+  }
+
+  function sessionsForLesson(lessonId: string) {
+    return sessionViews.filter((item) => item.lessonId === lessonId);
   }
 
   function startClass(space: StudySpace) {
@@ -480,6 +961,11 @@
         subtitle={activeSession.subtitle}
         materials={workspaceMaterials}
         sessionId={activeSession.sessionId}
+        bind:segments={workspaceSegments}
+        bind:photos={workspacePhotos}
+        bind:anchors={workspaceAnchors}
+        bind:channel={workspaceChannel}
+        transcriptHint={transcriptHint}
         {savedWords}
         resolveLookup={resolveLessonLookup}
         onWordSelected={handleLessonWordSelected}
@@ -789,6 +1275,7 @@
                     {@const notes = lesson.notesMarkdown?.trim()}
                     {@const draft = lesson.draftMarkdown?.trim()}
                     {@const linked = activeMaterials.filter(item => lesson.articleIds?.includes(item.id))}
+                    {@const lessonSessions = sessionsForLesson(lesson.id)}
                     <div class="m-review" use:revealReview data-lesson-review={lesson.id}>
                       {#if notes || draft}
                         <strong>{notes ? '课堂笔记' : '草稿 · 未确认'}</strong>
@@ -796,6 +1283,20 @@
                       {:else}
                         <p>这节课还没有笔记</p>
                       {/if}
+                      {#each lessonSessions as item (item.sessionId)}
+                        <button
+                          type="button"
+                          class="m-review-session-link m-pressable"
+                          data-open-session={item.sessionId}
+                          onclick={() => openSessionFromLesson(item.sessionId)}
+                        >
+                          <Icon name="mic" size={15} />
+                          <span>查看本讲录音与板书</span>
+                          <span class="m-review-session-meta">
+                            {[item.recordings.length > 0 ? '录音' : '', item.photos.length > 0 ? `板书 ${item.photos.length} 张` : '', item.segments.length > 0 ? `转写 ${item.segments.length} 段` : '暂无转写'].filter(Boolean).join(' · ')}
+                          </span>
+                        </button>
+                      {/each}
                       {#each linked as item (item.id)}
                         <button type="button" class="m-pressable" data-linked-article={item.id}
                           onclick={() => openMaterial(item)}>查看课件 · {item.title}</button>
@@ -810,6 +1311,46 @@
             {/if}
           </section>
           </div>
+
+          <section class="m-sessions-pane m-card" data-sessions-pane aria-label="课堂记录">
+            <div class="m-pane-head">
+              <div>
+                <h3 class="m-pane-title">课堂记录</h3>
+                <p class="m-pane-sub">录下的语音、板书照片和转写文字都在这里回看</p>
+              </div>
+              {#if pendingCount > 0}
+                <button
+                  type="button"
+                  class="m-session-backfill m-pressable"
+                  data-action="backfill-recordings"
+                  disabled={backfillBusy}
+                  onclick={() => {
+                    androidBridge.haptic('tap');
+                    void backfillPendingRecordings({ spaceId: selectedSpace.id });
+                  }}
+                >
+                  {backfillBusy ? '补转中…' : `补转离线录音（${pendingCount}）`}
+                </button>
+              {:else if sessionViews.length > 0}
+                <span class="m-pane-count">{sessionViews.length} 节</span>
+              {/if}
+            </div>
+            {#if sessionViews.length === 0}
+              <p class="m-pane-empty">
+                还没有课堂记录。点「一键开始上课」后会自动录音，拍下的板书和转写也会保存在这里。
+              </p>
+            {:else}
+              <div class="m-session-list">
+                {#each sessionViews as item (item.sessionId)}
+                  <MobileLessonSessionCard
+                    session={item}
+                    expanded={expandedSessionId === item.sessionId}
+                    onToggle={() => toggleSession(item.sessionId)}
+                  />
+                {/each}
+              </div>
+            {/if}
+          </section>
         </section>
       {/if}
     </div>
@@ -1456,6 +1997,58 @@
     text-align: left;
     font: inherit;
     cursor: pointer;
+  }
+
+  .m-review .m-review-session-link {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .m-review-session-meta {
+    color: var(--m-ink-3);
+    font-size: var(--m-type-meta);
+  }
+
+  .m-sessions-pane {
+    display: flex;
+    flex-direction: column;
+    gap: var(--card-gap);
+    padding: var(--card-inset);
+    border-radius: var(--m-radius-md);
+  }
+
+  .m-pane-sub {
+    margin: 8px 0 0;
+    font-size: var(--m-type-meta);
+    color: var(--m-ink-3);
+    line-height: 1.5;
+  }
+
+  .m-session-backfill {
+    flex-shrink: 0;
+    min-height: 36px;
+    padding: 0 12px;
+    border-radius: var(--m-radius-pill);
+    border: 1px solid var(--m-accent-soft);
+    background: var(--m-accent-wash);
+    color: var(--m-primary);
+    font: inherit;
+    font-size: var(--m-type-meta);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .m-session-backfill:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .m-session-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
   }
 
   .m-primary-btn {
