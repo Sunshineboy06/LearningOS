@@ -177,6 +177,41 @@ describe('companionTransport (__LO_LAN__ fetch bridge)', () => {
     expect(lanError.message).toContain('adb reverse tcp:5202 tcp:5202');
   });
 
+  it('distinguishes native timeout from unreachable on 502 JSON error bodies', async () => {
+    const lan = { prepare: vi.fn(() => 'req-timeout'), chunk: vi.fn(() => true), cancel: vi.fn() };
+    const nativeFetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({ error: { code: 'TIMEOUT', message: '电脑伴侣连接超时，请检查网络后重试' } }),
+          { status: 502, headers: { 'Content-Type': 'application/json' } }
+        )
+    );
+    const bridged = createCompanionFetch(nativeFetch as unknown as typeof fetch, lan);
+
+    const error = await bridged('http://192.168.1.8:5202/api/v1/companion/pair/request').catch((err) => err);
+    expect(error).toBeInstanceOf(CompanionDiagnosticError);
+    expect(error.code).toBe('COMPANION_TIMEOUT');
+    expect(error.message).toContain('超时');
+    expect(error.message).not.toContain('HTTP 502');
+  });
+
+  it('keeps native failure detail for non-timeout 502 JSON bodies', async () => {
+    const lan = { prepare: vi.fn(() => 'req-unreachable'), chunk: vi.fn(() => true), cancel: vi.fn() };
+    const nativeFetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({ error: { code: 'UNREACHABLE', message: '无法连接电脑伴侣，请确认同一局域网或 USB 转发已建立' } }),
+          { status: 502, headers: { 'Content-Type': 'application/json' } }
+        )
+    );
+    const bridged = createCompanionFetch(nativeFetch as unknown as typeof fetch, lan);
+
+    const error = await bridged('http://192.168.1.8:5202/api/v1/companion/pair/request/abc').catch((err) => err);
+    expect(error).toBeInstanceOf(CompanionDiagnosticError);
+    expect(error.code).toBe('COMPANION_UNREACHABLE');
+    expect(error.message).toContain('无法连接电脑伴侣');
+  });
+
   it('keeps non-502 HTTP error responses intact so callers can read JSON error bodies', async () => {
     const lan = {
       prepare: vi.fn(() => 'req-401'),

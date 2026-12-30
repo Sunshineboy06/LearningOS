@@ -146,9 +146,16 @@ describe('Companion approval pairing (免地址 / 验证码配对)', () => {
     expect(approved.serverName).toBeTruthy();
     expect(approved.p2p).toBeTruthy();
 
-    // One-time retrieval: the request is consumed after delivering the token.
+    // Approved result stays retrievable with the same poll token until expiry so a lost
+    // response or a phone retry never strands an already-issued device token.
     const again = await pollPairing(lanBase, req.requestId, req.pollToken);
-    expect(again.status).toBe(404);
+    expect(again.status).toBe(200);
+    expect((await again.json()).deviceToken).toBe(approved.deviceToken);
+    // A wrong token is still rejected while the approved result is retained.
+    expect((await pollPairing(lanBase, req.requestId, 'deadbeef')).status).toBe(404);
+    // After expiry the approved result is gone.
+    svc.companion.pairRequests.get(req.requestId).expiresAt = Date.now() - 1;
+    expect((await pollPairing(lanBase, req.requestId, req.pollToken)).status).toBe(410);
 
     // Raw device token is never stored in SQLite.
     const rows = svc.store.db.prepare('SELECT token_hash FROM paired_devices').all();
@@ -240,7 +247,12 @@ describe('Companion approval pairing (免地址 / 验证码配对)', () => {
     const rejectedPoll = await pollPairing(lanBase, first.requestId, first.pollToken);
     expect(rejectedPoll.status).toBe(200);
     expect((await rejectedPoll.json()).status).toBe('rejected');
-    expect((await pollPairing(lanBase, first.requestId, first.pollToken)).status).toBe(404);
+    // Rejected result is also repeatable until expiry (lost response must not look like 404).
+    const rejectedAgain = await pollPairing(lanBase, first.requestId, first.pollToken);
+    expect(rejectedAgain.status).toBe(200);
+    expect((await rejectedAgain.json()).status).toBe('rejected');
+    svc.companion.pairRequests.get(first.requestId).expiresAt = Date.now() - 1;
+    expect((await pollPairing(lanBase, first.requestId, first.pollToken)).status).toBe(410);
 
     // Expired request is pruned from the desktop list and returns 410 on poll.
     const second = await (await requestPairing(lanBase, {

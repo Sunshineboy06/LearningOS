@@ -587,20 +587,19 @@ export class CompanionManager {
       token.length === request.pollToken.length &&
       timingSafeEqual(Buffer.from(token), Buffer.from(request.pollToken));
     requireValid(validToken, '配对请求无效或已过期', 404, 'PAIR_REQUEST');
+    if (Date.now() > request.expiresAt) {
+      this.pairRequests.delete(id);
+      requireValid(false, '配对请求已过期，请在手机上重新发起', 410, 'PAIR_EXPIRED');
+    }
     if (request.status === 'pending') {
-      if (Date.now() > request.expiresAt) {
-        this.pairRequests.delete(id);
-        requireValid(false, '配对请求已过期，请在手机上重新发起', 410, 'PAIR_EXPIRED');
-      }
       return { status: 'pending', expiresAt: request.expiresAt };
     }
+    // Approved / rejected results stay readable with the same poll token until expiry:
+    // a dropped response or a phone retry must not strand an already-issued device token.
     if (request.status === 'rejected') {
-      this.pairRequests.delete(id);
       return { status: 'rejected' };
     }
-    const result = request.result;
-    this.pairRequests.delete(id);
-    return { status: 'approved', ...result };
+    return { status: 'approved', ...request.result };
   }
 
   authenticateDevice(authHeader, deviceIdHeader) {

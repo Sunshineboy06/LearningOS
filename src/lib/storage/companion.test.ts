@@ -489,6 +489,105 @@ describe('Companion approval pairing & endpoint refresh (P5/P6)', () => {
     clearCompanionConfig();
   });
 
+  it('P5: retries transient poll failures instead of aborting an approved pairing', async () => {
+    clearCompanionConfig();
+    localStorage.removeItem('lo.android.deviceId');
+    let posts = 0;
+    let polls = 0;
+    const fakeFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.endsWith('/api/v1/companion/pair/request')) {
+        posts += 1;
+        return new Response(
+          JSON.stringify({ requestId: '1'.repeat(24), pollToken: '2'.repeat(32), expiresAt: Date.now() + 60_000 }),
+          { status: 200 }
+        );
+      }
+      polls += 1;
+      if (polls === 1) throw new TypeError('Failed to fetch');
+      if (polls === 2) return new Response('', { status: 502 });
+      if (polls === 3) {
+        return new Response(JSON.stringify({ status: 'pending', expiresAt: Date.now() + 60_000 }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          status: 'approved',
+          deviceToken: 'lo_dev_retry_ok',
+          serverId: 'lo_pc_retry',
+          serverName: '宿舍电脑',
+          serverNow: Date.now()
+        }),
+        { status: 200 }
+      );
+    };
+
+    const cfg = await pairWithCompanionApproval({
+      url: 'http://192.168.1.8:5202',
+      fetchImpl: fakeFetch,
+      pollIntervalMs: 1,
+      timeoutMs: 5000
+    });
+
+    expect(posts).toBe(1);
+    expect(polls).toBe(4);
+    expect(cfg.deviceToken).toBe('lo_dev_retry_ok');
+    expect(getCompanionConfig()?.deviceToken).toBe('lo_dev_retry_ok');
+    clearCompanionConfig();
+  });
+
+  it('P5: re-registers the pairing request when the desktop forgot it (restart or companion toggle)', async () => {
+    clearCompanionConfig();
+    localStorage.removeItem('lo.android.deviceId');
+    let posts = 0;
+    let polls = 0;
+    const fakeFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.endsWith('/api/v1/companion/pair/request')) {
+        posts += 1;
+        return new Response(
+          JSON.stringify({
+            requestId: posts === 1 ? '3'.repeat(24) : '4'.repeat(24),
+            pollToken: posts === 1 ? '5'.repeat(32) : '6'.repeat(32),
+            expiresAt: Date.now() + 60_000
+          }),
+          { status: 200 }
+        );
+      }
+      polls += 1;
+      if (polls === 1) {
+        return new Response(
+          JSON.stringify({ error: { code: 'PAIR_REQUEST', message: '配对请求无效或已过期' } }),
+          { status: 404 }
+        );
+      }
+      if (polls === 2) {
+        return new Response(JSON.stringify({ status: 'pending', expiresAt: Date.now() + 60_000 }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          status: 'approved',
+          deviceToken: 'lo_dev_reregistered',
+          serverId: 'lo_pc_retry',
+          serverName: '宿舍电脑',
+          serverNow: Date.now()
+        }),
+        { status: 200 }
+      );
+    };
+
+    const cfg = await pairWithCompanionApproval({
+      url: 'http://192.168.1.8:5202',
+      fetchImpl: fakeFetch,
+      pollIntervalMs: 1,
+      timeoutMs: 5000
+    });
+
+    expect(posts).toBe(2);
+    expect(polls).toBe(3);
+    expect(cfg.deviceToken).toBe('lo_dev_reregistered');
+    clearCompanionConfig();
+  });
+
   it('P5: reports desktop rejection, expiry and timeout without saving config', async () => {
     clearCompanionConfig();
     const makeFetch = (pollResponse: () => Response): typeof fetch => async (input) => {

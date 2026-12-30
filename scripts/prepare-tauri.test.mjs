@@ -1,8 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { findEasytierBinary } from '../server/p2p.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -41,6 +43,32 @@ describe('prepare-tauri 服务端运行时清单', () => {
     const prepared = preparedServerFiles();
     for (const file of prepared) {
       expect(() => readFileSync(join(ROOT, 'server', file))).not.toThrow();
+    }
+  });
+});
+
+describe('桌面安装包内置跨网组件（EasyTier）', () => {
+  const required = ['easytier-core.exe', 'Packet.dll', 'wintun.dll', 'WinDivert64.sys'];
+
+  it('tauri.conf.json 将 EasyTier 运行时与 DLL 打到安装根目录', () => {
+    const conf = JSON.parse(readFileSync(join(ROOT, 'src-tauri', 'tauri.conf.json'), 'utf8'));
+    const resources = conf.bundle?.resources ?? {};
+    for (const file of required) {
+      expect(resources[`binaries/${file}`]).toBe(file);
+    }
+  });
+
+  it('已安装目录结构（server/ 同级根目录）下 findEasytierBinary 能定位组件', () => {
+    const dir = mkdtempSync(join(os.tmpdir(), 'lo-easytier-layout-'));
+    try {
+      const binName = process.platform === 'win32' ? 'easytier-core.exe' : 'easytier-core';
+      mkdirSync(join(dir, 'server'), { recursive: true });
+      writeFileSync(join(dir, 'server', 'index.mjs'), '');
+      writeFileSync(join(dir, binName), '');
+      const found = findEasytierBinary({ dataRoot: join(dir, 'data'), moduleDir: join(dir, 'server') });
+      expect(resolve(found ?? '')).toBe(resolve(dir, binName));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

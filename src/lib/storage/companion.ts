@@ -1034,6 +1034,15 @@ export async function pairWithCompanion(input: {
 const COMPANION_PAIR_REQUEST_PATH = '/api/v1/companion/pair/request';
 const COMPANION_PAIR_REQUEST_DEFAULT_TIMEOUT_MS = 120_000;
 
+type CompanionHttpError = Error & { status?: number; code?: string };
+
+function companionHttpError(message: string, status?: number, code?: string): CompanionHttpError {
+  const error = new Error(message) as CompanionHttpError;
+  if (status !== undefined) error.status = status;
+  if (code) error.code = code;
+  return error;
+}
+
 function isAbortError(error: unknown): boolean {
   return (error instanceof DOMException && error.name === 'AbortError') ||
     (error instanceof Error && /abort/i.test(error.message));
@@ -1100,7 +1109,11 @@ export async function requestCompanionPairing(input: {
     }
     const body = await res.json().catch(() => null);
     if (!res.ok) {
-      throw new Error(body?.error?.message ?? `发送配对请求失败（HTTP ${res.status}）`);
+      throw companionHttpError(
+        body?.error?.message ?? `发送配对请求失败（HTTP ${res.status}）`,
+        res.status,
+        body?.error?.code
+      );
     }
     if (typeof body?.requestId !== 'string' || typeof body?.pollToken !== 'string') {
       throw new Error('电脑端返回的配对请求无效');
@@ -1135,7 +1148,11 @@ export async function pollCompanionPairRequest(input: {
     const body = await res.json().catch(() => null);
     if (!res.ok) {
       if (body?.error?.code === 'PAIR_EXPIRED' || res.status === 410) return { status: 'expired' };
-      throw new Error(body?.error?.message ?? `查询配对状态失败（HTTP ${res.status}）`);
+      throw companionHttpError(
+        body?.error?.message ?? `查询配对状态失败（HTTP ${res.status}）`,
+        res.status,
+        body?.error?.code
+      );
     }
     if (body?.status === 'approved') {
       return {
@@ -1175,26 +1192,51 @@ export async function pairWithCompanionApproval(input: {
   if (input.signal?.aborted) throw new Error('已取消配对请求');
   const endpointUrl = normalizeEndpointUrl(input.url);
   const identity = pairingDeviceIdentity(input.deviceName);
-  const request = await requestCompanionPairing({
+  const overallDeadline = Date.now() + (input.timeoutMs ?? COMPANION_PAIR_REQUEST_DEFAULT_TIMEOUT_MS);
+  let request = await requestCompanionPairing({
     url: endpointUrl,
     deviceName: identity.deviceName,
     via: input.via,
     fetchImpl: input.fetchImpl
   });
   input.onProgress?.('waiting', { url: endpointUrl, expiresAt: request.expiresAt });
-  const deadline = Math.min(
-    request.expiresAt,
-    Date.now() + (input.timeoutMs ?? COMPANION_PAIR_REQUEST_DEFAULT_TIMEOUT_MS)
-  );
+  let deadline = Math.min(request.expiresAt, overallDeadline);
   const interval = Math.max(1, input.pollIntervalMs ?? 1500);
   while (Date.now() < deadline) {
     if (input.signal?.aborted) throw new Error('已取消配对请求');
-    const state = await pollCompanionPairRequest({
-      url: endpointUrl,
-      requestId: request.requestId,
-      pollToken: request.pollToken,
-      fetchImpl: input.fetchImpl
-    });
+    let state: CompanionPairRequestStatus | null = null;
+    try {
+      state = await pollCompanionPairRequest({
+        url: endpointUrl,
+        requestId: request.requestId,
+        pollToken: request.pollToken,
+        fetchImpl: input.fetchImpl
+      });
+    } catch (error) {
+      if (input.signal?.aborted) throw new Error('已取消配对请求');
+      const status = (error as CompanionHttpError | undefined)?.status;
+      const code = (error as CompanionHttpError | undefined)?.code;
+      // Desktop restarted or companion was toggled off/on, clearing its in-memory request
+      // queue: re-register with the same device identity instead of failing the pairing.
+      if (status === 404 && (code === 'PAIR_REQUEST' || !code)) {
+        try {
+          request = await requestCompanionPairing({
+            url: endpointUrl,
+            deviceName: identity.deviceName,
+            via: input.via,
+            fetchImpl: input.fetchImpl
+          });
+          deadline = Math.min(request.expiresAt, overallDeadline);
+          input.onProgress?.('waiting', { url: endpointUrl, expiresAt: request.expiresAt });
+        } catch {
+          // Keep retrying until the deadline; a transient error must not abort pairing.
+        }
+      } else {
+        // Transient network / timeout / 5xx while waiting for desktop approval: keep polling.
+      }
+      await abortableDelay(Math.min(interval, Math.max(0, deadline - Date.now())), input.signal);
+      continue;
+    }
     if (state.status === 'approved') {
       if (!state.deviceToken) throw new Error('电脑端未能签发设备令牌');
       const endpoint: CompanionEndpoint = { kind: classifyEndpointKind(endpointUrl), url: endpointUrl };

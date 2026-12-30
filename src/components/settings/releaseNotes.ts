@@ -1,6 +1,6 @@
 // In-app release notes and contact details. Keep this file in sync with package.json and
 // src-tauri/tauri.conf.json when a new version is released.
-export const APP_VERSION = '319.1.6';
+export const APP_VERSION = '319.1.7';
 export const FEEDBACK_EMAIL = 'tianhu060830@gmail.com';
 export const FEEDBACK_GITHUB = 'https://github.com/Sunshineboy06/LearningOS/issues';
 export const OFFICIAL_SITE = 'https://learningos2026.xyz';
@@ -25,6 +25,29 @@ export interface ReleaseNote {
 }
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: '319.1.7',
+    date: '2026-12-31',
+    title: '修复桌面安装包跨网组件缺失，增强电脑伴侣配对稳定性',
+    summary: '本次更新修复 Windows 安装包未内置跨网组件的问题，电脑伴侣跨网直连与远程协助开箱即用；同时增强电脑伴侣配对稳定性，电脑端重启或切换伴侣开关后手机配对会自动重试并重新登记，已同意的配对结果在有效期内可重复获取。',
+    sections: [
+      {
+        title: '桌面端跨网组件与打包',
+        items: [
+          '修复 Windows 安装包未携带电脑伴侣跨网组件（EasyTier 运行时及相关系统驱动文件）的问题，安装后即可在设置中启用跨网直连与远程协助，无需再手动补齐文件。',
+          '安装包构建配置新增跨网组件资源映射并补充回归测试，校验组件随安装包落盘到应用根目录且能被电脑伴侣正确发现与启动。'
+        ]
+      },
+      {
+        title: '电脑伴侣配对稳定性',
+        items: [
+          '修复电脑端取消配对、重启或切换「局域网伴侣」开关后，手机配对反复报「连接电脑伴侣失败（HTTP 502）」或电脑端已同意手机仍报错的问题。',
+          '手机等待电脑端确认期间遇到瞬时网络失败会自动重试，配对请求失效时自动重新登记；已同意或已拒绝的结果在有效期内可重复查询，原生超时与连接失败给出准确提示。'
+        ]
+      }
+    ],
+    items: []
+  },
   {
     version: '319.1.6',
     date: '2026-12-31',

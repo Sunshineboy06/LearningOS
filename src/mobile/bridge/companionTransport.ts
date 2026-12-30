@@ -810,7 +810,19 @@ export function createCompanionFetch(
         throw err;
       }
       if (response.status === 502) {
-        throw buildCompanionFailureError('http-502', targetUrl);
+        const native = (await response.json().catch(() => null)) as
+          | { error?: { code?: unknown; message?: unknown } }
+          | null;
+        const nativeCode = typeof native?.error?.code === 'string' ? native.error.code : '';
+        if (nativeCode === 'TIMEOUT') {
+          throw buildCompanionFailureError('abort', targetUrl);
+        }
+        const failure = buildCompanionFailureError('http-502', targetUrl);
+        const nativeMessage = typeof native?.error?.message === 'string' ? native.error.message.trim() : '';
+        if (nativeMessage && !failure.message.includes(nativeMessage)) {
+          failure.message = `${failure.message}（${nativeMessage}）`;
+        }
+        throw failure;
       }
       return response;
     } catch (err) {
