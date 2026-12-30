@@ -1373,6 +1373,64 @@ describe('T24 导航显隐与系统返回的直觉交互', () => {
     expect(q('.m-sheet-body')?.classList.contains('is-fill')).toBe(true);
   });
 
+  it('平板横屏输入法升起时侧卡改为撑满键盘上方空间，收起后恢复底部让位', () => {
+    const restore = (key: 'innerWidth' | 'innerHeight' | 'visualViewport', desc?: PropertyDescriptor) => {
+      if (desc) Object.defineProperty(window, key, desc);
+      else delete (window as unknown as Record<string, unknown>)[key];
+    };
+    const widthDesc = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+    const heightDesc = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+    const vvDesc = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+    const fakeVv = {
+      height: 768,
+      offsetTop: 0,
+      addEventListener: () => {},
+      removeEventListener: () => {}
+    };
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 768 });
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: fakeVv });
+    try {
+      const children = createRawSnippet(() => ({ render: () => '<span>Ice</span>' }));
+      mountView(BottomSheet, {
+        open: true,
+        formFactor: 'tablet-landscape',
+        title: 'Ice',
+        children
+      });
+      flushSync();
+      const sheet = q<HTMLElement>('.m-sheet')!;
+      expect(sheet.classList.contains('is-keyboard')).toBe(false);
+      expect(sheet.style.bottom).toContain('92px');
+
+      // 安卓壳 adjustResize：WebView 实际变矮，innerHeight 与 visualViewport 同步缩到 495。
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 495 });
+      fakeVv.height = 495;
+      window.dispatchEvent(new Event('resize'));
+      flushSync();
+      expect(sheet.classList.contains('is-keyboard')).toBe(true);
+      expect(sheet.style.bottom).toContain('12px');
+
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 768 });
+      fakeVv.height = 768;
+      window.dispatchEvent(new Event('resize'));
+      flushSync();
+      expect(sheet.classList.contains('is-keyboard')).toBe(false);
+      expect(sheet.style.bottom).toContain('92px');
+
+      // 覆盖式输入法：布局视口不变，visualViewport 缩到 460，侧卡底部抬到键盘上方 12px。
+      fakeVv.height = 460;
+      window.dispatchEvent(new Event('resize'));
+      flushSync();
+      expect(sheet.classList.contains('is-keyboard')).toBe(true);
+      expect(sheet.style.bottom).toContain('320px');
+    } finally {
+      restore('innerWidth', widthDesc);
+      restore('innerHeight', heightDesc);
+      restore('visualViewport', vvDesc);
+    }
+  });
+
   it('阅读沉浸时左侧右滑不会唤出侧栏', () => {
     mountView(
       MobileNav,

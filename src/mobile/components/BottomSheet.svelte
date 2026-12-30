@@ -52,6 +52,7 @@
   let startY = 0;
   let crossedSnapHaptic = false;
   let keyboardInset = $state(0);
+  let keyboardOpen = $state(false);
   let wasOpen = false;
 
   interface SheetTransitionParams {
@@ -153,19 +154,40 @@
   });
 
   $effect(() => {
-    if (!open || typeof window === 'undefined' || !window.visualViewport) return;
+    if (!open || typeof window === 'undefined') return;
     const vv = window.visualViewport;
+    let lastWidth = window.innerWidth;
+    let layoutHeight = window.innerHeight;
     const update = () => {
-      const diff = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
-      keyboardInset = diff > 80 ? Math.round(diff) : 0;
+      if (window.innerWidth !== lastWidth) {
+        lastWidth = window.innerWidth;
+        layoutHeight = window.innerHeight;
+      }
+      if (window.innerHeight > layoutHeight) layoutHeight = window.innerHeight;
+      // 输入法有两种表现：覆盖式（visualViewport 缩小）与安卓壳 adjustResize（WebView 实际变矮）。
+      const overlay = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+      const resized = layoutHeight - window.innerHeight;
+      if (overlay > 80) {
+        keyboardOpen = true;
+        keyboardInset = Math.round(overlay);
+      } else if (resized > 80) {
+        keyboardOpen = true;
+        keyboardInset = 0;
+      } else {
+        keyboardOpen = false;
+        keyboardInset = 0;
+      }
     };
     update();
-    vv.addEventListener('resize', update);
-    vv.addEventListener('scroll', update);
+    vv?.addEventListener('resize', update);
+    vv?.addEventListener('scroll', update);
+    window.addEventListener('resize', update);
     return () => {
-      vv.removeEventListener('resize', update);
-      vv.removeEventListener('scroll', update);
+      vv?.removeEventListener('resize', update);
+      vv?.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
       keyboardInset = 0;
+      keyboardOpen = false;
     };
   });
 
@@ -235,6 +257,7 @@
     class:is-side={isLandscape}
     class:is-anchor-left={isLandscape && sideAnchor === 'left'}
     class:is-full={!isLandscape && snap === 'full'}
+    class:is-keyboard={isLandscape && keyboardOpen}
     class:is-dragging={dragging}
     data-sheet-floating="true"
     role="dialog"
@@ -244,7 +267,7 @@
       ? `translate3d(0, ${dragOffsetY}px, 0) scale(${dragSheetScale})`
       : undefined}
     style:bottom={isLandscape
-      ? `calc(var(--m-safe-bottom) + ${Math.max(92, keyboardInset + 16)}px)`
+      ? `calc(var(--m-safe-bottom) + ${keyboardOpen ? Math.max(12, keyboardInset + 12) : 92}px)`
       : `calc(var(--m-safe-bottom) + ${Math.max(14, keyboardInset + 10)}px)`}
     in:orbAnchoredOpen={{ landscape: isLandscape, anchor }}
     out:orbAnchoredClose={{ landscape: isLandscape, anchor }}
@@ -376,6 +399,12 @@
     left: calc(var(--m-rail-w) + var(--m-safe-left) + 18px);
     right: auto;
     transform-origin: left bottom;
+  }
+
+  .m-sheet.is-side.is-keyboard {
+    top: calc(var(--m-safe-top) + 10px);
+    height: auto;
+    max-height: none;
   }
 
   .m-sheet-grip-zone {

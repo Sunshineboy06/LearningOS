@@ -94,6 +94,7 @@
   let localMessages = $state<IceChatMessage[]>([]);
   let draft = $state('');
   let listEl = $state<HTMLDivElement | null>(null);
+  let pinnedToBottom = true;
   let avatarFailed = $state(false);
   let seq = 0;
 
@@ -216,7 +217,24 @@
     void tail;
     void thinking;
     if (!listEl) return;
+    pinnedToBottom = true;
     listEl.scrollTop = listEl.scrollHeight;
+  });
+
+  function handleChatListScroll() {
+    if (!listEl) return;
+    pinnedToBottom = listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight <= 24;
+  }
+
+  $effect(() => {
+    const el = listEl;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    pinnedToBottom = true;
+    const observer = new ResizeObserver(() => {
+      if (pinnedToBottom) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
   });
 
   function sendRuntimeMessage(text: string, isVoicePrompt = false) {
@@ -665,7 +683,7 @@
     </div>
   {/if}
 
-  <div class="ice-chat-list" bind:this={listEl}>
+  <div class="ice-chat-list" bind:this={listEl} onscroll={handleChatListScroll}>
     {#if displayedMessages.length === 0 && !showThinking}
       <div class="ice-empty">
         <div class="ice-empty-portrait" aria-hidden="true">
